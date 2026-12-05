@@ -38,7 +38,7 @@ async def main():
                 t = await pg.inner_text('.naga')
                 seen.append(('Bの鳴き判断' in t, 'ポン' in t or 'スルー' in t or 'チー' in t or 'ロン' in t, 'Aの鳴き判断' not in t and 'Cの鳴き判断' not in t))
             nxt = pg.locator('button[aria-label="次"]')
-            if await nxt.is_disabled(): break
+            if not await nxt.count() or await nxt.is_disabled(): break  # 局の最後（次の局へのボタンに変わる）
             await nxt.click(); await pg.wait_for_timeout(120)
         out['call_stops'] = seen
         out['call_ok'] = len(seen) >= 2 and all(all(x) for x in seen)
