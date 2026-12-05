@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { parseTenhou } from '../core/tenhou';
 import { replayFrames, type ReplayFrame } from '../core/replay';
@@ -26,6 +26,14 @@ export function ReviewPage() {
   const me = useMember();
   const [params, setParams] = useSearchParams();
   const [round, setRound] = useState<RoundRow | null>(null);
+  // 評価・卓・切り替えが1画面に収まるよう、局を開いたらそこまで送る
+  const stageRef = useRef<HTMLDivElement>(null);
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!stageRef.current || scrolledFor.current === id) return;
+    scrolledFor.current = id ?? null;
+    stageRef.current.scrollIntoView({ block: 'start' });
+  });
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [positions, setPositions] = useState<Position[]>([]);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -179,6 +187,25 @@ export function ReviewPage() {
   }) : [];
   const toRound = (r: { id: string }, end = false) => navigate(`/rounds/${r.id}/review${end ? '?p=end' : ''}`);
   const back = sessionId ? `/sessions/${sessionId}` : '/';
+  const setup = replay && 'log' in replay ? replay.log!.setup : null;
+  const titleNode = cur && setup ? (
+              <div className="rv-title">
+                <b>{cur.end ? endTitle(cur, names) : `${WIND[(cur.seat - setup.kyoku % 4 + 4) % 4]}家 ${names[cur.seat]}・${cur.discardIndex + 1}打目`}</b>
+                <small className="quiet">{cur.end ? cur.end.points : cur.riichi ? '立直宣言' : cur.tsumogiri ? 'ツモ切り' : '手出し'}{seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter) ? `・${names[seatFilter]}の鳴き判断` : ''}</small>
+              </div>
+  ) : null;
+  const optsNode = (
+            <div className="rv-opts">
+              <select value={String(seatFilter)} onChange={(e) => chooseSeat(e.target.value === 'all' ? 'all' : Number(e.target.value))}>
+                <option value="all">自分：全員</option>
+                {[0, 1, 2, 3].map((s) => <option key={s} value={s}>自分：{names[s]}</option>)}
+              </select>
+              <select value={String(viewMode)} onChange={(e) => chooseView(e.target.value === 'follow' ? 'follow' : Number(e.target.value))} aria-label="手前に置く家">
+                <option value="follow">手前：打牌した家</option>
+                {[0, 1, 2, 3].map((s) => <option key={s} value={s}>手前：{names[s]}</option>)}
+              </select>
+            </div>
+  );
 
   return (
     <main className="review">
@@ -191,24 +218,7 @@ export function ReviewPage() {
       {replay && 'error' in replay && <p className="bad">牌譜を再生できませんでした：{replay.error}</p>}
       {cur && replay && 'log' in replay && (
         <>
-          <div className="card rv-top">
-            <div className="rv-step">
-              <div className="rv-title">
-                <b>{cur.end ? endTitle(cur, names) : `${WIND[(cur.seat - replay.log!.setup.kyoku % 4 + 4) % 4]}家 ${names[cur.seat]}・${cur.discardIndex + 1}打目`}</b>
-                <small className="quiet">{cur.end ? cur.end.points : cur.riichi ? '立直宣言' : cur.tsumogiri ? 'ツモ切り' : '手出し'}{seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter) ? `・${names[seatFilter]}の鳴き判断` : ''}</small>
-              </div>
-            </div>
-            <div className="rv-opts">
-              <select value={String(seatFilter)} onChange={(e) => chooseSeat(e.target.value === 'all' ? 'all' : Number(e.target.value))}>
-                <option value="all">自分：全員</option>
-                {[0, 1, 2, 3].map((s) => <option key={s} value={s}>自分：{names[s]}</option>)}
-              </select>
-              <select value={String(viewMode)} onChange={(e) => chooseView(e.target.value === 'follow' ? 'follow' : Number(e.target.value))} aria-label="手前に置く家">
-                <option value="follow">手前：打牌した家</option>
-                {[0, 1, 2, 3].map((s) => <option key={s} value={s}>手前：{names[s]}</option>)}
-              </select>
-            </div>
-          </div>
+          {!naga && <div className="card rv-top">{titleNode}</div>}
           {!naga && (
             <details className="card naga-none" open={!!nagaMsg}>
               <summary><b>AIの評価</b> <small className="quiet">この局にはまだ取り込まれていません（開いてNAGA・極雀・MiaiのURLを貼る）</small></summary>
@@ -217,15 +227,17 @@ export function ReviewPage() {
             </details>
           )}
           {naga && nagaMsg && <p className="small">{nagaMsg}</p>}
+          <div className="rv-stage" ref={stageRef}>
           {naga && (
-            <NagaPanel naga={naga} frame={cur} decision={seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} type={nagaType} setType={chooseType}
+            <NagaPanel head={titleNode} naga={naga} frame={cur} decision={seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} type={nagaType} setType={chooseType}
               showHand={viewOf(cur) !== cur.seat} calls={(callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter)}
               names={names} />
           )}
           <ReviewTable frame={cur} names={names} setup={replay.log!.setup} randomized={round!.randomized_seats}
             view={viewOf(cur)} naga={nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType} />
           <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)}
-            rounds={ordered} roundId={id!} toRound={toRound} />
+            rounds={ordered} roundId={id!} toRound={toRound}>{optsNode}</ReviewNav>
+          </div>
           {commentCount.size > 0 && (
             <div className="chips">
               <small className="quiet">話した局面：</small>
@@ -261,22 +273,29 @@ function MTile({ p, cls = 'sm' }: { p: string | null; cls?: string }) {
 }
 
 /** NAGAの推奨と実際の打牌を並べる（卓と一緒に1画面に収まるよう、タイプごとに1行）。違う打牌の局面へも飛べる */
-function NagaPanel({ naga, frame, decision, type, setType, showHand, calls, names }: {
+function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls, names }: {
+  head: ReactNode;
   naga: StoredNaga; frame: ReplayFrame; decision: NagaDecision | undefined; type: number; setType: (n: number) => void; showHand: boolean;
   calls: NagaCall[]; names: string[];
 }) {
+  const callsRef = useRef<HTMLDivElement>(null);
+  // 局面が変わったら評価欄を一番上から
+  const bodyKey = `${frame.seat}-${frame.discardIndex}-${!!frame.end}`;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { bodyRef.current?.scrollTo({ top: 0 }); }, [bodyKey]);
   const hasRiichi = !!decision && decision.riichi.some((r) => r != null);
   const hasKan = !!decision?.kan?.some((k) => k);
   const opts = (o: Record<string, number> | null) => (o ? Object.entries(o).filter(([, p]) => p >= 0.005).sort((a, b) => b[1] - a[1]) : []);
   return (
     <div className="card naga compact">
       <div className="naga-head">
-        <b>AI解析</b>
-        {decision && <span className="real">実際 <MTile p={decision.real} /></span>}
+        {head}
+        {decision && calls.length > 0 && <button className="to-calls" onClick={() => callsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>鳴き判断↓</button>}
         <select value={type} onChange={(e) => setType(Number(e.target.value))} aria-label="基準のタイプ">
           {naga.types.map((t, i) => <option key={i} value={i}>基準：{t}</option>)}
         </select>
       </div>
+      <div className="naga-body" ref={bodyRef} style={{ ['--types' as string]: naga.types.length }}>
       {decision && !frame.end && showHand && <NagaHand s={frame.seats[frame.seat]} naga={decision} nagaType={type} cutTile={frame.tile} />}
       {decision ? (
         <div className="naga-rows">
@@ -322,8 +341,8 @@ function NagaPanel({ naga, frame, decision, type, setType, showHand, calls, name
           })}
         </div>
       )}
-      {calls.map((c) => (
-        <div key={c.seat} className="naga-sub">
+      {calls.map((c, ci) => (
+        <div key={c.seat} className="naga-sub" ref={ci === 0 ? callsRef : undefined}>
           <div className="sub-head"><b>{names[c.seat]}の鳴き判断</b><span>（この<MTile p={c.tile} />に）実際：{ACTION_NAME[c.real] ?? c.real}</span></div>
           {naga.types.map((t, ti) => {
             const o = c.opts[ti];
@@ -333,6 +352,7 @@ function NagaPanel({ naga, frame, decision, type, setType, showHand, calls, name
           })}
         </div>
       ))}
+      </div>
     </div>
   );
 }

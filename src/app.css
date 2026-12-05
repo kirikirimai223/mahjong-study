@@ -226,3 +226,21 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rv-btns button.r small { color:#dcefe4; }
 .rv-btns button.m { color:#be123c; }
 .rv-btns button:disabled { opacity:.35; }
+
+/* ---------- 評価・卓・切り替えを1画面に ---------- */
+.rv-stage { display:flex; flex-direction:column; gap:6px; scroll-margin-top:calc(env(safe-area-inset-top, 0px) + 44px); }
+.rv-stage .card { margin:0; }
+.review .rv-stage .rtable { margin:0 auto; width:min(100%, max(320px, calc(100dvh - 420px))); }
+.naga.compact { gap:2px; }
+.naga-head { min-height:30px; }
+.naga-head .rv-title { align-items:flex-start; flex:1; min-width:0; }
+.naga-head .rv-title b { font-size:13px; }
+.naga-head .rv-title small { font-size:11px; }
+.naga-head .to-calls { flex:none; font-size:11px; padding:2px 6px; }
+/* 評価欄の高さは局面で変えない（下の卓とボタンが動かないように）。入りきらない分は欄の中でスクロール */
+.naga-body { height:calc(max(var(--types, 3), 3) * 26px + 8px); overflow-y:auto; overscroll-behavior:contain; }
+.naga-body > p { margin:4px 0; }
+.rv-nav .rv-opts select { font-size:12px; padding:3px 6px; }
+.rtable .r-label { font-size:max(2.6cqw, 9px); }
+.rtable .r-label > span:first-child { font-size:max(2.35cqw, 8.5px); }
+.rtable .r-center small { font-size:max(2.3cqw, 8.5px); }

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 // 振り返りの局面の切り替え（NAGAの解析画面に寄せた操作）
 //   外から順に：前後の局／AIと違う打牌・鳴き／自分の打牌・鳴き判断／1手ずつ
 //   上のバーに、AIと違った局面の印（打・鳴）を、実際の選択の評価で色分けして並べる
@@ -14,8 +15,8 @@ export function sevColor(p: number | null | undefined) {
   return '#84cc16';
 }
 
-export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, toRound }: {
-  count: number; curIndex: number; go: (i: number) => void;
+export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, toRound, children }: {
+  children?: ReactNode; count: number; curIndex: number; go: (i: number) => void;
   marks: Mark[]; own: number[]; rounds: R[]; roundId: string; toRound: (r: R, end?: boolean) => void;
 }) {
   const here = rounds.findIndex((r) => r.id === roundId);
@@ -60,6 +61,7 @@ export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, to
         {btn('◆›', '違う', '次のAIと違う局面', nextMiss != null ? () => go(nextMiss) : null, 'm')}
         {btn('»', '次局', '次の局', nextR ? () => toRound(nextR) : null, 'r')}
       </div>
+      {children}
     </div>
   );
 }

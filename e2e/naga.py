@@ -42,7 +42,7 @@ async def main():
         await pg.click('.rv-marks .mk >> nth=1'); await pg.wait_for_timeout(200)
         cur = await pg.inner_text('.rv-title b')
         out['jump'] = chips > 0 and 'p=' in pg.url and await pg.locator('.rv-marks .mk.on').count() == 1
-        await pg.evaluate("() => document.querySelector('.rv-top').scrollIntoView()"); await pg.wait_for_timeout(100); await pg.screenshot(path='/tmp/naga.png')
+        await pg.evaluate("() => document.querySelector('.rv-stage').scrollIntoView()"); await pg.wait_for_timeout(100); await pg.screenshot(path='/tmp/naga.png')
         out['errors'] = errs
         await b.close()
     print(json.dumps({'ok': all(v is True for k, v in out.items() if k != 'errors') and not out['errors'], **out, 'msg': msg, 'chips': chips, 'cur': cur}, ensure_ascii=False))
