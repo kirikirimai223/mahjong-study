@@ -244,3 +244,5 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rtable .r-label { font-size:max(2.6cqw, 9px); }
 .rtable .r-label > span:first-child { font-size:max(2.35cqw, 8.5px); }
 .rtable .r-center small { font-size:max(2.3cqw, 8.5px); }
+.epsilon-file { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.epsilon-file input[type=file] { width:auto; }
