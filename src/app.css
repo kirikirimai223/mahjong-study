@@ -205,3 +205,24 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .naga-sub .sub-head span { display:inline-flex; align-items:center; gap:2px; color:var(--quiet, #555); }
 .naga-sub .sub-head .tile { --tw: 14px; }
 .naga-row.sub { grid-template-columns:5.4em 2.6em 1fr auto; border-top:none; }
+
+/* ---------- 振り返りの局面の切り替え（NAGAの解析画面に寄せる） ---------- */
+.rv-nav { padding:6px 8px 8px; display:flex; flex-direction:column; gap:6px; }
+.rv-rounds { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; }
+.rv-rounds button { flex:none; padding:2px 8px; font-size:12px; border-radius:999px; }
+.rv-rounds button.on { background:#2f6b4f; color:#fff; border-color:#2f6b4f; }
+.rv-bar { position:relative; padding-top:24px; }
+.rv-marks { position:absolute; left:8px; right:8px; top:0; height:22px; }
+.rv-marks .mk { position:absolute; transform:translateX(-50%); padding:0; width:20px; height:20px; border-radius:5px; border:2px solid #fff;
+  color:#fff; font-size:11px; font-weight:700; line-height:16px; box-shadow:0 1px 2px rgba(0,0,0,.3); }
+.rv-marks .mk.on { outline:2px solid #1d4ed8; outline-offset:1px; z-index:1; }
+.rv-ticks { position:absolute; left:8px; right:8px; bottom:2px; height:4px; pointer-events:none; }
+.rv-ticks span { position:absolute; width:2px; height:4px; background:#2f6b4f; transform:translateX(-50%); opacity:.6; }
+.rv-bar input[type=range] { width:100%; margin:0; padding:0; }
+.rv-btns { display:grid; grid-template-columns:repeat(8, 1fr); gap:4px; }
+.rv-btns button { padding:4px 0; display:flex; flex-direction:column; align-items:center; line-height:1.1; font-size:16px; font-weight:700; min-width:0; }
+.rv-btns button small { font-size:9px; font-weight:400; color:#64748b; }
+.rv-btns button.r { background:#2f6b4f; color:#fff; border-color:#2f6b4f; }
+.rv-btns button.r small { color:#dcefe4; }
+.rv-btns button.m { color:#be123c; }
+.rv-btns button:disabled { opacity:.35; }

@@ -5,6 +5,7 @@ import { replayFrames, type ReplayFrame } from '../core/replay';
 import { errorText, supabase, type Member } from '../lib/supabase';
 import { useMember } from '../lib/auth';
 import { roundLabelOf, type RoundRow } from '../lib/data';
+import { ReviewNav, sevColor, type Mark } from './ReviewNav';
 import { Tile, useTileCss } from '../lib/tiles';
 import { useConfirm } from '../lib/useConfirm';
 import { ACTION_NAME, bestOf, callMiss, decisionMisses, mergeNaga, mjaiTile, type NagaCall, type NagaDecision } from '../lib/naga';
@@ -112,7 +113,8 @@ export function ReviewPage() {
   const frames = replay && 'frames' in replay ? replay.frames! : [];
   // 1人に絞ったときは、その家の打牌に加えて、その家が鳴ける（鳴き・ロンの判断がある）ほかの家の打牌でも止まる
   const callFor = (f: ReplayFrame, seat: number) => !f.end && (callsOf.get(posKey(f.seat, f.discardIndex)) ?? []).some((c) => c.seat === seat);
-  const shown = frames.map((f, i) => ({ f, i })).filter(({ f }) => seatFilter === 'all' || f.seat === seatFilter || callFor(f, seatFilter));
+  // 「自分」の判断がある局面（自分の打牌と、自分が鳴ける打牌）。全員のときはすべての局面
+  const shown = frames.map((f, i) => ({ f, i })).filter(({ f }) => seatFilter === 'all' || !!f.end || f.seat === seatFilter || callFor(f, seatFilter));
   // 局面は URL の ?p=家-何打目 で持つ（その局面へのリンクを共有できる）
   const indexOf = (q: string | null) => {
     if (q === 'end') return Math.max(0, frames.length - 1);
@@ -122,15 +124,6 @@ export function ReviewPage() {
   const curIndex = indexOf(params.get('p'));
   const cur = frames[curIndex];
   const go = (i: number) => { const f = frames[i]; if (f) setParams({ p: posKey(f.seat, f.discardIndex) }, { replace: true }); };
-  const shownPos = shown.findIndex(({ i }) => i === curIndex);
-  // 続けて押しても1つずつ進むように、直前の URL から次を決める
-  const step = (d: number) => setParams((prev) => {
-    const at = indexOf(prev.get('p'));
-    const pos = shown.findIndex(({ i }) => i === at);
-    const next = shown[Math.max(0, Math.min(shown.length - 1, (pos >= 0 ? pos : 0) + d))];
-    const f = next ? frames[next.i] : undefined;
-    return f ? { p: posKey(f.seat, f.discardIndex) } : prev;
-  }, { replace: true });
 
   const commentCount = useMemo(() => {
     const byPos = new Map<string, number>();
@@ -143,12 +136,6 @@ export function ReviewPage() {
   }, [comments, positions]);
 
   /** その局面で、基準のタイプと違ったこと（打牌・立直・槓・鳴き） */
-  const missesAt = (f: ReplayFrame, ti: number) => {
-    const d = nagaOf.get(posKey(f.seat, f.discardIndex));
-    const out = d ? decisionMisses(d, ti) : [];
-    if ((callsOf.get(posKey(f.seat, f.discardIndex)) ?? []).some((c) => callMiss(c, ti))) out.push('鳴き');
-    return out;
-  };
   const names = round?.editor.names ?? ['', '', '', ''];
   // 前に選んだ「打牌の絞り込み」「手前」「基準のタイプ」を、別の局・半荘でも名前で選び直す
   const namesKey = names.join('\u0001');
@@ -176,11 +163,20 @@ export function ReviewPage() {
   // 同じ半荘の前後の局（局の最後で ▶、最初で ◀ を押すとそこへ移る）
   const navigate = useNavigate();
   const ordered = [...gameRounds].sort((a, b) => a.kyoku - b.kyoku || a.honba - b.honba);
-  const here = ordered.findIndex((r) => r.id === id);
-  const nextRound = here >= 0 ? ordered[here + 1] : undefined;
-  const prevRound = here > 0 ? ordered[here - 1] : undefined;
-  const atStart = shownPos <= 0;
-  const atEnd = shownPos >= shown.length - 1;
+  // AIと違った局面の印。自分（絞り込んだ家）の打牌と鳴きの判断だけ。色は実際の選択の評価
+  const marks: Mark[] = naga ? frames.flatMap((f, i): Mark[] => {
+    if (f.end) return [];
+    const d = nagaOf.get(posKey(f.seat, f.discardIndex));
+    if (d && (seatFilter === 'all' || f.seat === seatFilter)) {
+      const miss = decisionMisses(d, nagaType);
+      if (miss.length) {
+        const p = miss.includes('打牌') ? d.realP[nagaType] : miss.includes('立直') ? (d.realRiichi ? d.riichi[nagaType] : 1 - (d.riichi[nagaType] ?? 0)) : d.realP[nagaType];
+        return [{ i, kind: '打', p }];
+      }
+    }
+    const c = (callsOf.get(posKey(f.seat, f.discardIndex)) ?? []).find((x) => (seatFilter === 'all' || x.seat === seatFilter) && callMiss(x, nagaType));
+    return c ? [{ i, kind: '鳴', p: c.opts[nagaType]?.[c.real] ?? 0 }] : [];
+  }) : [];
   const toRound = (r: { id: string }, end = false) => navigate(`/rounds/${r.id}/review${end ? '?p=end' : ''}`);
   const back = sessionId ? `/sessions/${sessionId}` : '/';
 
@@ -195,24 +191,17 @@ export function ReviewPage() {
       {replay && 'error' in replay && <p className="bad">牌譜を再生できませんでした：{replay.error}</p>}
       {cur && replay && 'log' in replay && (
         <>
-          <div className="card slider rv-top">
+          <div className="card rv-top">
             <div className="rv-step">
-              {atStart && prevRound
-                ? <button onClick={() => toRound(prevRound, true)} aria-label="前の局" className="rv-jump">◀<small>{roundLabelOf(prevRound.kyoku, prevRound.honba)}</small></button>
-                : <button onClick={() => step(-1)} disabled={atStart} aria-label="前">◀</button>}
               <div className="rv-title">
                 <b>{cur.end ? endTitle(cur, names) : `${WIND[(cur.seat - replay.log!.setup.kyoku % 4 + 4) % 4]}家 ${names[cur.seat]}・${cur.discardIndex + 1}打目`}</b>
                 <small className="quiet">{cur.end ? cur.end.points : cur.riichi ? '立直宣言' : cur.tsumogiri ? 'ツモ切り' : '手出し'}{seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter) ? `・${names[seatFilter]}の鳴き判断` : ''}</small>
               </div>
-              {atEnd && nextRound
-                ? <button onClick={() => toRound(nextRound)} aria-label="次の局" className="rv-jump next">▶<small>{roundLabelOf(nextRound.kyoku, nextRound.honba)}</small></button>
-                : <button onClick={() => step(1)} disabled={atEnd} aria-label="次">▶</button>}
             </div>
-            <input type="range" min={0} max={Math.max(0, shown.length - 1)} value={Math.max(0, shownPos)} onChange={(e) => go(shown[Number(e.target.value)].i)} />
             <div className="rv-opts">
               <select value={String(seatFilter)} onChange={(e) => chooseSeat(e.target.value === 'all' ? 'all' : Number(e.target.value))}>
-                <option value="all">全員の打牌</option>
-                {[0, 1, 2, 3].map((s) => <option key={s} value={s}>{names[s]}の打牌だけ</option>)}
+                <option value="all">自分：全員</option>
+                {[0, 1, 2, 3].map((s) => <option key={s} value={s}>自分：{names[s]}</option>)}
               </select>
               <select value={String(viewMode)} onChange={(e) => chooseView(e.target.value === 'follow' ? 'follow' : Number(e.target.value))} aria-label="手前に置く家">
                 <option value="follow">手前：打牌した家</option>
@@ -220,8 +209,6 @@ export function ReviewPage() {
               </select>
             </div>
           </div>
-          <ReviewTable frame={cur} names={names} setup={replay.log!.setup} randomized={round!.randomized_seats}
-            view={viewOf(cur)} naga={nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType} />
           {!naga && (
             <details className="card naga-none" open={!!nagaMsg}>
               <summary><b>AIの評価</b> <small className="quiet">この局にはまだ取り込まれていません（開いてNAGA・極雀・MiaiのURLを貼る）</small></summary>
@@ -233,9 +220,12 @@ export function ReviewPage() {
           {naga && (
             <NagaPanel naga={naga} frame={cur} decision={seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} type={nagaType} setType={chooseType}
               showHand={viewOf(cur) !== cur.seat} calls={(callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter)}
-              mismatches={frames.map((f, i) => ({ f, i, m: missesAt(f, nagaType) })).filter(({ f, m }) => (seatFilter === 'all' || f.seat === seatFilter || (m.includes('鳴き') && (callsOf.get(posKey(f.seat, f.discardIndex)) ?? []).some((c) => c.seat === seatFilter))) && m.length > 0)}
-              names={names} curIndex={curIndex} go={go} />
+              names={names} />
           )}
+          <ReviewTable frame={cur} names={names} setup={replay.log!.setup} randomized={round!.randomized_seats}
+            view={viewOf(cur)} naga={nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType} />
+          <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)}
+            rounds={ordered} roundId={id!} toRound={toRound} />
           {commentCount.size > 0 && (
             <div className="chips">
               <small className="quiet">話した局面：</small>
@@ -271,9 +261,9 @@ function MTile({ p, cls = 'sm' }: { p: string | null; cls?: string }) {
 }
 
 /** NAGAの推奨と実際の打牌を並べる（卓と一緒に1画面に収まるよう、タイプごとに1行）。違う打牌の局面へも飛べる */
-function NagaPanel({ naga, frame, decision, type, setType, showHand, calls, mismatches, names, curIndex, go }: {
+function NagaPanel({ naga, frame, decision, type, setType, showHand, calls, names }: {
   naga: StoredNaga; frame: ReplayFrame; decision: NagaDecision | undefined; type: number; setType: (n: number) => void; showHand: boolean;
-  calls: NagaCall[]; mismatches: { f: ReplayFrame; i: number; m: string[] }[]; names: string[]; curIndex: number; go: (i: number) => void;
+  calls: NagaCall[]; names: string[];
 }) {
   const hasRiichi = !!decision && decision.riichi.some((r) => r != null);
   const hasKan = !!decision?.kan?.some((k) => k);
@@ -304,7 +294,7 @@ function NagaPanel({ naga, frame, decision, type, setType, showHand, calls, mism
                   {decision.top[ti].map((c) => <span key={c.tile} className={`cand ${c.tile.replace(/r$/, '') === decision.real.replace(/r$/, '') ? 'is-real' : ''}`}><MTile p={c.tile} />{pct(c.p)}</span>)}
                   {decision.top[ti].length === 0 && <span className="quiet">―</span>}
                 </span>
-                <span className="rp">実際{pct(decision.realP[ti])}</span>
+                <span className="rp" style={{ color: ok ? undefined : sevColor(decision.realP[ti]) }}>実際{pct(decision.realP[ti])}</span>
               </div>
             );
           })}
@@ -343,14 +333,6 @@ function NagaPanel({ naga, frame, decision, type, setType, showHand, calls, mism
           })}
         </div>
       ))}
-      {mismatches.length > 0 && (
-        <div className="chips">
-          <small className="quiet">{naga.types[type]}と違う打牌（{mismatches.length}）：</small>
-          {mismatches.map(({ f, i, m }) => (
-            <button key={i} className={`chip ${i === curIndex ? 'on' : ''}`} onClick={() => go(i)}>{names[f.seat]} {f.discardIndex + 1}打目{m.some((x) => x !== '打牌') ? `（${m.filter((x) => x !== '打牌').join('・')}）` : ''}</button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

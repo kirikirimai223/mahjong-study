@@ -23,10 +23,10 @@ async def main():
         await pg.goto(f'http://localhost:5173/rounds/{r0["id"]}/review'); await pg.wait_for_selector('.naga')
         txt = await pg.inner_text('.naga')
         out['types'] = 'Miai（ラス回避）' in txt
-        out['mismatch_chips'] = await pg.locator('.naga .chips .chip').count()
+        out['mismatch_chips'] = await pg.locator('.rv-marks .mk').count()
         out['has_mismatch'] = out['mismatch_chips'] >= 2
         # 違う打牌の局面へ飛ぶと、鳴き判断（北のポン）か打牌の評価が出る
-        await pg.locator('.naga .chips .chip').first.click(); await pg.wait_for_timeout(300)
+        await pg.locator('.rv-marks .mk').first.click(); await pg.wait_for_timeout(300)
         out['jump'] = 'Miai（ラス回避）' in await pg.inner_text('.naga')
         # 南家（B）だけに絞ると、ほかの家の打牌でも D が鳴ける局面で止まり、D の鳴き判断だけが出る
         await pg.goto(f'http://localhost:5173/rounds/{r0["id"]}/review'); await pg.wait_for_selector('.naga')
@@ -37,7 +37,7 @@ async def main():
             if 'Bの鳴き判断' in head:
                 t = await pg.inner_text('.naga')
                 seen.append(('Bの鳴き判断' in t, 'ポン' in t or 'スルー' in t or 'チー' in t or 'ロン' in t, 'Aの鳴き判断' not in t and 'Cの鳴き判断' not in t))
-            nxt = pg.locator('button[aria-label="次"]')
+            nxt = pg.locator('button[aria-label="次の自分の判断"]')
             if not await nxt.count() or await nxt.is_disabled(): break  # 局の最後（次の局へのボタンに変わる）
             await nxt.click(); await pg.wait_for_timeout(120)
         out['call_stops'] = seen

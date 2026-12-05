@@ -36,12 +36,12 @@ async def main():
         await pg.click('.roundbar a:has-text("振り返り")'); await pg.wait_for_selector('.naga')
         t = await pg.inner_text('.naga')
         out['panel'] = ('ニシキ' in t and 'ウロボロス' in t and '違う' in t and '96%' in t and await pg.locator('.naga .naga-row.ng').count() == 4)
-        chips = await pg.locator('.naga .chips .chip').count()
+        chips = await pg.locator('.rv-marks .mk').count()
         # 基準のタイプを変えても、違う打牌の一覧が出る。チップで飛べる
         await pg.select_option('.naga select', '2')
-        await pg.click('.naga .chips .chip >> nth=1'); await pg.wait_for_timeout(200)
-        cur = await pg.inner_text('.slider b')
-        out['jump'] = chips > 0 and 'p=' in pg.url and await pg.locator('.naga .chips .chip.on').count() == 1
+        await pg.click('.rv-marks .mk >> nth=1'); await pg.wait_for_timeout(200)
+        cur = await pg.inner_text('.rv-title b')
+        out['jump'] = chips > 0 and 'p=' in pg.url and await pg.locator('.rv-marks .mk.on').count() == 1
         await pg.evaluate("() => document.querySelector('.rv-top').scrollIntoView()"); await pg.wait_for_timeout(100); await pg.screenshot(path='/tmp/naga.png')
         out['errors'] = errs
         await b.close()

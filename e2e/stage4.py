@@ -13,15 +13,15 @@ async def main():
         await pg.click('.roundbar button:has-text("保存")'); await pg.wait_for_timeout(500)
         await pg.click('.roundbar a:has-text("振り返り")'); await pg.wait_for_selector('.rtable')
         print('title:', await pg.inner_text('.review h2'))
-        print('first:', await pg.inner_text('.slider b'), '| active seat tiles:', await pg.locator('.r-layer.acting .r-hand .tile').count(), '| cut:', await pg.locator('.r-layer.acting .cut').count())
-        n = int(await pg.get_attribute('.slider input[type=range]', 'max')) + 1
+        print('first:', await pg.inner_text('.rv-title b'), '| active seat tiles:', await pg.locator('.r-layer.acting .r-hand .tile').count(), '| cut:', await pg.locator('.r-layer.acting .cut').count())
+        n = int(await pg.get_attribute('.rv-bar input[type=range]', 'max')) + 1
         r = db['study_rounds'][0]['editor']; total = sum(len(s['river']) for s in r['seats'])
         print('frames:', n, 'editor river total:', total)
         for _ in range(5): await pg.click('button[aria-label="次"]'); await pg.wait_for_timeout(150)
-        print('after 5 next:', await pg.inner_text('.slider b'), pg.url.split('?')[1])
+        print('after 5 next:', await pg.inner_text('.rv-title b'), pg.url.split('?')[1])
         # この家の打牌だけ
-        await pg.select_option('.rv-opts select >> nth=0', '3'); await pg.click('button[aria-label="次"]'); await pg.wait_for_timeout(300)
-        print('seat3 filter:', await pg.inner_text('.slider b'))
+        await pg.select_option('.rv-opts select >> nth=0', '3'); await pg.click('button[aria-label="次の自分の判断"]'); await pg.wait_for_timeout(300)
+        print('seat3 filter:', await pg.inner_text('.rv-title b'))
         # 局面コメント（タグ付き）と結論
         await pg.fill('.notes >> nth=0 >> textarea[placeholder="この局面へのコメント"]', 'ここは押してよかった？')
         await pg.click('.notes >> nth=0 >> button.chip:has-text("押し引き")')
@@ -45,7 +45,7 @@ async def main():
         print('round comment:', [(x['body'], x['position_id']) for x in db['study_comments'] if x['position_id'] is None])
         # 局面リンク（URL）で開き直すと同じ局面
         url = pg.url; await pg.goto(url); await pg.wait_for_selector('.rtable'); await pg.wait_for_timeout(500)
-        print('reopen:', await pg.inner_text('.slider b'), '| comment shown:', '2件目（直した）' in await pg.inner_text('.notes >> nth=0'))
+        print('reopen:', await pg.inner_text('.rv-title b'), '| comment shown:', '2件目（直した）' in await pg.inner_text('.notes >> nth=0'))
         await pg.screenshot(path='/tmp/stage4.png', full_page=True)
         await pg.click('text=← 勉強会'); await pg.wait_for_selector('.game')
         print('detail row:', await pg.inner_text('.rounds li .rt'))

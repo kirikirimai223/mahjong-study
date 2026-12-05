@@ -32,7 +32,7 @@ async def main():
         out['first_shown'] = await pg.inner_text('.rv-title b')
         out['prev_label'] = await pg.inner_text('button[aria-label="前の局"]')
         await pg.click('button[aria-label="前の局"]'); await pg.wait_for_timeout(500)
-        out['back_end'] = f'/rounds/{rs[1]["id"]}/review' in pg.url and await pg.locator('button[aria-label="次の局"]').count() == 1
+        out['back_end'] = f'/rounds/{rs[1]["id"]}/review' in pg.url
         out['errors'] = errs
         await b.close()
     print(json.dumps({'ok': out['no_overlap'] and out['moved'] and out['back_end'] and not out['errors'], **out}, ensure_ascii=False))
