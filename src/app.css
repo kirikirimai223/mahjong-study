@@ -237,10 +237,24 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .naga-head .rv-title b { font-size:13px; }
 .naga-head .rv-title small { font-size:11px; }
 .naga-head .to-calls { flex:none; font-size:11px; padding:2px 6px; }
-/* 評価欄の高さは局面で変えない（下の卓とボタンが動かないように）。入りきらない分は欄の中でスクロール */
+/* 評価欄の高さは局面で変えない（ページの長さが変わらないように）。入りきらない分は欄の中でスクロール */
 .naga-body { height:calc(max(var(--types, 3), 3) * 26px + 8px); overflow-y:auto; overscroll-behavior:contain; }
 .naga-body > p { margin:4px 0; }
 .rv-nav .rv-opts select { font-size:12px; padding:3px 6px; }
 .rtable .r-label { font-size:max(2.6cqw, 9px); }
 .rtable .r-label > span:first-child { font-size:max(2.35cqw, 8.5px); }
 .rtable .r-center small { font-size:max(2.3cqw, 8.5px); }
+/* 局を切り替えて読み込んでいる間は、前の局を薄くして残す（すぐ読み終われば薄くならない） */
+.rv-stage > .rtable, .rv-stage > .naga, .rv-stage > .rv-top { transition:opacity .15s; }
+.rv-stage.loading > .rtable, .rv-stage.loading > .naga, .rv-stage.loading > .rv-top { opacity:.45; transition-delay:.12s; }
+/* AIごとの一致率・悪手率 */
+.ai-stats { padding:6px 8px; display:flex; flex-direction:column; gap:4px; }
+.ai-stats .sub-head { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; font-size:13px; }
+.ai-stats table { width:100%; border-collapse:collapse; font-size:12px; }
+.ai-stats th, .ai-stats td { padding:2px 4px; border-top:1px solid var(--line); text-align:center; }
+.ai-stats thead th { font-weight:400; color:#64748b; font-size:11px; border-top:none; }
+.ai-stats tbody th { text-align:left; font-weight:600; line-height:1.15; word-break:keep-all; }
+.ai-stats td b { display:block; font-size:13px; }
+.ai-stats td small { color:#94a3b8; font-size:10px; }
+.ai-stats td.bad b { color:#be123c; }
+.ai-stats > small { font-size:10px; line-height:1.3; }

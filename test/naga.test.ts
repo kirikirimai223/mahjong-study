@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { agrees, callMiss, decisionMisses, extractNaga, mjaiTile, nagaReportId } from '../src/lib/naga';
+import { agrees, callMiss, decisionMisses, extractNaga, matchStats, mjaiTile, nagaReportId, type NagaKyoku } from '../src/lib/naga';
 
 // 実際のNAGAレポート（カスタム牌譜・東2局1本場・ニシキ／カガシ／アナンタ／ウロボロス。名前は伏せてある）
 const report = JSON.parse(gunzipSync(readFileSync(new URL('./naga-report.json.gz', import.meta.url))).toString());
@@ -81,5 +81,31 @@ describe('立直・鳴き・槓の判断', () => {
     // 暗槓した局面の判断は、嶺上牌をツモった後の打牌に付く
     expect(kk.decisions[0]).toMatchObject({ seat: 0, discardIndex: 0, realKan: 'ankan', kan: [{ skip: 0.3, ankan: 0.7 }] });
     expect(decisionMisses(kk.decisions[0], 0)).toEqual(['打牌']);
+  });
+});
+
+describe('AIごとの一致率・悪手率', () => {
+  const d = (seat: number, i: number, real: string, pred: string[], realP: number[]) =>
+    ({ seat, discardIndex: i, real, pred, realP, top: pred.map(() => []), riichi: pred.map(() => null) });
+  const k1: NagaKyoku = {
+    kyoku: 0, honba: 0,
+    decisions: [
+      d(0, 0, '1m', ['1m', '2m'], [0.9, 0.3]), // A一致・B違う（30%）
+      d(0, 1, '5p', ['9s', '9s'], [0.01, 0.2]), // A悪手（1%）・B違う
+      d(1, 0, 'E', ['E', 'E'], [1, 1]), // ほかの家
+    ],
+    calls: [{ seat: 0, from: 1, discardIndex: 0, tile: 'E', real: 'pon', opts: [{ skip: 0.98, pon: 0.02 }, null] }],
+  };
+  // 次の局ではタイプの並びが違う（Bしか解析していない）
+  const k2: NagaKyoku = { kyoku: 1, honba: 0, decisions: [{ ...d(0, 0, '3s', ['3s'], [0.7]) }] };
+  it('自分の判断だけを、タイプの名前でまとめて数える', () => {
+    const s = matchStats([{ types: ['A', 'B'], kyoku: k1 }, { types: ['B'], kyoku: k2 }], 0);
+    expect(s).toEqual([
+      { type: 'A', n: 3, match: 1, bad: 2 }, // 打牌2（一致1・悪手1）＋鳴き1（ポン2%で悪手）
+      { type: 'B', n: 3, match: 1, bad: 0 }, // 1局目の打牌2（どちらも違うが悪手ではない）＋2局目の一致1
+    ]);
+  });
+  it('全員なら、ほかの家の判断も数える', () => {
+    expect(matchStats([{ types: ['A', 'B'], kyoku: k1 }], 'all')[0]).toEqual({ type: 'A', n: 4, match: 2, bad: 2 });
   });
 });
