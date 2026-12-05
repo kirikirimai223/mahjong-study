@@ -212,9 +212,14 @@ export function tileToMjai(t: number): string {
  * rounds：その半荘の局。戻り値：付けた局の数と、レポートにあって合う局が無かった局の名前
  */
 export async function attachNagaToRounds(reportUrl: string, rounds: { id: string; kyoku: number; honba: number }[]) {
-  const { supabase } = await import('./supabase');
   const { loadAnalysis } = await import('./analysis');
-  const { engine, summary: sum } = await loadAnalysis(reportUrl);
+  const { engine, summary } = await loadAnalysis(reportUrl);
+  return attachSummaryToRounds(engine, summary, reportUrl, rounds);
+}
+
+/** 読み込んだ解析結果を、半荘の局（局・本場が同じもの）それぞれに付ける。reportUrl：結果の場所（ファイルから読んだときは無いので '' にする） */
+export async function attachSummaryToRounds(engine: string, sum: NagaSummary, reportUrl: string, rounds: { id: string; kyoku: number; honba: number }[]) {
+  const { supabase } = await import('./supabase');
   const rid = sum.reportId;
   let attached = 0;
   const unmatched: string[] = [];

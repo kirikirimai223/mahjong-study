@@ -7,8 +7,9 @@ import {
 } from '../lib/data';
 import { useConfirm } from '../lib/useConfirm';
 import { importProtoRecords } from '../lib/importProto';
-import { loadSources, saveImported } from '../lib/importTenhou';
-import { attachNagaToRounds } from '../lib/naga';
+import { epsilonGame, loadSources, saveImported, type ImportGame } from '../lib/importTenhou';
+import { attachNagaToRounds, attachSummaryToRounds } from '../lib/naga';
+import { extractEpsilon, readEpsilonFile } from '../lib/epsilon';
 import { fmtDate } from './Sessions';
 
 export function SessionDetail() {
@@ -195,7 +196,7 @@ function GameCard({ game, index, rounds, reviewed, talked, onChanged, flash }: {
       <div className="row wrap">
         <button onClick={() => setShowOut((v) => !v)} disabled={!rounds.some((r) => r.tenhou_json)}>半荘をまとめて出力</button>
         <button onClick={addRound}>空の局を足す</button>
-        <button onClick={() => setShowNaga((v) => !v)} disabled={!rounds.length}>AI解析（NAGA・極雀・Miai）を取り込む</button>
+        <button onClick={() => setShowNaga((v) => !v)} disabled={!rounds.length}>AI解析（NAGA・極雀・Miai・epsilon）を取り込む</button>
         <button className="danger" onClick={delGame}>{isArmed('game') ? '局ごと本当に削除' : '半荘を削除'}</button>
       </div>
       {showNaga && <NagaImport rounds={rounds} onDone={(m) => { flash(m); setShowNaga(false); onChanged(); }} />}
@@ -288,13 +289,13 @@ function ImportPaifu({ sessionId, onDone }: { sessionId: string; onDone: (msg: s
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  async function run() {
+  async function run(file?: File) {
     setBusy(true); setErr('');
     try {
-      const games = await loadSources(text);
+      const games: ImportGame[] = file ? [epsilonGame(await readEpsilonFile(file), '')] : await loadSources(text);
       if (!games.length) throw new Error('取り込む牌譜がありません');
       const n = await saveImported(sessionId, games);
-      setText('');
+      if (!file) setText('');
       onDone([
         n.games ? `半荘${n.games}つ・${n.rounds}局を取り込みました` : '',
         n.reused ? `${n.reused}局はもうこの勉強会にあったので、牌譜はそのまま` : '',
@@ -305,15 +306,16 @@ function ImportPaifu({ sessionId, onDone }: { sessionId: string; onDone: (msg: s
   }
   return (
     <details className="import" open>
-      <summary>既にある牌譜を取り込む（NAGA・極雀・Miaiの解析なら結果も一緒に）</summary>
+      <summary>既にある牌譜を取り込む（NAGA・極雀・Miai・epsilonの解析なら結果も一緒に）</summary>
       <p className="quiet small">次のどれかを貼ってください（1行に1つ、何行でも）。天鳳牌譜エディタの局は、同じ4人なら1つの半荘にまとめます。</p>
       <ul className="quiet small">
         <li>天鳳牌譜エディタのURL（https://tenhou.net/6/#json=…）や、そのJSON</li>
-        <li>NAGAの解析レポートのURL、極雀・Miaiの解析結果のURL（https://gokujan.com/review/…、https://riichi.miai.moe/r/…）。牌譜と解析結果をまとめて取り込みます。同じ牌譜がもうあれば、解析結果だけ付けます</li>
+        <li>NAGAの解析レポートのURL、極雀・Miaiの解析結果のURL（https://gokujan.com/review/…、https://riichi.miai.moe/r/…）、epsilonの共有リンク（…/?share=…）。牌譜と解析結果をまとめて取り込みます。同じ牌譜がもうあれば、解析結果だけ付けます</li>
         <li>天鳳の対局のURL（https://tenhou.net/0/?log=…）</li>
       </ul>
       <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="https://tenhou.net/6/#json=… など" />
-      <button className="primary" disabled={busy || !text.trim()} onClick={run}>{busy ? '取り込んでいます…' : '取り込む'}</button>
+      <button className="primary" disabled={busy || !text.trim()} onClick={() => run()}>{busy ? '取り込んでいます…' : '取り込む'}</button>
+      <EpsilonFile disabled={busy} onFile={run} />
       {err && <p className="bad small">{err}</p>}
     </details>
   );
@@ -324,24 +326,43 @@ export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: nu
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  async function run() {
+  async function run(file?: File) {
     setBusy(true); setErr('');
     try {
-      const n = await attachNagaToRounds(url.trim(), rounds);
+      let n: Awaited<ReturnType<typeof attachNagaToRounds>>;
+      if (file) {
+        const doc = await readEpsilonFile(file);
+        n = await attachSummaryToRounds('other', extractEpsilon(doc), `epsilon:${doc.resultId}`, rounds);
+      } else n = await attachNagaToRounds(url.trim(), rounds);
       if (!n.attached) throw new Error(`この半荘に、レポートの局（${n.unmatched.join('・')}）と同じ局がありません`);
-      setUrl('');
+      if (!file) setUrl('');
       onDone(`${n.attached}局に解析結果（${n.types.join('・')}）を付けました${n.unmatched.length ? `。合う局が無かった局：${n.unmatched.join('・')}` : ''}`);
     } catch (e) { setErr(errorText(e)); }
     setBusy(false);
   }
   return (
     <div className="stack naga-import">
-      <small className="quiet">NAGAのレポート、極雀・Miaiの解析結果のURLを貼ってください。局と本場が同じ局に、それぞれの結果を付けます。</small>
+      <small className="quiet">NAGAのレポート、極雀・Miaiの解析結果のURL、epsilonの共有リンクを貼ってください。局と本場が同じ局に、それぞれの結果を付けます。</small>
       <div className="row">
-        <input className="grow" type="url" placeholder="NAGAのレポート・極雀・Miaiの解析結果のURL" value={url} onChange={(e) => setUrl(e.target.value)} />
-        <button className="primary" disabled={busy || !url.trim()} onClick={run}>{busy ? '読み込み中…' : '取り込む'}</button>
+        <input className="grow" type="url" placeholder="NAGA・極雀・Miai・epsilonの解析結果のURL" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <button className="primary" disabled={busy || !url.trim()} onClick={() => run()}>{busy ? '読み込み中…' : '取り込む'}</button>
       </div>
+      <EpsilonFile disabled={busy} onFile={run} />
       {err && <p className="bad small">{err}</p>}
     </div>
+  );
+}
+
+/** epsilonの解析結果のファイルを選ぶ（自分のPCで動かしたepsilonの結果は、共有リンクがここから読めないため） */
+function EpsilonFile({ disabled, onFile }: { disabled: boolean; onFile: (f: File) => void }) {
+  return (
+    <label className="quiet small epsilon-file">
+      epsilonの結果のファイル（.epsilon-reviewer.json.gz）から：
+      <input type="file" accept=".gz,.json,application/gzip,application/json" disabled={disabled} onChange={(e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (f) onFile(f);
+      }} />
+    </label>
   );
 }
