@@ -21,8 +21,10 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
       <div className="r-center">
         <b>{KYOKU[setup.kyoku] ?? ''}</b>
         <small>{setup.honba}本場・供託{setup.kyotaku}</small>
-        <span className="r-dora">{setup.doraIndicators.map((t, i) => <Tile key={i} t={t} />)}</span>
-        {end && <span className={`r-end ${end.kind}`}>{end.kind === 'tsumo' ? 'ツモ' : end.kind === 'ron' ? 'ロン' : end.points}</span>}
+        <span className="r-mid">
+          <span className="r-dora">{setup.doraIndicators.map((t, i) => <Tile key={i} t={t} />)}</span>
+          {end && <span className={`r-end ${end.kind}`}>{end.kind === 'tsumo' ? 'ツモ' : end.kind === 'ron' ? 'ロン' : end.points}</span>}
+        </span>
       </div>
       {[0, 1, 2, 3].map((seat) => {
         const rel = (seat - view + 4) % 4;
@@ -33,10 +35,12 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
         return (
           <div key={seat} className={`r-layer rel${rel} ${acting ? 'acting' : ''} ${winner ? 'winner' : ''}`} style={{ transform: `rotate(${ROT[rel]}deg)` }}>
             <div className="r-label">
-              <span className="w">{WIND[(seat - dealer + 4) % 4]}</span>{names[seat]}
-              <span className="sc">{setup.scores[seat]}</span>
-              {end && end.deltas[seat] ? <span className={`d ${end.deltas[seat] > 0 ? 'p' : 'm'}`}>{end.deltas[seat] > 0 ? '+' : ''}{end.deltas[seat]}</span> : null}
-              {randomized.includes(seat) && <span className="guess">仮</span>}
+              <span><span className="w">{WIND[(seat - dealer + 4) % 4]}</span>{names[seat]}</span>
+              <span>
+                <span className="sc">{setup.scores[seat]}</span>
+                {end && end.deltas[seat] ? <span className={`d ${end.deltas[seat] > 0 ? 'p' : 'm'}`}>{end.deltas[seat] > 0 ? '+' : ''}{end.deltas[seat]}</span> : null}
+                {randomized.includes(seat) && <span className="guess">仮</span>}
+              </span>
             </div>
             <River s={s} ronTile={ronFrom ? s.river.length - 1 : -1} />
             <Hand s={s} big={rel === 0} cutTile={acting ? frame.tile : undefined}

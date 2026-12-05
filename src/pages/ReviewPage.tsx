@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { parseTenhou } from '../core/tenhou';
 import { replayFrames, type ReplayFrame } from '../core/replay';
 import { errorText, supabase, type Member } from '../lib/supabase';
@@ -115,8 +115,9 @@ export function ReviewPage() {
   const shown = frames.map((f, i) => ({ f, i })).filter(({ f }) => seatFilter === 'all' || f.seat === seatFilter || callFor(f, seatFilter));
   // 局面は URL の ?p=家-何打目 で持つ（その局面へのリンクを共有できる）
   const indexOf = (q: string | null) => {
+    if (q === 'end') return Math.max(0, frames.length - 1);
     if (q) { const [s, d] = q.split('-').map(Number); const i = frames.findIndex((f) => f.seat === s && f.discardIndex === d); if (i >= 0) return i; }
-    return 0;
+    return shown[0]?.i ?? 0;
   };
   const curIndex = indexOf(params.get('p'));
   const cur = frames[curIndex];
@@ -172,6 +173,15 @@ export function ReviewPage() {
   const viewMode: number | 'follow' = viewSeat ?? (seatFilter !== 'all' ? seatFilter : naga ? 'follow' : round?.editor.me ?? 0);
   const viewOf = (f: ReplayFrame) => (viewMode === 'follow' ? (f.end?.winner ?? f.seat) : viewMode);
   const label = round ? roundLabelOf(round.kyoku, round.honba) : '';
+  // 同じ半荘の前後の局（局の最後で ▶、最初で ◀ を押すとそこへ移る）
+  const navigate = useNavigate();
+  const ordered = [...gameRounds].sort((a, b) => a.kyoku - b.kyoku || a.honba - b.honba);
+  const here = ordered.findIndex((r) => r.id === id);
+  const nextRound = here >= 0 ? ordered[here + 1] : undefined;
+  const prevRound = here > 0 ? ordered[here - 1] : undefined;
+  const atStart = shownPos <= 0;
+  const atEnd = shownPos >= shown.length - 1;
+  const toRound = (r: { id: string }, end = false) => navigate(`/rounds/${r.id}/review${end ? '?p=end' : ''}`);
   const back = sessionId ? `/sessions/${sessionId}` : '/';
 
   return (
@@ -187,12 +197,16 @@ export function ReviewPage() {
         <>
           <div className="card slider rv-top">
             <div className="rv-step">
-              <button onClick={() => step(-1)} disabled={shownPos <= 0} aria-label="前">◀</button>
+              {atStart && prevRound
+                ? <button onClick={() => toRound(prevRound, true)} aria-label="前の局" className="rv-jump">◀<small>{roundLabelOf(prevRound.kyoku, prevRound.honba)}</small></button>
+                : <button onClick={() => step(-1)} disabled={atStart} aria-label="前">◀</button>}
               <div className="rv-title">
                 <b>{cur.end ? endTitle(cur, names) : `${WIND[(cur.seat - replay.log!.setup.kyoku % 4 + 4) % 4]}家 ${names[cur.seat]}・${cur.discardIndex + 1}打目`}</b>
                 <small className="quiet">{cur.end ? cur.end.points : cur.riichi ? '立直宣言' : cur.tsumogiri ? 'ツモ切り' : '手出し'}{seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter) ? `・${names[seatFilter]}の鳴き判断` : ''}</small>
               </div>
-              <button onClick={() => step(1)} disabled={shownPos >= shown.length - 1} aria-label="次">▶</button>
+              {atEnd && nextRound
+                ? <button onClick={() => toRound(nextRound)} aria-label="次の局" className="rv-jump next">▶<small>{roundLabelOf(nextRound.kyoku, nextRound.honba)}</small></button>
+                : <button onClick={() => step(1)} disabled={atEnd} aria-label="次">▶</button>}
             </div>
             <input type="range" min={0} max={Math.max(0, shown.length - 1)} value={Math.max(0, shownPos)} onChange={(e) => go(shown[Number(e.target.value)].i)} />
             <div className="rv-opts">

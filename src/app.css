@@ -119,17 +119,21 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rtable { --rw: 4.7cqw; --htw: 3.7cqw; position:relative; width:100%; max-width:560px; margin:10px auto; aspect-ratio:1; container-type:inline-size;
   background:radial-gradient(circle at 50% 45%, #3b7a5a, #24543d); border-radius:12px; overflow:hidden; color:#fff; }
 .rtable .r-center { position:absolute; left:33%; top:33%; width:34%; height:34%; box-sizing:border-box; border-radius:6px; background:rgba(0,0,0,.35);
-  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.2cqw; z-index:2; padding-bottom:5cqw; }
-.rtable .r-center b { font-size:4.4cqw; letter-spacing:.05em; }
-.rtable .r-center small { font-size:2.6cqw; color:#dfeee6; }
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.8cqw; z-index:2; }
+.rtable .r-center b { font-size:4cqw; letter-spacing:.05em; line-height:1.1; }
+.rtable .r-center small { font-size:2.3cqw; color:#dfeee6; }
+.rtable .r-mid { display:flex; align-items:center; gap:1.2cqw; }
 .rtable .r-dora { display:flex; gap:.4cqw; --tw: 4cqw; }
 .rtable .r-dora .tile { --tw: 4cqw; }
-.rtable .r-end { font-size:3.6cqw; font-weight:700; padding:.2cqw 2cqw; border-radius:1cqw; background:#ffb020; color:#3a2600; }
+.rtable .r-end { font-size:3cqw; font-weight:700; padding:.2cqw 1.4cqw; border-radius:1cqw; background:#ffb020; color:#3a2600; }
 .rtable .r-end.ryukyoku { background:#94a3b8; color:#0f172a; }
 .rtable .r-layer { position:absolute; inset:0; pointer-events:none; transform-origin:50% 50%; }
-.rtable .r-label { position:absolute; left:33%; width:34%; top:61.5%; text-align:center; font-size:2.6cqw; line-height:1.2; z-index:3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#e6f2ea; }
-.rtable .r-label .w { font-weight:700; margin-right:.8cqw; }
-.rtable .r-label .sc { margin-left:1cqw; color:#ffd88a; }
+.rtable .r-label { position:absolute; left:39.3%; width:21.4%; top:60.8%; display:flex; flex-direction:column; align-items:center; font-size:2.6cqw; line-height:1.15; z-index:3; white-space:nowrap; color:#e6f2ea; }
+.rtable .r-label > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.rtable .r-label > span:first-child { font-size:2.35cqw; }
+.rtable .r-label .w { margin-right:.4cqw; }
+.rtable .r-label .w { font-weight:700; }
+.rtable .r-label .sc { color:#ffd88a; }
 .rtable .r-label .d { margin-left:.8cqw; font-weight:700; }
 .rtable .r-label .d.p { color:#86efac; } .rtable .r-label .d.m { color:#fca5a5; }
 .rtable .r-label .guess { margin-left:.8cqw; padding:0 .8cqw; border:1px solid #fff; border-radius:1cqw; }
@@ -165,6 +169,8 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rv-top { padding:6px 8px; display:flex; flex-direction:column; gap:4px; }
 .rv-step { display:flex; align-items:center; gap:6px; }
 .rv-step button { padding:6px 12px; flex:none; }
+.rv-step .rv-jump { display:flex; flex-direction:column; align-items:center; line-height:1.1; padding:3px 8px; background:#2f6b4f; color:#fff; border-color:#2f6b4f; }
+.rv-step .rv-jump small { font-size:10px; white-space:nowrap; }
 .rv-title { flex:1; display:flex; flex-direction:column; align-items:center; line-height:1.2; min-width:0; }
 .rv-title b { font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
 .rv-title small { font-size:11px; }
