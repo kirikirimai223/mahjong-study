@@ -7,6 +7,7 @@ import { SessionDetail } from './pages/SessionDetail';
 import { Members } from './pages/Members';
 import { RoundPage } from './pages/RoundPage';
 import { ReviewPage } from './pages/ReviewPage';
+import { PlayerPage, Players } from './pages/Players';
 
 function Shell() {
   const { state, refresh } = useAuth();
@@ -20,6 +21,7 @@ function Shell() {
         <Link to="/" className="brand">麻雀勉強会</Link>
         <nav>
           <NavLink to="/" end>勉強会</NavLink>
+          <NavLink to="/players">プレイヤー</NavLink>
           <NavLink to="/members">メンバー</NavLink>
           <button className="link" onClick={() => supabase.auth.signOut()}>ログアウト</button>
         </nav>
@@ -28,6 +30,8 @@ function Shell() {
         <Route path="/" element={<Sessions />} />
         <Route path="/sessions/:id" element={<SessionDetail />} />
         <Route path="/members" element={<Members />} />
+        <Route path="/players" element={<Players />} />
+        <Route path="/players/:name" element={<PlayerPage />} />
         <Route path="/rounds/:id" element={<RoundPage />} />
         <Route path="/rounds/:id/review" element={<ReviewPage />} />
         <Route path="*" element={<main><p>ページが見つかりません。<Link to="/">一覧へ</Link></p></main>} />

@@ -212,9 +212,14 @@ export function tileToMjai(t: number): string {
  * rounds：その半荘の局。戻り値：付けた局の数と、レポートにあって合う局が無かった局の名前
  */
 export async function attachNagaToRounds(reportUrl: string, rounds: { id: string; kyoku: number; honba: number }[]) {
-  const { supabase } = await import('./supabase');
   const { loadAnalysis } = await import('./analysis');
-  const { engine, summary: sum } = await loadAnalysis(reportUrl);
+  const { engine, summary } = await loadAnalysis(reportUrl);
+  return attachSummaryToRounds(engine, summary, reportUrl, rounds);
+}
+
+/** 読み込んだ解析結果を、半荘の局（局・本場が同じもの）それぞれに付ける。reportUrl：結果の場所（ファイルから読んだときは無いので '' にする） */
+export async function attachSummaryToRounds(engine: string, sum: NagaSummary, reportUrl: string, rounds: { id: string; kyoku: number; honba: number }[]) {
+  const { supabase } = await import('./supabase');
   const rid = sum.reportId;
   let attached = 0;
   const unmatched: string[] = [];
@@ -304,4 +309,45 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
   for (const c of calls.values()) for (let i = 0; i < n; i++) c.opts[i] ??= null;
   const first = list[0];
   return { ...first, reportId: list.map((x) => x.reportId).join('+'), types, kyoku: { ...first.kyoku, decisions: [...decisions.values()].sort((a, b) => a.discardIndex - b.discardIndex || a.seat - b.seat), calls: [...calls.values()] } };
+}
+
+/** 悪手とみなす、実際の選択をAIが選ぶ割合（これ未満なら悪手） */
+export const BAD_P = 0.05;
+export type MatchStat = { type: string; n: number; match: number; bad: number };
+/**
+ * タイプ（AI）ごとの一致率・悪手率のもと。打牌（立直・槓の判断を含む）と鳴きの判断を1つずつ数える。
+ * 一致＝AIのいちばん高い選択と同じ。悪手＝違っていて、実際の選択をAIが選ぶ割合が BAD_P 未満。
+ * 局ごとにタイプの並びが違ってもよい（名前でまとめる）
+ */
+export function matchStats(list: { types: string[]; kyoku: NagaKyoku }[], seat: number | 'all'): MatchStat[] {
+  const by = new Map<string, MatchStat>();
+  const at = (type: string) => { let s = by.get(type); if (!s) by.set(type, (s = { type, n: 0, match: 0, bad: 0 })); return s; };
+  for (const x of list) {
+    x.types.forEach((type, ti) => {
+      const s = at(type);
+      for (const d of x.kyoku.decisions) {
+        if (seat !== 'all' && d.seat !== seat) continue;
+        const r = d.riichi[ti];
+        const k = d.kan?.[ti];
+        if (d.pred[ti] == null && r == null && !k) continue;
+        s.n++;
+        const miss = decisionMisses(d, ti);
+        if (!miss.length) { s.match++; continue; }
+        const ps: number[] = [];
+        if (miss.includes('打牌')) ps.push(d.realP[ti] ?? 0);
+        if (miss.includes('立直') && r != null) ps.push(d.realRiichi ? r : 1 - r);
+        if (miss.includes('槓') && k) ps.push(k[d.realKan ?? 'skip'] ?? 0);
+        if (Math.min(...ps) < BAD_P) s.bad++;
+      }
+      for (const c of x.kyoku.calls ?? []) {
+        if (seat !== 'all' && c.seat !== seat) continue;
+        const o = c.opts[ti];
+        if (!o) continue;
+        s.n++;
+        if (!callMiss(c, ti)) s.match++;
+        else if ((o[c.real] ?? 0) < BAD_P) s.bad++;
+      }
+    });
+  }
+  return [...by.values()];
 }
