@@ -13,6 +13,7 @@ import { fmtDate } from './Sessions';
 
 const ACTIONS: SearchItem[] = [
   { kind: 'action', key: 'a-new', mark: '＋', title: '新しい勉強会をつくる', sub: '', href: '/?new=1', hay: '新しい勉強会をつくる 作成 追加' },
+  { kind: 'action', key: 'a-homework', mark: '✓', title: '宿題リストを開く', sub: '', href: '/homework', hay: '宿題 やること homework todo' },
   { kind: 'action', key: 'a-players', mark: '人', title: 'プレイヤーのスタッツを見る', sub: '', href: '/players', hay: 'プレイヤー スタッツ 成績 名寄せ' },
   { kind: 'action', key: 'a-members', mark: '招', title: 'メンバーを招待する', sub: '', href: '/members', hay: 'メンバー 招待 invite' },
   { kind: 'action', key: 'a-theme', mark: '色', title: '色を変える', sub: '設定', href: '/settings', hay: '色 テーマ 設定 ログアウト settings' },

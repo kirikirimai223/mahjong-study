@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { parseTenhou } from '../core/tenhou';
 import { replayFrames, type ReplayFrame } from '../core/replay';
-import { errorText, supabase, type Member } from '../lib/supabase';
+import { errorText, supabase, type Member, type StudySession } from '../lib/supabase';
 import { useMember } from '../lib/auth';
 import { roundLabelOf, type RoundRow } from '../lib/data';
 import { ReviewNav, sevColor, type Mark } from './ReviewNav';
 import { Tile, useTileCss } from '../lib/tiles';
+import { addHomework, targetSession } from '../lib/homework';
 import { useConfirm } from '../lib/useConfirm';
 import { ACTION_NAME, BAD_P, bestOf, callMiss, decisionMisses, matchStats, mergeNaga, mjaiTile, type MatchStat, type NagaCall, type NagaDecision } from '../lib/naga';
 import type { StoredNaga } from './Reviews';
@@ -497,6 +498,17 @@ function PositionNotes({ roundId, seat, discardIndex, position, comments, member
       setBody(''); setTags([]); setMsg(''); onChanged();
     } catch (e2) { setMsg(errorText(e2)); }
   }
+  /** この局面（または局全体）を、次の勉強会までの宿題にする */
+  async function toHomework() {
+    try {
+      const { data, error } = await supabase.from('study_sessions').select('*');
+      if (error) throw error;
+      const target = targetSession(data as StudySession[]);
+      await addHomework({ title: `${title}を考えてくる`, tag: '', due_on: target && target.held_on >= new Date().toISOString().slice(0, 10) ? target.held_on : null,
+        session_id: target?.id ?? null, round_id: roundId, position_key: isRound ? null : posKey(seat!, discardIndex!) });
+      setMsg('宿題に足しました（宿題のページで見られます）');
+    } catch (e) { setMsg(errorText(e)); }
+  }
   async function saveEdit(c: Comment) {
     const { error } = await supabase.from('study_comments').update({ body: editBody.trim() }).eq('id', c.id);
     if (error) return setMsg(errorText(error));
@@ -511,7 +523,7 @@ function PositionNotes({ roundId, seat, discardIndex, position, comments, member
 
   return (
     <section className="card stack notes">
-      <h3>{title}</h3>
+      <div className="row between notes-head"><h3>{title}</h3><button className="small-btn" onClick={toHomework}>宿題にする</button></div>
       {!isRound && (
         <div className="conclusion stack">
           <label>結論（この局面で何を切るべきだったか など）<textarea rows={2} value={conclusion} onChange={(e) => setConclusion(e.target.value)} /></label>

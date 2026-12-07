@@ -10,6 +10,7 @@ import { ReviewPage } from './pages/ReviewPage';
 import { PlayerPage, Players } from './pages/Players';
 import { Settings } from './pages/Settings';
 import { Search } from './pages/Search';
+import { Homework } from './pages/Homework';
 import { Logo } from './components/Logo';
 import { MotionRoot } from './components/motion';
 
@@ -37,6 +38,7 @@ function Shell() {
         <Link to="/" className="brand"><Logo size={26} withName /></Link>
         <nav>
           <NavLink to="/" end>勉強会</NavLink>
+          <NavLink to="/homework">宿題</NavLink>
           <NavLink to="/players">プレイヤー</NavLink>
           <NavLink to="/members">メンバー</NavLink>
           <NavLink to="/settings" aria-label="設定">設定</NavLink>
@@ -51,6 +53,7 @@ function Shell() {
         <Route path="/rounds/:id" element={<RoundPage />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/search" element={<Search />} />
+        <Route path="/homework" element={<Homework />} />
         <Route path="/rounds/:id/review" element={<ReviewPage />} />
         <Route path="*" element={<main><p>ページが見つかりません。<Link to="/">一覧へ</Link></p></main>} />
       </Routes>
