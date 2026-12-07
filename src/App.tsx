@@ -1,6 +1,5 @@
 import { BrowserRouter, Link, NavLink, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
-import { supabase } from './lib/supabase';
 import { Login, NotInvited } from './pages/Login';
 import { Sessions } from './pages/Sessions';
 import { SessionDetail } from './pages/SessionDetail';
@@ -8,6 +7,8 @@ import { Members } from './pages/Members';
 import { RoundPage } from './pages/RoundPage';
 import { ReviewPage } from './pages/ReviewPage';
 import { PlayerPage, Players } from './pages/Players';
+import { Settings } from './pages/Settings';
+import { Logo } from './components/Logo';
 
 function Shell() {
   const { state, refresh } = useAuth();
@@ -18,12 +19,12 @@ function Shell() {
   return (
     <>
       <header className="top">
-        <Link to="/" className="brand">麻雀勉強会</Link>
+        <Link to="/" className="brand"><Logo size={26} withName /></Link>
         <nav>
           <NavLink to="/" end>勉強会</NavLink>
           <NavLink to="/players">プレイヤー</NavLink>
           <NavLink to="/members">メンバー</NavLink>
-          <button className="link" onClick={() => supabase.auth.signOut()}>ログアウト</button>
+          <NavLink to="/settings" aria-label="設定">設定</NavLink>
         </nav>
       </header>
       <Routes>
@@ -33,6 +34,7 @@ function Shell() {
         <Route path="/players" element={<Players />} />
         <Route path="/players/:name" element={<PlayerPage />} />
         <Route path="/rounds/:id" element={<RoundPage />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="/rounds/:id/review" element={<ReviewPage />} />
         <Route path="*" element={<main><p>ページが見つかりません。<Link to="/">一覧へ</Link></p></main>} />
       </Routes>

@@ -1,0 +1,37 @@
+/* ---------- 色（テーマごとに名前つきの変数を入れ替える） ----------
+   画面の CSS は色を直接書かずに、ここの変数だけを使う。
+   html[data-theme] で切り替え（index.html で描画前にセット、設定画面で変更） */
+:root, [data-theme='cyan'] {
+  --bg:#090b0f; --bg2:#0f1218; --surface:#13171f; --surface2:#1a1f29; --line:#232a36;
+  --ink:#eef2f8; --ink2:#97a3b6; --ink3:#647086;
+  --accent:#5ce1ff; --on-accent:#03131a; --soft:rgba(92,225,255,.12); --glow:rgba(92,225,255,.45);
+  --sub:#ffb547; --on-sub:#1f1300; --sub-soft:rgba(255,181,71,.14);
+  --neg:#ff7a90; --neg-soft:rgba(255,122,144,.14); --pos:#5be3a8; --pos-soft:rgba(91,227,168,.14);
+  --felt:#123543; --felt2:#0a1f28; --felt-ink:#d7eef5;
+  color-scheme: dark;
+}
+[data-theme='lime'] {
+  --bg:#0b0c13; --bg2:#11131d; --surface:#151824; --surface2:#1c2030; --line:#252938;
+  --ink:#f1f3f8; --ink2:#a3a9bd; --ink3:#6e7489;
+  --accent:#c6f432; --on-accent:#0b0c13; --soft:rgba(198,244,50,.13); --glow:rgba(198,244,50,.45);
+  --sub:#8b7cff; --on-sub:#0b0820; --sub-soft:rgba(139,124,255,.16);
+  --neg:#ff6b81; --neg-soft:rgba(255,107,129,.14); --pos:#c6f432; --pos-soft:rgba(198,244,50,.13);
+  --felt:#2a3156; --felt2:#171b33; --felt-ink:#e2e5f5;
+}
+[data-theme='teal'] {
+  --bg:#081417; --bg2:#0d1c20; --surface:#10242a; --surface2:#163038; --line:#1d3840;
+  --ink:#eaf5f4; --ink2:#93b4b5; --ink3:#5f8487;
+  --accent:#ff9473; --on-accent:#1b0b05; --soft:rgba(255,148,115,.14); --glow:rgba(255,148,115,.45);
+  --sub:#5fd6c4; --on-sub:#04201c; --sub-soft:rgba(95,214,196,.15);
+  --neg:#ff6b7a; --neg-soft:rgba(255,107,122,.14); --pos:#5fd6c4; --pos-soft:rgba(95,214,196,.15);
+  --felt:#0f3a3e; --felt2:#082428; --felt-ink:#dcf1ee;
+}
+:root {
+  /* 昔の名前（既存の CSS 向け） */
+  --quiet:var(--ink2); --bad:var(--neg); --good:var(--pos);
+  /* 字：和文は M PLUS 2、数字は Space Grotesk */
+  --font:'M PLUS 2 Variable', 'M PLUS 2', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
+  --font-num:'Space Grotesk Variable', 'Space Grotesk', var(--font);
+  --radius:14px; --radius-sm:10px;
+  --ease-out:cubic-bezier(.2,.8,.2,1);
+}
