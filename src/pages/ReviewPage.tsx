@@ -8,7 +8,7 @@ import { roundLabelOf, type RoundRow } from '../lib/data';
 import { ReviewNav, sevColor, type Mark } from './ReviewNav';
 import { Tile, useTileCss } from '../lib/tiles';
 import { useConfirm } from '../lib/useConfirm';
-import { ACTION_NAME, bestOf, callMiss, decisionMisses, mergeNaga, mjaiTile, type NagaCall, type NagaDecision } from '../lib/naga';
+import { ACTION_NAME, BAD_P, bestOf, callMiss, decisionMisses, matchStats, mergeNaga, mjaiTile, type MatchStat, type NagaCall, type NagaDecision } from '../lib/naga';
 import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
 import { NagaImport } from './SessionDetail';
@@ -20,84 +20,133 @@ const WIND = ['東', '南', '西', '北'];
 const TAGS = ['押し引き', '手組み', '鳴き判断', '立直判断', '守備', '形式聴牌', '点数状況', 'その他'];
 const posKey = (seat: number, idx: number) => `${seat}-${idx}`;
 
+type GameRound = { id: string; kyoku: number; honba: number };
+/** 半荘ごとに使い回すもの（局の一覧・勉強会・局ごとのAIの評価） */
+type GameData = { gameId: string | null; sessionId: string | null; gameRounds: GameRound[]; ai: Record<string, StoredNaga | null> };
+type Loaded = GameData & { id: string; round: RoundRow };
+
+async function loadGame(r: RoundRow): Promise<GameData> {
+  const self = [{ id: r.id, kyoku: r.kyoku, honba: r.honba }];
+  if (!r.game_id) return { gameId: null, sessionId: null, gameRounds: self, ai: await loadAi([r.id]) };
+  const [g, gr] = await Promise.all([
+    supabase.from('study_games').select('session_id').eq('id', r.game_id).maybeSingle(),
+    supabase.from('study_rounds').select('id, kyoku, honba').eq('game_id', r.game_id),
+  ]);
+  if (gr.error) throw gr.error;
+  const gameRounds = (gr.data as GameRound[]).some((x) => x.id === r.id) ? (gr.data as GameRound[]) : [...(gr.data as GameRound[]), ...self];
+  return { gameId: r.game_id, sessionId: g.data?.session_id ?? null, gameRounds, ai: await loadAi(gameRounds.map((x) => x.id)) };
+}
+/** 局ごとに、取り込んだ解析（NAGA・極雀・Miai）をすべて並べる（同じレポートは新しい方だけ） */
+async function loadAi(roundIds: string[]): Promise<Record<string, StoredNaga | null>> {
+  const res = await supabase.from('study_ai_reviews').select('round_id, naga, created_at').in('round_id', roundIds).not('naga', 'is', null).order('created_at', { ascending: false });
+  if (res.error) throw res.error;
+  const by = new Map<string, StoredNaga[]>();
+  const seen = new Set<string>();
+  for (const x of res.data ?? []) {
+    const n = x.naga as StoredNaga | null;
+    const key = `${x.round_id} ${n?.reportId}`;
+    if (!n || seen.has(key)) continue;
+    seen.add(key);
+    by.set(x.round_id, [...(by.get(x.round_id) ?? []), n]);
+  }
+  // 極雀はモデル名だけで表示する（前に「極雀 …」で取り込んだものも）
+  return Object.fromEntries(roundIds.map((rid) => [rid, mergeNaga((by.get(rid) ?? []).reverse().map((x) => ({ ...x, types: x.types.map((t) => t.replace(/^極雀 /, '')) })))]));
+}
+
 export function ReviewPage() {
   useTileCss();
   const { id } = useParams();
   const me = useMember();
   const [params, setParams] = useSearchParams();
-  const [round, setRound] = useState<RoundRow | null>(null);
+  // 表示している局のデータ（局・半荘の局の一覧・AIの評価）。局を切り替えたら、全部そろってから一度に入れ替える。
+  // 読み込み中は前の局をそのまま見せる（卓とAIの評価が別の局を指す瞬間を作らない）。
+  // 返りが遅れた前の読み込みは捨てる（最後に押した局で止まる）
+  const [data, setData] = useState<Loaded | null>(null);
+  const gameRef = useRef<GameData | null>(null);
+  const rid = data?.id;
+  const round = data?.round ?? null;
+  const loading = !data || data.id !== id;
   // 評価・卓・切り替えが1画面に収まるよう、局を開いたらそこまで送る
   const stageRef = useRef<HTMLDivElement>(null);
   const scrolledFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!stageRef.current || scrolledFor.current === id) return;
-    scrolledFor.current = id ?? null;
+    if (!stageRef.current || !rid || scrolledFor.current === rid) return;
+    scrolledFor.current = rid;
     stageRef.current.scrollIntoView({ block: 'start' });
   });
-  const [sessionId, setSessionId] = useState<string | null>(null);
   const [positions, setPositions] = useState<Position[]>([]);
   const [comments, setComments] = useState<Comment[]>([]);
   const [members, setMembers] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
   const [seatFilter, setSeatFilter] = useState<number | 'all'>('all');
-  const [naga, setNaga] = useState<StoredNaga | null>(null);
   const [nagaType, setNagaType] = useState(0);
   // 手前に置く家：null＝自家（入力した人の席）、'follow'＝打牌した家に合わせて毎回回す
   const [viewSeat, setViewSeat] = useState<number | 'follow' | null>(null);
-
-  const [gameRounds, setGameRounds] = useState<{ id: string; kyoku: number; honba: number }[]>([]);
   const [nagaMsg, setNagaMsg] = useState('');
-  // 取り込んだNAGAの結果（いちばん新しいもの）
-  const loadNaga = useCallback(async () => {
-    // NAGA・極雀など、取り込んだ解析をすべて並べる（同じレポートは新しい方だけ）
-    const ai = await supabase.from('study_ai_reviews').select('naga, created_at').eq('round_id', id!).not('naga', 'is', null).order('created_at', { ascending: false });
-    const seen = new Set<string>();
-    const list = (ai.data ?? []).map((x) => x.naga as StoredNaga).filter((x) => x && !seen.has(x.reportId) && !!seen.add(x.reportId)).reverse();
-    // 極雀はモデル名だけで表示する（前に「極雀 …」で取り込んだものも）
-    setNaga(mergeNaga(list.map((x) => ({ ...x, types: x.types.map((t) => t.replace(/^極雀 /, '')) }))));
-  }, [id]);
-  const loadNotes = useCallback(async () => {
-    const [p, c] = await Promise.all([
-      supabase.from('study_positions').select('id, seat, discard_index, conclusion, conclusion_by, updated_at').eq('round_id', id!),
-      supabase.from('study_comments').select('id, position_id, author_id, speaker, body, tags, created_at').eq('round_id', id!).order('created_at'),
-    ]);
-    if (p.error || c.error) return setErr(errorText(p.error ?? c.error));
-    setPositions(p.data as Position[]);
-    setComments(c.data as Comment[]);
-  }, [id]);
+  const naga = data ? data.ai[data.id] ?? null : null;
+  const gameRounds = data?.gameRounds ?? [];
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const r = await supabase.from('study_rounds').select('*').eq('id', id!).maybeSingle();
-      if (cancelled) return;
-      if (r.error) return setErr(errorText(r.error));
-      if (!r.data) return setErr('この局は見つかりませんでした');
-      setRound(r.data as RoundRow);
-      if (r.data.game_id) {
-        const g = await supabase.from('study_games').select('session_id').eq('id', r.data.game_id).maybeSingle();
-        if (!cancelled) setSessionId(g.data?.session_id ?? null);
-      }
-      if (!cancelled) loadNaga();
-      if (!cancelled && r.data.game_id) {
-        const gr = await supabase.from('study_rounds').select('id, kyoku, honba').eq('game_id', r.data.game_id);
-        if (!cancelled && gr.data) setGameRounds(gr.data as { id: string; kyoku: number; honba: number }[]);
-      }
-      const m = await supabase.from('study_members').select('id, display_name');
-      if (!cancelled && m.data) setMembers(Object.fromEntries((m.data as Member[]).map((x) => [x.id, x.display_name])));
-      loadNotes();
+      try {
+        const r = await supabase.from('study_rounds').select('*').eq('id', id!).maybeSingle();
+        if (cancelled) return;
+        if (r.error) throw r.error;
+        if (!r.data) return setErr('この局は見つかりませんでした');
+        const rd = r.data as RoundRow;
+        // 同じ半荘の局の一覧とAIの評価は、半荘が変わるまで使い回す（局の切り替えを速く）
+        let g = gameRef.current;
+        if (!g || !rd.game_id || g.gameId !== rd.game_id || !g.gameRounds.some((x) => x.id === rd.id)) g = await loadGame(rd);
+        if (cancelled) return;
+        gameRef.current = g;
+        setErr('');
+        setData({ id: rd.id, round: rd, ...g });
+      } catch (e) { if (!cancelled) setErr(errorText(e)); }
     })();
     return () => { cancelled = true; };
-  }, [id, loadNotes, loadNaga]);
+  }, [id]);
+  // 取り込んだ後に、AIの評価だけ読み直す
+  const reloadAi = useCallback(async () => {
+    const g = gameRef.current;
+    if (!g) return;
+    try {
+      const ai = await loadAi(g.gameRounds.map((x) => x.id));
+      if (gameRef.current !== g) return;
+      gameRef.current = { ...g, ai };
+      setData((d) => (d && d.gameId === g.gameId ? { ...d, ai } : d));
+    } catch (e) { setErr(errorText(e)); }
+  }, []);
+  useEffect(() => {
+    supabase.from('study_members').select('id, display_name').then((m) => {
+      if (m.data) setMembers(Object.fromEntries((m.data as Member[]).map((x) => [x.id, x.display_name])));
+    });
+  }, []);
+
+  const ridRef = useRef(rid);
+  ridRef.current = rid;
+  const loadNotes = useCallback(async () => {
+    if (!rid) return;
+    const [p, c] = await Promise.all([
+      supabase.from('study_positions').select('id, seat, discard_index, conclusion, conclusion_by, updated_at').eq('round_id', rid),
+      supabase.from('study_comments').select('id, position_id, author_id, speaker, body, tags, created_at').eq('round_id', rid).order('created_at'),
+    ]);
+    if (ridRef.current !== rid) return; // 別の局に移った後に返ってきた分は捨てる
+    if (p.error || c.error) return setErr(errorText(p.error ?? c.error));
+    setPositions(p.data as Position[]);
+    setComments(c.data as Comment[]);
+  }, [rid]);
+  useEffect(() => { setPositions([]); setComments([]); loadNotes(); }, [loadNotes]);
 
   // 他のメンバーのコメントもその場で反映する（Realtime が使えなければ、開き直したときに反映）
   useEffect(() => {
-    const ch = supabase.channel(`review-${id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'study_comments', filter: `round_id=eq.${id}` }, () => loadNotes())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'study_positions', filter: `round_id=eq.${id}` }, () => loadNotes())
+    if (!rid) return;
+    const ch = supabase.channel(`review-${rid}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'study_comments', filter: `round_id=eq.${rid}` }, () => loadNotes())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'study_positions', filter: `round_id=eq.${rid}` }, () => loadNotes())
       .subscribe();
     return () => { supabase.removeChannel(ch); };
-  }, [id, loadNotes]);
+  }, [rid, loadNotes]);
 
   const replay = useMemo(() => {
     if (!round?.tenhou_json) return null;
@@ -129,9 +178,12 @@ export function ReviewPage() {
     if (q) { const [s, d] = q.split('-').map(Number); const i = frames.findIndex((f) => f.seat === s && f.discardIndex === d); if (i >= 0) return i; }
     return shown[0]?.i ?? 0;
   };
-  const curIndex = indexOf(params.get('p'));
+  // 読み込み中は前の局の局面のまま（URL はもう次の局を指している）
+  const lastIndex = useRef(0);
+  const curIndex = loading ? Math.min(lastIndex.current, Math.max(0, frames.length - 1)) : indexOf(params.get('p'));
+  lastIndex.current = curIndex;
   const cur = frames[curIndex];
-  const go = (i: number) => { const f = frames[i]; if (f) setParams({ p: posKey(f.seat, f.discardIndex) }, { replace: true }); };
+  const go = (i: number) => { const f = frames[i]; if (f && !loading) setParams({ p: posKey(f.seat, f.discardIndex) }, { replace: true }); };
 
   const commentCount = useMemo(() => {
     const byPos = new Map<string, number>();
@@ -186,7 +238,7 @@ export function ReviewPage() {
     return c ? [{ i, kind: '鳴', p: c.opts[nagaType]?.[c.real] ?? 0 }] : [];
   }) : [];
   const toRound = (r: { id: string }, end = false) => navigate(`/rounds/${r.id}/review${end ? '?p=end' : ''}`);
-  const back = sessionId ? `/sessions/${sessionId}` : '/';
+  const back = data?.sessionId ? `/sessions/${data.sessionId}` : '/';
   const setup = replay && 'log' in replay ? replay.log!.setup : null;
   const titleNode = cur && setup ? (
               <div className="rv-title">
@@ -209,35 +261,40 @@ export function ReviewPage() {
 
   return (
     <main className="review">
-      <p className="row between"><Link to={back}>← 勉強会</Link><Link to={`/rounds/${id}`}>この局の入力へ</Link></p>
+      <p className="row between"><Link to={back}>← 勉強会</Link><Link to={`/rounds/${rid ?? id}`}>この局の入力へ</Link></p>
       {err && <p className="bad">{err}</p>}
       {round && <h2>{label}の振り返り <small className="quiet">{round.summary}</small></h2>}
       {round && !round.tenhou_json && (
-        <div className="card"><p>この局はまだ天鳳形式になっていません。<Link to={`/rounds/${id}`}>入力画面</Link>で結果まで入れて「保存」すると振り返れます。</p></div>
+        <div className="card"><p>この局はまだ天鳳形式になっていません。<Link to={`/rounds/${rid}`}>入力画面</Link>で結果まで入れて「保存」すると振り返れます。</p></div>
       )}
       {replay && 'error' in replay && <p className="bad">牌譜を再生できませんでした：{replay.error}</p>}
       {cur && replay && 'log' in replay && (
         <>
-          {!naga && <div className="card rv-top">{titleNode}</div>}
-          {!naga && (
-            <details className="card naga-none" open={!!nagaMsg}>
-              <summary><b>AIの評価</b> <small className="quiet">この局にはまだ取り込まれていません（開いてNAGA・極雀・MiaiのURLを貼る）</small></summary>
-              <NagaImport rounds={gameRounds.length ? gameRounds : [{ id: id!, kyoku: round!.kyoku, honba: round!.honba }]} onDone={(m) => { setNagaMsg(m); loadNaga(); }} />
-              {nagaMsg && <p className="small">{nagaMsg}</p>}
-            </details>
-          )}
           {naga && nagaMsg && <p className="small">{nagaMsg}</p>}
-          <div className="rv-stage" ref={stageRef}>
-          {naga && (
-            <NagaPanel head={titleNode} naga={naga} frame={cur} decision={seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} type={nagaType} setType={chooseType}
-              showHand={viewOf(cur) !== cur.seat} calls={(callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter)}
-              names={names} />
-          )}
+          {/* 上から 卓 → 局面の切り替え → AIの評価（卓とボタンは局面・局で動かない） */}
+          <div className={`rv-stage ${loading ? 'loading' : ''}`} ref={stageRef} aria-busy={loading}>
           <ReviewTable frame={cur} names={names} setup={replay.log!.setup} randomized={round!.randomized_seats}
             view={viewOf(cur)} naga={nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType} />
           <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)}
             rounds={ordered} roundId={id!} toRound={toRound}>{optsNode}</ReviewNav>
+          {naga ? (
+            <NagaPanel head={titleNode} naga={naga} frame={cur} decision={seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} type={nagaType} setType={chooseType}
+              showHand={viewOf(cur) !== cur.seat} calls={(callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter)}
+              names={names} />
+          ) : <div className="card rv-top">{titleNode}</div>}
           </div>
+          {!naga && (
+            <details className="card naga-none" open={!!nagaMsg}>
+              <summary><b>AIの評価</b> <small className="quiet">この局にはまだ取り込まれていません（開いてNAGA・極雀・MiaiのURLを貼る）</small></summary>
+              <NagaImport rounds={gameRounds.length ? gameRounds : [{ id: rid!, kyoku: round!.kyoku, honba: round!.honba }]} onDone={(m) => { setNagaMsg(m); reloadAi(); }} />
+              {nagaMsg && <p className="small">{nagaMsg}</p>}
+            </details>
+          )}
+          {data && Object.values(data.ai).some(Boolean) && (
+            <AiStats types={allTypes(data)} round={naga ? matchStats([naga], seatFilter) : []}
+              game={matchStats(Object.values(data.ai).filter((x): x is StoredNaga => !!x), seatFilter)}
+              who={seatFilter === 'all' ? '全員' : names[seatFilter]} />
+          )}
           {commentCount.size > 0 && (
             <div className="chips">
               <small className="quiet">話した局面：</small>
@@ -250,8 +307,8 @@ export function ReviewPage() {
           )}
           {cur.end && cur.end.yaku.length > 0 && <p className="small">{cur.end.yaku.join('・')}</p>}
           <PositionNotes
-            key={posKey(cur.seat, cur.discardIndex)}
-            roundId={id!} seat={cur.seat} discardIndex={cur.discardIndex}
+            key={`${rid}-${posKey(cur.seat, cur.discardIndex)}`}
+            roundId={rid!} seat={cur.seat} discardIndex={cur.discardIndex}
             position={positions.find((x) => x.seat === cur.seat && x.discard_index === cur.discardIndex)}
             comments={comments} members={members} meId={me.id} meName={me.display_name} onChanged={loadNotes}
             title={cur.end ? endTitle(cur, names) : `${names[cur.seat]}の${cur.discardIndex + 1}打目`}
@@ -259,7 +316,7 @@ export function ReviewPage() {
         </>
       )}
       {round && (
-        <PositionNotes roundId={id!} seat={null} discardIndex={null} position={undefined} comments={comments} members={members}
+        <PositionNotes key={rid} roundId={rid!} seat={null} discardIndex={null} position={undefined} comments={comments} members={members}
           meId={me.id} meName={me.display_name} onChanged={loadNotes} title="この局全体" />
       )}
     </main>
@@ -287,7 +344,7 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
   const hasKan = !!decision?.kan?.some((k) => k);
   const opts = (o: Record<string, number> | null) => (o ? Object.entries(o).filter(([, p]) => p >= 0.005).sort((a, b) => b[1] - a[1]) : []);
   return (
-    <div className="card naga compact">
+    <div className="card naga compact" data-kyoku={`${naga.kyoku.kyoku}-${naga.kyoku.honba}`}>
       <div className="naga-head">
         {head}
         {decision && calls.length > 0 && <button className="to-calls" onClick={() => callsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>鳴き判断↓</button>}
@@ -353,6 +410,39 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
         </div>
       ))}
       </div>
+    </div>
+  );
+}
+
+/** 半荘に出てくるAI（タイプ）を、局の順に重ならないよう並べる */
+function allTypes(d: Loaded) {
+  const out: string[] = [];
+  for (const r of [...d.gameRounds].sort((a, b) => a.kyoku - b.kyoku || a.honba - b.honba)) for (const t of d.ai[r.id]?.types ?? []) if (!out.includes(t)) out.push(t);
+  return out;
+}
+
+/** AI（タイプ）ごとの一致率・悪手率。この局とこの半荘を並べる */
+function AiStats({ types, round, game, who }: { types: string[]; round: MatchStat[]; game: MatchStat[]; who: string }) {
+  const cell = (s: MatchStat | undefined, k: 'match' | 'bad') => (s && s.n
+    ? <td className={k}><b>{Math.round((s[k] / s.n) * 100)}%</b><small>{s[k]}/{s.n}</small></td>
+    : <td className="quiet">―</td>);
+  return (
+    <div className="card ai-stats">
+      <div className="sub-head"><b>AIごとの一致率・悪手率</b><small className="quiet">{who}の打牌・立直・槓・鳴きの判断</small></div>
+      <table>
+        <thead>
+          <tr><th rowSpan={2}>AI</th><th colSpan={2}>この局</th><th colSpan={2}>この半荘</th></tr>
+          <tr><th>一致</th><th>悪手</th><th>一致</th><th>悪手</th></tr>
+        </thead>
+        <tbody>
+          {types.map((t) => {
+            const r = round.find((x) => x.type === t);
+            const g = game.find((x) => x.type === t);
+            return <tr key={t}><th>{shortType(t)}</th>{cell(r, 'match')}{cell(r, 'bad')}{cell(g, 'match')}{cell(g, 'bad')}</tr>;
+          })}
+        </tbody>
+      </table>
+      <small className="quiet">一致＝AIがいちばん高く評価した手と同じ。悪手＝実際の手をAIが選ぶ割合が{Math.round(BAD_P * 100)}%未満。解析していない家・局は数えません</small>
     </div>
   );
 }
