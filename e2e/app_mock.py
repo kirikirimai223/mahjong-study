@@ -3,7 +3,7 @@ import asyncio, json, re, uuid, time, urllib.parse
 from playwright.async_api import async_playwright
 BASE = 'https://iropkghvywccleympqnv.supabase.co'
 ME = '11111111-1111-1111-1111-111111111111'
-db = {k: [] for k in ['study_members','study_invites','study_sessions','study_games','study_rounds','study_positions','study_comments','study_ai_reviews','study_players','study_player_aliases']}
+db = {k: [] for k in ['study_members','study_invites','study_sessions','study_games','study_rounds','study_positions','study_comments','study_ai_reviews','study_players','study_player_aliases','study_homework','study_homework_done','study_quiz_answers']}
 db['study_members'].append({'id': ME, 'display_name': 'いいだ', 'is_admin': True, 'created_at': '2026-11-13T00:00:00Z'})
 calls = []
 def now(): return time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()) + str(time.time_ns())[-6:]
@@ -67,7 +67,7 @@ async def main():
         sess = {'access_token': 'x.y.z', 'refresh_token': 'r', 'expires_at': exp, 'expires_in': 3600, 'token_type': 'bearer',
                 'user': {'id': ME, 'email': 'me@example.com', 'aud': 'authenticated', 'role': 'authenticated'}}
         await pg.evaluate(f"localStorage.setItem('sb-iropkghvywccleympqnv-auth-token', {json.dumps(json.dumps(sess))})")
-        await pg.reload(); await pg.wait_for_selector('text=勉強会')
+        await pg.reload(); await pg.wait_for_selector('h2:has-text("勉強会")')
         # 勉強会を作る
         await pg.click('button:has-text("新しい勉強会")'); await pg.fill('input[placeholder="例：押し引き"]', '押し引き'); await pg.fill('input[placeholder="例：いいだ、たなか"]', 'Aさん、Bさん、Cさん、私')
         await pg.click('button:has-text("作成")'); await pg.wait_for_selector('text=押し引き')

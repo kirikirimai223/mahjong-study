@@ -3,7 +3,7 @@ import asyncio, json, re, uuid, time, urllib.parse
 from playwright.async_api import async_playwright
 BASE = 'https://iropkghvywccleympqnv.supabase.co'
 ME = '11111111-1111-1111-1111-111111111111'
-db = {k: [] for k in ['study_members','study_invites','study_sessions','study_games','study_rounds','study_positions','study_comments','study_ai_reviews','study_players','study_player_aliases']}
+db = {k: [] for k in ['study_members','study_invites','study_sessions','study_games','study_rounds','study_positions','study_comments','study_ai_reviews','study_players','study_player_aliases','study_homework','study_homework_done','study_quiz_answers']}
 db['study_members'].append({'id': ME, 'display_name': 'いいだ', 'is_admin': True, 'created_at': '2026-11-13T00:00:00Z'})
 calls = []
 _seq = [0]
