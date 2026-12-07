@@ -1,6 +1,6 @@
-// 麻雀勉強会のサービスワーカー：アプリの画面（HTML・JS・CSS・画像）だけを手元に置く。
+// jandemy（麻雀勉強会アプリ）のサービスワーカー：アプリの画面（HTML・JS・CSS・画像）だけを手元に置く。
 // Supabase など別のサーバーへの通信には手を出さない（データは常にサーバーから読む）。
-const CACHE = 'mahjong-study-v1';
+const CACHE = 'mahjong-study-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/favicon.png'];
 
 self.addEventListener('install', (e) => {

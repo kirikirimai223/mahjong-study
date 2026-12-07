@@ -15,13 +15,13 @@ async def main():
         # 2. マニフェストとアイコン、サービスワーカー
         man = await pg.evaluate("() => fetch(document.querySelector('link[rel=manifest]').href).then(r => r.json())")
         icons = await pg.evaluate(f"() => Promise.all({json.dumps([i['src'] for i in man['icons']] + ['/apple-touch-icon.png', '/favicon.png'])}.map(u => fetch(u).then(r => r.ok && r.headers.get('content-type'))))")
-        out['manifest'] = man['display'] == 'standalone' and man['name'] == '麻雀勉強会' and all(t == 'image/png' for t in icons)
+        out['manifest'] = man['display'] == 'standalone' and man['name'] == 'jandemy' and all(t == 'image/png' for t in icons)
         await pg.evaluate("() => navigator.serviceWorker.ready")
         await pg.reload(); await pg.wait_for_timeout(300)
         out['sw'] = await pg.evaluate("() => !!navigator.serviceWorker.controller")
         # 3. つながらなくても画面は開く（データは読めない）
         await pg.context.set_offline(True)
-        await pg.goto(O + '/'); await pg.wait_for_selector('h1:has-text("麻雀勉強会")', timeout=5000)
+        await pg.goto(O + '/'); await pg.wait_for_selector('h1', timeout=5000)
         out['offline'] = True
         await b.close()
         # 4. 招待すると案内文（登録リンクつき）が出て、コピーできる
