@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { miai, toEpsilon } from './epsilonFixture';
 import { checkEpsilon, epsilonAction, epsilonShare, epsilonTenhou, extractEpsilon, readEpsilonBytes, type EpsilonDoc } from '../src/lib/epsilon';
@@ -123,6 +124,28 @@ describe('epsilonの解析結果の読み取り', () => {
     for (const r of d6.rounds) for (const st of r.steps) if ('seat' in st) st.probabilities = (st.candidates as number[][]).map((c) => c[1]);
     expect(epsilonTenhou(d6).log).toEqual(epsilonTenhou(doc).log);
     expect(extractEpsilon(d6).kyokus).toEqual(extractEpsilon(doc).kyokus);
+  });
+  it('本物の結果ファイル（v760・format 6、天鳳の半荘13局、4人とも解析。名前は伏せてある）を読む', async () => {
+    const real = await readEpsilonBytes(new Uint8Array(readFileSync(new URL('./epsilon-review.json.gz', import.meta.url))));
+    expect(real.format).toBe(6);
+    const j = epsilonTenhou(real);
+    expect(j.log).toHaveLength(13);
+    j.log.forEach((_, i) => expect(replayFrames(parseTenhou(JSON.stringify(j), i)).at(-1)!.end).toBeTruthy());
+    // 最後の持ち点が、記録の最終の持ち点と合う
+    const last = j.log[12];
+    const res = last[16] as [string, number[]];
+    expect((last[1] as number[]).map((x, i) => x + res[1][i])).toEqual(real.record.finalScores);
+    const s = extractEpsilon(real);
+    expect(s.types).toEqual(['Epsilon-Prism']);
+    // 東家：epsilonの画面では194判断・一致67.0%（立直・槓の判断の数え方が少し違うので、近いことを見る）
+    let n = 0; let m = 0;
+    for (const k of s.kyokus) {
+      for (const d of k.decisions) if (d.seat === 0) { n++; if (!decisionMisses(d, 0).length) m++; }
+      for (const c of k.calls!) if (c.seat === 0) { n++; if (!callMiss(c, 0)) m++; }
+    }
+    expect(n).toBeGreaterThanOrEqual(194);
+    expect(n).toBeLessThan(200);
+    expect(Math.abs(m / n - 0.67)).toBeLessThan(0.02);
   });
   it('結果のファイル（gzip でも、展開した JSON でも）を読む。形が違えば分かるように断る', async () => {
     const raw = new TextEncoder().encode(JSON.stringify(doc));
