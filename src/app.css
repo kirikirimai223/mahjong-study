@@ -260,3 +260,25 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .ai-stats td small { color:#94a3b8; font-size:10px; }
 .ai-stats td.bad b { color:#be123c; }
 .ai-stats > small { font-size:10px; line-height:1.3; }
+/* プレイヤー別スタッツ */
+.players .player-row { align-items:center; }
+.players .player-row input[type=checkbox] { width:auto; }
+.players .tag { margin-left:6px; font-weight:normal; }
+.players .merge-bar { position:sticky; bottom:8px; box-shadow:0 4px 16px rgba(0,0,0,.12); margin-top:8px; }
+.players .alias-box { margin:10px 0; }
+.players .chip-static { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--line); border-radius:999px; padding:2px 8px; font-size:13px; background:#fff; }
+.players .seg { display:inline-flex; margin:8px 0 4px; }
+.players .seg button { border-radius:0; padding:6px 14px; }
+.players .seg button:first-child { border-radius:8px 0 0 8px; }
+.players .seg button:last-child { border-radius:0 8px 8px 0; }
+.players .seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+.players h3 { border-bottom:1px solid var(--line); padding-bottom:4px; }
+table.stats { width:100%; border-collapse:collapse; font-size:14px; }
+table.stats th, table.stats td { padding:6px 4px; border-bottom:1px solid var(--line); text-align:left; font-weight:normal; }
+table.stats td.v { text-align:right; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+table.stats td.quiet { text-align:right; font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+table.stats.ai th small { display:block; font-size:11px; }
+table.stats.ai td.v small { display:block; font-weight:normal; font-size:11px; }
+table.stats.ai thead th { font-size:12px; color:var(--quiet); text-align:right; }
+table.stats.ai thead th:first-child { text-align:left; }
+button.link.danger { color:var(--bad); }
