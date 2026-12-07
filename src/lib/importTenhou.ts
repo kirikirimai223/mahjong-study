@@ -7,7 +7,7 @@ import { extractNaga, fetchNagaReport, nagaReportId, type NagaSummary } from './
 import type { StoredNaga } from '../pages/Reviews';
 import { extractGokujan, fetchGokujan, gokujanId, gokujanTenhou } from './gokujan';
 import { extractMiai, fetchMiai, miaiId, miaiTenhou } from './miai';
-import { epsilonShare, epsilonTenhou, extractEpsilon, fetchEpsilon, type EpsilonDoc } from './epsilon';
+import { epsilonSource, epsilonTenhou, extractEpsilon, fetchEpsilon, type EpsilonDoc } from './epsilon';
 
 type TenhouJson = { title?: unknown; name: string[]; rule: { disp: string; aka: number; aka51?: number; aka52?: number; aka53?: number }; log: unknown[][] };
 /** 取り込む1つの対局（半荘）。naga があれば、各局にNAGAの結果も付ける */
@@ -28,7 +28,7 @@ export function parseSources(text: string): ({ kind: 'json'; json: TenhouJson } 
     } else if (nagaReportId(line)) out.push({ kind: 'naga', reportId: nagaReportId(line)!, url: line });
     else if (gokujanId(line)) out.push({ kind: 'gokujan', id: gokujanId(line)!, url: line });
     else if (miaiId(line)) out.push({ kind: 'miai', id: miaiId(line)!, url: line });
-    else if (epsilonShare(line)) out.push({ kind: 'epsilon', url: line });
+    else if (epsilonSource(line)) out.push({ kind: 'epsilon', url: line });
     else if (TENHOU_LOG.test(line)) out.push({ kind: 'tenhou', logId: TENHOU_LOG.exec(line)![1] });
     else throw new Error(`読めない行があります：${line.slice(0, 60)}`);
   }

@@ -1,4 +1,4 @@
-# epsilonの解析結果を取り込む：共有リンクを貼る（/api/epsilon は偽装）／結果のファイルを選ぶ（牌譜ごと・半荘の局に付ける）
+# epsilonの解析結果を取り込む：共有リンクを貼る（/api/epsilon は偽装）／結果のファイルを選ぶ（牌譜ごと・半荘の局に付ける）／Googleドライブのリンクを貼る
 # 見本の文書は test/epsilonFixture.ts で、Miaiの解析結果（test/miai-review.json.gz）から作る
 import asyncio, sys, os, json, gzip, subprocess, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
@@ -46,6 +46,13 @@ async def main():
         await pg.wait_for_selector('.toast:has-text("に解析結果（")')
         out['attach_toast'] = await pg.inner_text('.toast')
         out['attach_ok'] = '10局' in out['attach_toast'] and len(db['study_ai_reviews']) == 20
+        # ④ Googleドライブに置いた結果ファイルのリンクを貼っても付けられる（/api/epsilon?drive=… は偽装）
+        await pg.click('button:has-text("AI解析")'); await pg.wait_for_selector('.naga-import input[type=url]')
+        await pg.fill('.naga-import input[type=url]', 'https://drive.google.com/file/d/1e4Zcd11IYpDwXdF6OOfgdRoIwNrmuVTl/view?usp=drivesdk')
+        async with pg.expect_request('**/api/epsilon?drive=1e4Zcd11IYpDwXdF6OOfgdRoIwNrmuVTl') as req:
+            await pg.click('.naga-import button:has-text("取り込む")')
+        await pg.wait_for_function('document.querySelector(".toast") && document.querySelector(".toast").textContent.includes("に解析結果（")')
+        out['drive_ok'] = (await req.value) is not None
         # 解析の一覧では、ファイルから取り込んだものはリンクにしない
         r1 = db['study_rounds'][-1]
         await pg.goto(f'http://localhost:5173/rounds/{r1["id"]}'); await pg.click('button:has-text("解析")')
@@ -54,5 +61,5 @@ async def main():
         out['list_ok'] = 'ファイルから' in await li.inner_text() and await li.locator('a').count() == 0
         out['errors'] = errs
         await b.close()
-    print(json.dumps({'ok': all(v is True for k, v in out.items() if k in ('saved', 'types', 'marks', 'file_saved', 'attach_ok', 'list_ok')) and not out['errors'], **out}, ensure_ascii=False))
+    print(json.dumps({'ok': all(v is True for k, v in out.items() if k in ('saved', 'types', 'marks', 'file_saved', 'attach_ok', 'drive_ok', 'list_ok')) and not out['errors'], **out}, ensure_ascii=False))
 asyncio.run(main())

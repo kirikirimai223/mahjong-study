@@ -1,13 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { miai, toEpsilon } from './epsilonFixture';
+import { driveFileId, epsilonSource } from '../src/lib/epsilon';
 import { checkEpsilon, epsilonAction, epsilonShare, epsilonTenhou, extractEpsilon, readEpsilonBytes, type EpsilonDoc } from '../src/lib/epsilon';
 import { extractMiai, miaiTenhou } from '../src/lib/miai';
 import { callMiss, decisionMisses, type NagaKyoku } from '../src/lib/naga';
 import { parseTenhou } from '../src/core/tenhou';
 import { replayFrames } from '../src/core/replay';
-import { isPrivate } from '../api/epsilon';
+import { GET, isPrivate } from '../api/epsilon';
 
 const doc = toEpsilon(miai);
 
@@ -158,5 +159,49 @@ describe('epsilonの解析結果の読み取り', () => {
   it('中継は、自分のPC・家のネットワークの中のアドレスを断る', () => {
     for (const a of ['127.0.0.1', '10.1.2.3', '192.168.1.2', '172.16.0.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:192.168.0.1']) expect(isPrivate(a)).toBe(true);
     for (const a of ['8.8.8.8', '172.32.0.1', '2001:4860:4860::8888']) expect(isPrivate(a)).toBe(false);
+  });
+});
+
+describe('Googleドライブに置いた結果ファイル', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const ID = '1e4Zcd11IYpDwXdF6OOfgdRoIwNrmuVTl';
+  it('ドライブのリンクから、ファイルの id を取り出す', () => {
+    expect(driveFileId(`https://drive.google.com/file/d/${ID}/view?usp=drivesdk`)).toBe(ID);
+    expect(driveFileId(`https://drive.google.com/file/d/${ID}/view`)).toBe(ID);
+    expect(driveFileId(`https://drive.google.com/open?id=${ID}`)).toBe(ID);
+    expect(driveFileId(`https://drive.google.com/uc?id=${ID}&export=download`)).toBe(ID);
+    expect(driveFileId(`https://drive.google.com/drive/folders/${ID}`)).toBeNull();
+    expect(driveFileId(`https://example.com/file/d/${ID}/view`)).toBeNull();
+    expect(epsilonSource(`https://drive.google.com/file/d/${ID}/view`)).toEqual({ kind: 'drive', id: ID });
+  });
+  const call = (id: string) => GET(new Request(`http://x/api/epsilon?drive=${id}`));
+  it('共有されたファイル（gzip のまま）を読んで返す', async () => {
+    const raw = readFileSync(new URL('./epsilon-review.json.gz', import.meta.url));
+    const fetchMock = vi.fn(async (_url: string) => new Response(raw, { status: 200, headers: { 'content-type': 'application/octet-stream' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await call(ID);
+    expect(r.status).toBe(200);
+    expect(String(fetchMock.mock.calls[0][0])).toContain(`id=${ID}`);
+    const doc = JSON.parse(gunzipSync(new Uint8Array(await r.arrayBuffer())).toString());
+    expect(doc.rounds).toHaveLength(13);
+  });
+  it('共有されていない（ログインの画面へ転送・HTMLが返る）なら、共有の仕方を案内する', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 302, headers: { location: 'https://accounts.google.com/ServiceLogin?continue=x' } })));
+    let r = await call(ID);
+    expect(r.status).toBe(403);
+    expect((await r.json()).error).toContain('リンクを知っている全員');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>sign in</html>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })));
+    r = await call(ID);
+    expect(r.status).toBe(403);
+  });
+  it('epsilonの結果でないファイルは断る。id の形が違えば読みに行かない', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(gzipSync('{"logId":"x","entries":[]}'), { status: 200 })));
+    const r = await call(ID);
+    expect(r.status).toBe(502);
+    expect((await r.json()).error).toContain('epsilonの結果のファイルではありません');
+    const f = vi.fn();
+    vi.stubGlobal('fetch', f);
+    expect((await call('../x')).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
   });
 });
