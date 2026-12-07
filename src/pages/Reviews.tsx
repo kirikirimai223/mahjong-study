@@ -44,7 +44,7 @@ export function Reviews({ roundId, kyoku, honba, copyUrl }: { roundId: string; k
   }
   /** NAGAのレポート・極雀の解析結果を読み、この局の打牌ごとの推奨を取り込む */
   async function importNaga(id: string, reportUrl: string) {
-    if (!analysisOf(reportUrl)) return setMsg('取り込めるのは、NAGAのレポート・極雀・Miaiの解析結果・epsilonの共有リンクのURLです');
+    if (!analysisOf(reportUrl)) return setMsg('取り込めるのは、NAGAのレポート・極雀・Miaiの解析結果・epsilonの共有リンク（Googleドライブの結果ファイルも可）のURLです');
     setBusy(id); setMsg('解析結果を読み込んでいます…');
     try {
       const sum: NagaSummary = (await loadAnalysis(reportUrl)).summary;
@@ -72,7 +72,7 @@ export function Reviews({ roundId, kyoku, honba, copyUrl }: { roundId: string; k
       <div className="steps">
         <span>① <button className="link" onClick={async () => setMsg((await copyUrl()) ?? 'URLをコピーしました。解析サイトに貼ってください')}>この局のURLをコピー</button></span>
         <span>② <a href={NAGA_SITE} target="_blank" rel="noopener">NAGA</a>の「カスタム牌譜解析」に貼って解析（<a href={MORTAL_SITE} target="_blank" rel="noopener">Mortal</a>・<a href={GOKUJAN_SITE} target="_blank" rel="noopener">極雀</a>・<a href="https://riichi.miai.moe/" target="_blank" rel="noopener">Miai</a>・<a href="https://github.com/KoutaChan/Epsilon" target="_blank" rel="noopener">epsilon</a>でも可）</span>
-        <span>③ 解析一覧からレポートを開き、そのURLを下に貼る（NAGA・極雀・Miai・epsilonの共有リンクなら結果を取り込み、振り返りで推奨打牌と並べます。epsilonの結果ファイルは半荘の画面の「AI解析を取り込む」から）</span>
+        <span>③ 解析一覧からレポートを開き、そのURLを下に貼る（NAGA・極雀・Miai・epsilonの共有リンク、Googleドライブに置いたepsilonの結果ファイルのリンクなら結果を取り込み、振り返りで推奨打牌と並べます。手元の結果ファイルは半荘の画面の「AI解析を取り込む」から）</span>
       </div>
       {rows.length > 0 && (
         <ul className="list">

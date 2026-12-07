@@ -1,7 +1,8 @@
 // Epsilon AI レビュアー（epsilon-reviewer。https://github.com/KoutaChan/Epsilon）の解析結果を読む。
 // 公式の公開サイトは無く、各自のPCやサーバーで動かすツール。結果は次の2つの形で手に入る：
 //   ・共有リンク <サーバー>/?share=<resultId>（Web 版）。中身は <サーバー>/api/shares/<resultId>（アプリからは /api/epsilon?url=… を通す）
-//   ・結果のファイル <resultId>.epsilon-reviewer.json.gz（デスクトップ版の保存・Web 版の書き出し）
+//   ・結果のファイル <resultId>.epsilon-reviewer.json.gz（デスクトップ版の保存・Web 版の書き出し）。
+//     Google ドライブに置いて「リンクを知っている全員」に共有したものは、そのリンクを貼っても読める（/api/epsilon?drive=… を通す）
 // 中身は「解析結果の文書」（epsilon-reviewer/protocol/result.ts、format 7。公開されている重み v760 の版が書く format 6 も読む）：
 //   rounds[].start … 局の最初の局面（手牌・点数・ドラ）
 //   rounds[].steps … 牌譜のイベント（局面の差分を持つ）と、判断（候補と評価、実際に選んだ候補）が牌譜の順に並ぶ
@@ -50,6 +51,23 @@ export function epsilonShare(url: string): { origin: string; id: string } | null
   const id = (u.searchParams.get('share') ?? '').toLowerCase();
   if (!UUID.test(id) || (u.pathname !== '/' && u.pathname !== '')) return null;
   return { origin: u.origin, id };
+}
+
+/** Google ドライブのファイルのリンク（…/file/d/<id>/view、open?id=<id>、uc?id=<id>）から、ファイルの id を取り出す */
+export function driveFileId(url: string): string | null {
+  let u: URL;
+  try { u = new URL(url.trim()); } catch { return null; }
+  if (u.hostname !== 'drive.google.com' && u.hostname !== 'docs.google.com' && u.hostname !== 'drive.usercontent.google.com') return null;
+  const id = /\/file\/(?:u\/\d+\/)?d\/([\w-]{20,})/.exec(u.pathname)?.[1] ?? u.searchParams.get('id');
+  return id && /^[\w-]{20,}$/.test(id) ? id : null;
+}
+
+/** 取り込めるepsilonの結果の場所（共有リンクか、ドライブのファイル）か */
+export function epsilonSource(url: string): { kind: 'share'; origin: string; id: string } | { kind: 'drive'; id: string } | null {
+  const s = epsilonShare(url);
+  if (s) return { kind: 'share', ...s };
+  const d = driveFileId(url);
+  return d ? { kind: 'drive', id: d } : null;
 }
 
 // ---- 行動 ID（protocol/result.ts の actionOf と同じ割り当て） ----
@@ -386,9 +404,10 @@ export async function readEpsilonFile(file: Blob): Promise<EpsilonDoc> {
   return readEpsilonBytes(new Uint8Array(await file.arrayBuffer()));
 }
 
-/** アプリのサーバー経由で、共有リンクの解析結果を読む */
-export async function fetchEpsilon(shareUrl: string): Promise<EpsilonDoc> {
-  const res = await fetch(`/api/epsilon?url=${encodeURIComponent(shareUrl.trim())}`);
+/** アプリのサーバー経由で、共有リンク・ドライブのファイルの解析結果を読む */
+export async function fetchEpsilon(url: string): Promise<EpsilonDoc> {
+  const d = driveFileId(url);
+  const res = await fetch(d ? `/api/epsilon?drive=${encodeURIComponent(d)}` : `/api/epsilon?url=${encodeURIComponent(url.trim())}`);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((body as { error?: string }).error ?? `epsilonの解析結果を読めませんでした（${res.status}）`);
   return checkEpsilon(body);

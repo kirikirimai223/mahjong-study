@@ -310,7 +310,7 @@ function ImportPaifu({ sessionId, onDone }: { sessionId: string; onDone: (msg: s
       <p className="quiet small">次のどれかを貼ってください（1行に1つ、何行でも）。天鳳牌譜エディタの局は、同じ4人なら1つの半荘にまとめます。</p>
       <ul className="quiet small">
         <li>天鳳牌譜エディタのURL（https://tenhou.net/6/#json=…）や、そのJSON</li>
-        <li>NAGAの解析レポートのURL、極雀・Miaiの解析結果のURL（https://gokujan.com/review/…、https://riichi.miai.moe/r/…）、epsilonの共有リンク（…/?share=…）。牌譜と解析結果をまとめて取り込みます。同じ牌譜がもうあれば、解析結果だけ付けます</li>
+        <li>NAGAの解析レポートのURL、極雀・Miaiの解析結果のURL（https://gokujan.com/review/…、https://riichi.miai.moe/r/…）、epsilonの共有リンク（…/?share=…）やGoogleドライブに置いた結果ファイルのリンク（「リンクを知っている全員」に共有したもの）。牌譜と解析結果をまとめて取り込みます。同じ牌譜がもうあれば、解析結果だけ付けます</li>
         <li>天鳳の対局のURL（https://tenhou.net/0/?log=…）</li>
       </ul>
       <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="https://tenhou.net/6/#json=… など" />
@@ -342,7 +342,7 @@ export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: nu
   }
   return (
     <div className="stack naga-import">
-      <small className="quiet">NAGAのレポート、極雀・Miaiの解析結果のURL、epsilonの共有リンクを貼ってください。局と本場が同じ局に、それぞれの結果を付けます。</small>
+      <small className="quiet">NAGAのレポート、極雀・Miaiの解析結果のURL、epsilonの共有リンク・Googleドライブに置いた結果ファイルのリンクを貼ってください。局と本場が同じ局に、それぞれの結果を付けます。</small>
       <div className="row">
         <input className="grow" type="url" placeholder="NAGA・極雀・Miai・epsilonの解析結果のURL" value={url} onChange={(e) => setUrl(e.target.value)} />
         <button className="primary" disabled={busy || !url.trim()} onClick={() => run()}>{busy ? '読み込み中…' : '取り込む'}</button>
