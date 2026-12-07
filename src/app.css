@@ -68,8 +68,13 @@ label.check input { width:auto; }
 details.import { margin-top:16px; font-size:14px; }
 details.import summary { cursor:pointer; color:var(--quiet); }
 .epsilon-file { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-.epsilon-file input[type=file] { width:auto; }
-.epsilon-file .drive-btn { width:auto; }
+.epsilon-file .pick-wrap { position:relative; display:inline-block; }
+.epsilon-file .pick-btn { width:auto; }
+.epsilon-file .pick-menu { position:absolute; z-index:30; top:calc(100% + 6px); left:0; min-width:240px; display:flex; flex-direction:column; padding:6px; border:1px solid var(--line); border-radius:14px; background:var(--surface); box-shadow:0 12px 32px rgba(0,0,0,.35); }
+.epsilon-file .pick-menu button { width:100%; display:flex; align-items:center; gap:10px; text-align:left; border:0; background:none; padding:12px 12px; font-size:15px; white-space:nowrap; border-radius:10px; color:inherit; }
+.epsilon-file .pick-menu button + button { border-top:1px solid var(--line); border-radius:0 0 10px 10px; }
+.epsilon-file .pick-menu button:hover { background:var(--soft); }
+.epsilon-file .pick-menu button > span { width:20px; text-align:center; }
 .epsilon-file .drive-hint, .epsilon-file .bad { flex-basis:100%; }
 input.search { margin:6px 0 2px; }
 p.note { white-space:pre-wrap; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:14px; }

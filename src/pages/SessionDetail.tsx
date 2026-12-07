@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { errorText, supabase, type StudySession } from '../lib/supabase';
 import {
@@ -387,13 +387,26 @@ export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: nu
   );
 }
 
-/** epsilonの解析結果のファイルを選ぶ（自分のPCで動かしたepsilonの結果は、共有リンクがここから読めないため）。Google ドライブからも選べる */
+/** epsilonの解析結果のファイルを選ぶ（自分のPCで動かしたepsilonの結果は、共有リンクがここから読めないため）。
+ *  ボタンを押すと「ファイルから選ぶ」「Googleドライブから選ぶ」のメニューが出る */
 function EpsilonFile({ disabled, onFile }: { disabled: boolean; onFile: (f: File) => void }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const drive = driveConfigured();
   useEffect(() => { preloadDrive().catch(() => {}); }, []);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', close); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  function fromFile() { setOpen(false); setErr(''); input.current?.click(); }
   async function fromDrive() {
-    setErr(''); setBusy(true);
+    setOpen(false); setErr(''); setBusy(true);
     try {
       const f = await pickFromDrive();
       if (f) onFile(f);
@@ -401,16 +414,26 @@ function EpsilonFile({ disabled, onFile }: { disabled: boolean; onFile: (f: File
     setBusy(false);
   }
   return (
-    <div className="quiet small epsilon-file">
+    <div className="quiet small epsilon-file" ref={box}>
       <span>epsilonの結果のファイル（.epsilon-reviewer.json.gz）から：</span>
-      <input type="file" accept=".gz,.json,application/gzip,application/json" disabled={disabled} onChange={(e) => {
+      <input ref={input} hidden type="file" accept=".gz,.json,application/gzip,application/json" disabled={disabled} onChange={(e) => {
         const f = e.target.files?.[0];
         e.target.value = '';
         if (f) onFile(f);
       }} />
-      {driveConfigured()
-        ? <button type="button" className="drive-btn" disabled={disabled || busy} onClick={fromDrive}>{busy ? '開いています…' : 'Googleドライブから選ぶ'}</button>
-        : <span className="drive-hint">Googleドライブにあるときは、ファイルの共有を「リンクを知っている全員」にして、そのリンクを上の欄に貼っても取り込めます</span>}
+      <span className="pick-wrap">
+        <button type="button" className="pick-btn" aria-haspopup={drive ? 'menu' : undefined} aria-expanded={drive ? open : undefined}
+          disabled={disabled || busy} onClick={() => (drive ? setOpen(!open) : fromFile())}>
+          {busy ? '開いています…' : 'ファイルを選ぶ'}{drive && <span aria-hidden> ▾</span>}
+        </button>
+        {open && (
+          <span className="pick-menu" role="menu" ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })}>
+            <button type="button" role="menuitem" className="pick-file" onClick={fromFile}><span aria-hidden>📄</span>ファイルから選ぶ</button>
+            <button type="button" role="menuitem" className="drive-btn" onClick={fromDrive}><span aria-hidden>☁️</span>Googleドライブから選ぶ</button>
+          </span>
+        )}
+      </span>
+      {!drive && <span className="drive-hint">Googleドライブにあるときは、ファイルの共有を「リンクを知っている全員」にして、そのリンクを上の欄に貼っても取り込めます</span>}
       {err && <span className="bad">{err}</span>}
     </div>
   );

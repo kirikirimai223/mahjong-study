@@ -24,9 +24,15 @@ async def main():
             await route.fulfill(body=FILE, content_type='application/octet-stream', headers={'access-control-allow-origin': '*'})
         await ctx.route('https://www.googleapis.com/drive/v3/files/FILEID123456789012345?alt=media', media)
         await pg.click('button:has-text("新しい勉強会")'); await pg.fill('input[placeholder="例：押し引き"]', 'ドライブ'); await pg.click('button:has-text("作成")')
-        await pg.click('.link-card'); await pg.wait_for_selector('details.import[open] .drive-btn')
+        await pg.click('.link-card'); await pg.wait_for_selector('details.import[open] .pick-btn')
         out['no_hint'] = await pg.locator('.drive-hint').count() == 0
         await pg.wait_for_timeout(300)
+        await pg.click('details.import .pick-btn')
+        out['menu'] = await pg.locator('details.import .pick-menu [role=menuitem]').count() == 2
+        await pg.click('body', position={'x': 5, 'y': 5})
+        out['closes'] = await pg.locator('.pick-menu').count() == 0
+        await pg.click('details.import .pick-btn')
+        await pg.wait_for_timeout(600); await pg.screenshot(path='/tmp/pick_menu.png')
         await pg.click('details.import .drive-btn')
         await pg.wait_for_selector('.toast:has-text("取り込みました")')
         out['toast'] = await pg.inner_text('.toast')
@@ -34,5 +40,5 @@ async def main():
         out['auth'] = auth.get('h') == 'Bearer tok'
         out['errors'] = errs
         await b.close()
-    print(json.dumps({'ok': all(out[k] is True for k in ('no_hint', 'saved', 'auth')) and not out['errors'], **out}, ensure_ascii=False))
+    print(json.dumps({'ok': all(out[k] is True for k in ('no_hint', 'menu', 'closes', 'saved', 'auth')) and not out['errors'], **out}, ensure_ascii=False))
 asyncio.run(main())

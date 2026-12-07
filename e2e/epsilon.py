@@ -35,13 +35,13 @@ async def main():
         # ② 別の勉強会で、結果のファイルを選んで牌譜ごと取り込む
         await pg.goto('http://localhost:5173/'); await pg.wait_for_selector('h2:has-text("勉強会")')
         await pg.click('button:has-text("新しい勉強会")'); await pg.fill('input[placeholder="例：押し引き"]', 'epsilonファイル'); await pg.click('button:has-text("作成")')
-        await pg.click('.link-card:has-text("epsilonファイル")'); await pg.wait_for_selector('details.import[open] .epsilon-file input')
+        await pg.click('.link-card:has-text("epsilonファイル")'); await pg.wait_for_selector('details.import[open] .epsilon-file input', state='attached')
         await pg.set_input_files('details.import .epsilon-file input', FILE)
         await pg.wait_for_selector('.toast:has-text("取り込みました")')
         out['file_toast'] = await pg.inner_text('.toast')
         out['file_saved'] = len(db['study_rounds']) == 20 and len(db['study_ai_reviews']) == 20 and db['study_ai_reviews'][-1]['report_url'] == f'epsilon:{RID}'
         # ③ 半荘の「AI解析を取り込む」からファイルを選ぶと、同じ結果を置き換える（増えない）
-        await pg.click('button:has-text("AI解析")'); await pg.wait_for_selector('.naga-import .epsilon-file input')
+        await pg.click('button:has-text("AI解析")'); await pg.wait_for_selector('.naga-import .epsilon-file input', state='attached')
         await pg.set_input_files('.naga-import .epsilon-file input', FILE)
         await pg.wait_for_selector('.toast:has-text("に解析結果（")')
         out['attach_toast'] = await pg.inner_text('.toast')
