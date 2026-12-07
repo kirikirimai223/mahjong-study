@@ -1,4 +1,5 @@
-import { BrowserRouter, Link, NavLink, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Link, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { Login, NotInvited } from './pages/Login';
 import { Sessions } from './pages/Sessions';
@@ -8,10 +9,24 @@ import { RoundPage } from './pages/RoundPage';
 import { ReviewPage } from './pages/ReviewPage';
 import { PlayerPage, Players } from './pages/Players';
 import { Settings } from './pages/Settings';
+import { Search } from './pages/Search';
 import { Logo } from './components/Logo';
+import { MotionRoot } from './components/motion';
+
+/** ⌘K（Ctrl+K）でどこからでも「まとめて探す」を開く */
+function useSearchShortcut(on: boolean) {
+  const nav = useNavigate();
+  useEffect(() => {
+    if (!on) return;
+    const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); nav('/search'); } };
+    window.addEventListener('keydown', f);
+    return () => window.removeEventListener('keydown', f);
+  }, [on, nav]);
+}
 
 function Shell() {
   const { state, refresh } = useAuth();
+  useSearchShortcut(state.status === 'member');
   if (state.status === 'loading') return <main className="narrow"><p className="quiet">読み込み中…</p></main>;
   if (state.status === 'signedOut') return <Login />;
   if (state.status === 'notInvited') return <NotInvited email={state.email} />;
@@ -35,6 +50,7 @@ function Shell() {
         <Route path="/players/:name" element={<PlayerPage />} />
         <Route path="/rounds/:id" element={<RoundPage />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/search" element={<Search />} />
         <Route path="/rounds/:id/review" element={<ReviewPage />} />
         <Route path="*" element={<main><p>ページが見つかりません。<Link to="/">一覧へ</Link></p></main>} />
       </Routes>
@@ -44,10 +60,12 @@ function Shell() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Shell />
-      </BrowserRouter>
-    </AuthProvider>
+    <MotionRoot>
+      <AuthProvider>
+        <BrowserRouter>
+          <Shell />
+        </BrowserRouter>
+      </AuthProvider>
+    </MotionRoot>
   );
 }

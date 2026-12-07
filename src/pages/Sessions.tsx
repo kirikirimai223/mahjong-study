@@ -1,7 +1,8 @@
 import { InstallHint } from '../lib/install';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { errorText, supabase, type StudySession } from '../lib/supabase';
+import { HomeStats } from './HomeStats';
 
 const today = () => {
   const d = new Date();
@@ -16,7 +17,8 @@ export const fmtDate = (iso: string) => {
 export function Sessions() {
   const [rows, setRows] = useState<StudySession[] | null>(null);
   const [err, setErr] = useState('');
-  const [open, setOpen] = useState(false);
+  const [params] = useSearchParams();
+  const [open, setOpen] = useState(params.get('new') === '1');
   const [q, setQ] = useState('');
   const [counts, setCounts] = useState<Record<string, { games: number; rounds: number }>>({});
 
@@ -51,7 +53,8 @@ export function Sessions() {
   return (
     <main>
       <InstallHint />
-      <div className="row between">
+      <HomeStats sessions={rows} />
+      <div className="row between list-head">
         <h2>勉強会</h2>
         <button className="primary" onClick={() => setOpen((o) => !o)}>{open ? '閉じる' : '新しい勉強会'}</button>
       </div>
@@ -64,11 +67,13 @@ export function Sessions() {
       <ul className="list">
         {shown?.map((s) => (
           <li key={s.id}>
-            <Link to={`/sessions/${s.id}`} className="card link-card">
-              <b>{fmtDate(s.held_on)}</b>
-              <span>{s.title || '（テーマなし）'}</span>
-              {s.participants.length > 0 && <small className="quiet">{s.participants.join('・')}</small>}
-              <small className="quiet">{counts[s.id] ? `半荘${counts[s.id].games}・${counts[s.id].rounds}局` : '半荘なし'}</small>
+            <Link to={`/sessions/${s.id}`} className="card link-card session-row">
+              <span className="date num">{s.held_on.slice(5).replace('-', '/')}</span>
+              <span className="grow">
+                <b>{s.title || '（テーマなし）'}</b>
+                <small className="quiet">{fmtDate(s.held_on)}{s.participants.length > 0 && `・${s.participants.join('・')}`}</small>
+              </span>
+              <small className="cnt num">{counts[s.id] ? `${counts[s.id].games}半荘・${counts[s.id].rounds}局` : '半荘なし'}</small>
             </Link>
           </li>
         ))}
