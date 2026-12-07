@@ -54,6 +54,8 @@ details.import { margin-top:16px; font-size:14px; }
 details.import summary { cursor:pointer; color:var(--quiet); }
 .epsilon-file { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .epsilon-file input[type=file] { width:auto; }
+.epsilon-file .drive-btn { width:auto; }
+.epsilon-file .drive-hint, .epsilon-file .bad { flex-basis:100%; }
 input.search { margin:6px 0 2px; }
 p.note { white-space:pre-wrap; background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:14px; }
 button.small-btn { padding:4px 9px; font-size:12px; }
