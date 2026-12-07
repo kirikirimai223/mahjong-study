@@ -131,12 +131,19 @@ export function RoundPage() {
   return (
     <div className="round-page">
       <div className="roundbar">
-        <Link to={back} onClick={(e) => { if (save !== 'saved') { e.preventDefault(); persist(false).then(() => nav(back), () => nav(back)); } }}>← 戻る</Link>
-        <span className={`status ${save}`}>{label}・{status}</span>
+        <div className="rb-top">
+          <Link to={back} className="rb-back" aria-label="戻る" onClick={(e) => { if (save !== 'saved') { e.preventDefault(); persist(false).then(() => nav(back), () => nav(back)); } }}>
+            <svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 1 1 7l6 6" /></svg>戻る
+          </Link>
+          <b className="rb-label">{label}</b>
+          <span className={`status ${save}`} role="status"><i aria-hidden="true" />{status}</span>
+        </div>
+        <div className="rb-acts">
         <Link to={`/rounds/${id}/review`} className="btnlink" onClick={(e) => { if (save !== 'saved') { e.preventDefault(); persist(false).then(() => nav(`/rounds/${id}/review`), () => nav(`/rounds/${id}/review`)); } }}>振り返り</Link>
         <button onClick={() => setShowReviews((v) => !v)} className={showReviews ? 'on' : ''} disabled={!round}>解析</button>
         <button onClick={saveNow} disabled={busy || !round}>保存</button>
         <button className="primary" onClick={goNext} disabled={busy || !round?.game_id}>次の局へ</button>
+        </div>
       </div>
       {err && <main><p className="bad">{err}</p></main>}
       {showReviews && round && <div className="round-extra"><Reviews roundId={round.id} kyoku={round.kyoku} honba={round.honba} copyUrl={copyNagaUrl} /></div>}

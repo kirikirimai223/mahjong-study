@@ -181,3 +181,30 @@ button.big { font-size: 15px; padding: 8px 16px; font-weight: 700; }
 .dropzones p { position:absolute; left:0; right:0; top:6px; margin:0; text-align:center; color:#fff; font-size:12px; text-shadow:0 1px 2px rgba(0,0,0,.6); }
 .dropzones.on-hand .dz { background:rgba(255,255,255,.04); }
 .hand-zone.drophand { outline:3px solid var(--pos); outline-offset:2px; background:var(--pos-soft); }
+
+/* ---------- 新デザイン（局の入力）：配置と見た目だけ。機能は上のまま ---------- */
+#app { padding:8px 10px 28px; }
+h1 { font-size:13px; color:var(--ink2); font-weight:700; letter-spacing:.02em; }
+.tools button, .tools select { border-radius:9px; background:var(--surface); }
+details.setup { border-radius:12px; padding:8px 12px; background:var(--surface); }
+details.setup summary { font-family:var(--font-num, inherit); font-size:12.5px; color:var(--ink2); list-style:none; display:flex; align-items:center; gap:6px; }
+details.setup summary::-webkit-details-marker { display:none; }
+details.setup summary::after { content:'⌄'; margin-left:auto; color:var(--ink3); transition:transform .2s; }
+details.setup[open] summary::after { transform:rotate(180deg); }
+#table { border:1px solid var(--line); box-shadow:inset 0 0 40px rgba(0,0,0,.35), 0 10px 30px rgba(0,0,0,.35); }
+.center { background:rgba(0,0,0,.38); border:1px solid rgba(255,255,255,.08); }
+.center .kyoku { letter-spacing:.04em; }
+.tabs { gap:4px; background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:3px; }
+.tabs button { border:none; background:transparent; border-radius:9px; padding:6px 2px; color:var(--ink2); }
+.tabs button.on { background:var(--surface2); color:var(--accent); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.tabs button.on small { color:var(--accent); opacity:.8; }
+.ctx { border-radius:12px; padding:8px 10px; }
+.seg button { border-radius:99px; }
+.seg button.on { box-shadow:0 0 12px -4px var(--glow); }
+.palette { background:var(--bg2); border:1px solid var(--line); border-radius:14px; padding:8px 6px; }
+.prow { justify-content:center; }
+.pt { transition:transform .1s; }
+.pt:active { transform:translateY(-3px) scale(1.06); }
+.issues { border-radius:12px; }
+.go { border-radius:14px; padding:11px 10px; box-shadow:0 10px 26px -8px var(--glow); }
+.arc { border-radius:12px; }

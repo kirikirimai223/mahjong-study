@@ -26,7 +26,7 @@ async def main():
         await pg.click('.reviews button:has-text("追加")'); await pg.wait_for_timeout(300)
         print('reviews:', [(r['engine'], r['report_url'], r['note']) for r in db['study_ai_reviews']], '| list:', await pg.inner_text('.reviews .list'))
         await pg.screenshot(path='/tmp/reviews.png')
-        await pg.click('text=← 戻る'); await pg.wait_for_selector('.game')
+        await pg.click('.roundbar .rb-back'); await pg.wait_for_selector('.game')
         print('badge:', await pg.inner_text('.rounds li'))
         # 半荘の編集
         await pg.click('.game button:has-text("編集")'); await pg.fill('.game input >> nth=0', '半荘A'); await pg.click('.game button:has-text("保存")'); await pg.wait_for_timeout(300)
