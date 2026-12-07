@@ -7,7 +7,7 @@ import { analysisOf, loadAnalysis } from '../lib/analysis';
 type Review = { id: string; engine: 'naga' | 'mortal' | 'other'; report_url: string; note: string; created_at: string; naga: StoredNaga | null };
 /** 取り込んだNAGAの結果（この局の分だけ） */
 export type StoredNaga = { reportId: string; types: string[]; kyoku: NagaKyoku; fetchedAt: string };
-const ENGINE = { naga: 'NAGA', mortal: 'Mortal・極雀', other: 'Miai・その他' } as const;
+const ENGINE = { naga: 'NAGA', mortal: 'Mortal・極雀', other: 'Miai・epsilon・その他' } as const;
 /** 結果を取り込めるレポートか（NAGA・極雀） */
 const importable = (u: string) => !!analysisOf(u);
 const NAGA_SITE = 'https://naga.dmv.nico/naga_report/order_form/';
@@ -44,7 +44,7 @@ export function Reviews({ roundId, kyoku, honba, copyUrl }: { roundId: string; k
   }
   /** NAGAのレポート・極雀の解析結果を読み、この局の打牌ごとの推奨を取り込む */
   async function importNaga(id: string, reportUrl: string) {
-    if (!analysisOf(reportUrl)) return setMsg('取り込めるのは、NAGAのレポート・極雀・Miaiの解析結果のURLです');
+    if (!analysisOf(reportUrl)) return setMsg('取り込めるのは、NAGAのレポート・極雀・Miaiの解析結果・epsilonの共有リンクのURLです');
     setBusy(id); setMsg('解析結果を読み込んでいます…');
     try {
       const sum: NagaSummary = (await loadAnalysis(reportUrl)).summary;
@@ -71,15 +71,17 @@ export function Reviews({ roundId, kyoku, honba, copyUrl }: { roundId: string; k
     <div className="reviews card stack">
       <div className="steps">
         <span>① <button className="link" onClick={async () => setMsg((await copyUrl()) ?? 'URLをコピーしました。解析サイトに貼ってください')}>この局のURLをコピー</button></span>
-        <span>② <a href={NAGA_SITE} target="_blank" rel="noopener">NAGA</a>の「カスタム牌譜解析」に貼って解析（<a href={MORTAL_SITE} target="_blank" rel="noopener">Mortal</a>・<a href={GOKUJAN_SITE} target="_blank" rel="noopener">極雀</a>・<a href="https://riichi.miai.moe/" target="_blank" rel="noopener">Miai</a>でも可）</span>
-        <span>③ 解析一覧からレポートを開き、そのURLを下に貼る（NAGA・極雀・Miaiなら結果を取り込み、振り返りで推奨打牌と並べます）</span>
+        <span>② <a href={NAGA_SITE} target="_blank" rel="noopener">NAGA</a>の「カスタム牌譜解析」に貼って解析（<a href={MORTAL_SITE} target="_blank" rel="noopener">Mortal</a>・<a href={GOKUJAN_SITE} target="_blank" rel="noopener">極雀</a>・<a href="https://riichi.miai.moe/" target="_blank" rel="noopener">Miai</a>・<a href="https://github.com/KoutaChan/Epsilon" target="_blank" rel="noopener">epsilon</a>でも可）</span>
+        <span>③ 解析一覧からレポートを開き、そのURLを下に貼る（NAGA・極雀・Miai・epsilonの共有リンクなら結果を取り込み、振り返りで推奨打牌と並べます。epsilonの結果ファイルは半荘の画面の「AI解析を取り込む」から）</span>
       </div>
       {rows.length > 0 && (
         <ul className="list">
           {rows.map((r) => (
             <li key={r.id} className="row between">
               <span className="grow">
-                <a href={r.report_url} target="_blank" rel="noopener"><b>{ENGINE[r.engine]}</b>{r.note ? `：${r.note}` : ''}</a>
+                {/^https?:/.test(r.report_url)
+                  ? <a href={r.report_url} target="_blank" rel="noopener"><b>{ENGINE[r.engine]}</b>{r.note ? `：${r.note}` : ''}</a>
+                  : <span><b>{ENGINE[r.engine]}</b>{r.note ? `：${r.note}` : ''}<small className="quiet">（ファイルから）</small></span>}
                 {(r.engine === 'naga' || importable(r.report_url)) && (r.naga
                   ? <><small className="quiet"> 取り込み済み（{r.naga.types.join('・')}）</small> <button className="link small-btn" disabled={busy === r.id} onClick={() => importNaga(r.id, r.report_url)}>取り込み直す</button></>
                   : importable(r.report_url) && <button className="link small-btn" disabled={busy === r.id} onClick={() => importNaga(r.id, r.report_url)}>結果を取り込む</button>)}
@@ -92,7 +94,7 @@ export function Reviews({ roundId, kyoku, honba, copyUrl }: { roundId: string; k
       <form className="stack" onSubmit={add}>
         <div className="row">
           <select value={engine} onChange={(e) => setEngine(e.target.value as Review['engine'])} style={{ width: 'auto' }}>
-            <option value="naga">NAGA</option><option value="mortal">Mortal・極雀</option><option value="other">Miai・その他</option>
+            <option value="naga">NAGA</option><option value="mortal">Mortal・極雀</option><option value="other">Miai・epsilon・その他</option>
           </select>
           <input className="grow" type="url" placeholder="レポートのURL" value={url} onChange={(e) => setUrl(e.target.value)} />
         </div>

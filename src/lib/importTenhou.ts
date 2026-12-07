@@ -7,6 +7,7 @@ import { extractNaga, fetchNagaReport, nagaReportId, type NagaSummary } from './
 import type { StoredNaga } from '../pages/Reviews';
 import { extractGokujan, fetchGokujan, gokujanId, gokujanTenhou } from './gokujan';
 import { extractMiai, fetchMiai, miaiId, miaiTenhou } from './miai';
+import { epsilonShare, epsilonTenhou, extractEpsilon, fetchEpsilon, type EpsilonDoc } from './epsilon';
 
 type TenhouJson = { title?: unknown; name: string[]; rule: { disp: string; aka: number; aka51?: number; aka52?: number; aka53?: number }; log: unknown[][] };
 /** 取り込む1つの対局（半荘）。naga があれば、各局にNAGAの結果も付ける */
@@ -15,7 +16,7 @@ export type ImportGame = { name: string; json: TenhouJson; naga?: NagaSummary; r
 const TENHOU_LOG = /(?:log=)?(\d{10}gm-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{8})/;
 
 /** 貼られた文字から、取り込む元を読み取る（1行に1つ。JSONはまとめて1つ） */
-export function parseSources(text: string): ({ kind: 'json'; json: TenhouJson } | { kind: 'naga'; reportId: string; url: string } | { kind: 'gokujan'; id: string; url: string } | { kind: 'miai'; id: string; url: string } | { kind: 'tenhou'; logId: string })[] {
+export function parseSources(text: string): ({ kind: 'json'; json: TenhouJson } | { kind: 'naga'; reportId: string; url: string } | { kind: 'gokujan'; id: string; url: string } | { kind: 'miai'; id: string; url: string } | { kind: 'epsilon'; url: string } | { kind: 'tenhou'; logId: string })[] {
   const t = text.trim();
   if (!t) return [];
   if (t.startsWith('{')) return [{ kind: 'json', json: checkJson(JSON.parse(t)) }];
@@ -27,6 +28,7 @@ export function parseSources(text: string): ({ kind: 'json'; json: TenhouJson } 
     } else if (nagaReportId(line)) out.push({ kind: 'naga', reportId: nagaReportId(line)!, url: line });
     else if (gokujanId(line)) out.push({ kind: 'gokujan', id: gokujanId(line)!, url: line });
     else if (miaiId(line)) out.push({ kind: 'miai', id: miaiId(line)!, url: line });
+    else if (epsilonShare(line)) out.push({ kind: 'epsilon', url: line });
     else if (TENHOU_LOG.test(line)) out.push({ kind: 'tenhou', logId: TENHOU_LOG.exec(line)![1] });
     else throw new Error(`読めない行があります：${line.slice(0, 60)}`);
   }
@@ -59,6 +61,8 @@ export async function loadSources(text: string): Promise<ImportGame[]> {
     } else if (src.kind === 'miai') {
       const res = await fetchMiai(src.id);
       games.push({ name: 'Miaiで解析した牌譜', json: miaiTenhou(res.review), naga: extractMiai(res), reportUrl: src.url, engine: 'other' });
+    } else if (src.kind === 'epsilon') {
+      games.push(epsilonGame(await fetchEpsilon(src.url), src.url));
     } else if (src.kind === 'gokujan') {
       const res = await fetchGokujan(src.id);
       games.push({ name: '極雀で解析した牌譜', json: gokujanTenhou(res.data) as TenhouJson, naga: extractGokujan(res, src.id), reportUrl: src.url, engine: 'mortal' });
@@ -68,6 +72,10 @@ export async function loadSources(text: string): Promise<ImportGame[]> {
     }
   }
   return games;
+}
+/** epsilonの解析結果を、取り込む半荘にする。url：共有リンク（ファイルから読んだときは ''） */
+export function epsilonGame(doc: EpsilonDoc, url: string): ImportGame {
+  return { name: 'epsilonで解析した牌譜', json: epsilonTenhou(doc), naga: extractEpsilon(doc), reportUrl: url || `epsilon:${doc.resultId}`, engine: 'other' };
 }
 const sameTable = (a: TenhouJson, b: TenhouJson) => JSON.stringify(a.name) === JSON.stringify(b.name) && a.rule?.disp === b.rule?.disp;
 const titleOf = (j: TenhouJson) => (Array.isArray(j.title) ? String(j.title[0] ?? '') : '').trim();
