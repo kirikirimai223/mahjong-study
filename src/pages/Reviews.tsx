@@ -23,6 +23,8 @@ export function Reviews({ roundId, kyoku, honba, copyUrl }: { roundId: string; k
   const [msg, setMsg] = useState('');
   const { confirm, isArmed } = useConfirm();
   const [busy, setBusy] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const detected = analysisOf(url.trim());
 
   async function load() {
     const { data, error } = await supabase.from('study_ai_reviews').select('id, engine, report_url, note, created_at, naga').eq('round_id', roundId).order('created_at');
@@ -70,9 +72,9 @@ export function Reviews({ roundId, kyoku, honba, copyUrl }: { roundId: string; k
   return (
     <div className="reviews card stack">
       <div className="steps">
-        <span>① <button className="link" onClick={async () => setMsg((await copyUrl()) ?? 'URLをコピーしました。解析サイトに貼ってください')}>この局のURLをコピー</button></span>
-        <span>② <a href={NAGA_SITE} target="_blank" rel="noopener">NAGA</a>の「カスタム牌譜解析」に貼って解析（<a href={MORTAL_SITE} target="_blank" rel="noopener">Mortal</a>・<a href={GOKUJAN_SITE} target="_blank" rel="noopener">極雀</a>・<a href="https://riichi.miai.moe/" target="_blank" rel="noopener">Miai</a>・<a href="https://github.com/KoutaChan/Epsilon" target="_blank" rel="noopener">epsilon</a>でも可）</span>
-        <span>③ 解析一覧からレポートを開き、そのURLを下に貼る（NAGA・極雀・Miai・epsilonの共有リンク、Googleドライブに置いたepsilonの結果ファイルのリンクなら結果を取り込み、振り返りで推奨打牌と並べます。手元の結果ファイルは半荘の画面の「AI解析を取り込む」から）</span>
+        <span className={copied ? 'done' : 'cur'}><i className="num">1</i><button className="link" onClick={async () => { const e = await copyUrl(); setMsg(e ?? 'URLをコピーしました。解析サイトに貼ってください'); if (!e) setCopied(true); }}>この局のURLをコピー</button></span>
+        <span className={copied && !url ? 'cur' : url ? 'done' : ''}><i className="num">2</i><a href={NAGA_SITE} target="_blank" rel="noopener">NAGA</a>の「カスタム牌譜解析」に貼って解析（<a href={MORTAL_SITE} target="_blank" rel="noopener">Mortal</a>・<a href={GOKUJAN_SITE} target="_blank" rel="noopener">極雀</a>・<a href="https://riichi.miai.moe/" target="_blank" rel="noopener">Miai</a>・<a href="https://github.com/KoutaChan/Epsilon" target="_blank" rel="noopener">epsilon</a>でも可）</span>
+        <span className={url ? 'cur' : ''}><i className="num">3</i>解析一覧からレポートを開き、そのURLを下に貼る（NAGA・極雀・Miai・epsilonの共有リンク、Googleドライブに置いたepsilonの結果ファイルのリンクなら結果を取り込み、振り返りで推奨打牌と並べます。手元の結果ファイルは半荘の画面の「AI解析を取り込む」から）</span>
       </div>
       {rows.length > 0 && (
         <ul className="list">
@@ -98,6 +100,7 @@ export function Reviews({ roundId, kyoku, honba, copyUrl }: { roundId: string; k
           </select>
           <input className="grow" type="url" placeholder="レポートのURL" value={url} onChange={(e) => setUrl(e.target.value)} />
         </div>
+        {detected && <p className="detect"><span className="sdot done" aria-hidden="true" />{detected.site}のURLです。追加すると結果も取り込みます</p>}
         <div className="row">
           <input className="grow" placeholder="メモ（モデル名・誰の視点か など）" value={note} onChange={(e) => setNote(e.target.value)} />
           <button className="primary">追加</button>

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { APP_NAME } from '../brand';
 import { useAuth, useMember } from '../lib/auth';
 import { errorText, supabase, type Member } from '../lib/supabase';
@@ -48,14 +49,27 @@ export function Members() {
   }
 
   return (
-    <main>
-      <h2>メンバー</h2>
+    <main className="members">
+      <div className="members-head">
+        <div><small className="quiet">勉強会の人たち</small><h2>メンバー</h2></div>
+        <div className="avatars" aria-hidden="true">{members.slice(0, 5).map((m, i) => <span key={m.id} className="avatar" style={{ zIndex: 10 - i }}>{m.display_name.slice(0, 1)}</span>)}</div>
+      </div>
+      <div className="members-tabs">
+        <span className="on">メンバー<b className="num">{members.length}</b></span>
+        <Link to="/players">名寄せ・スタッツ</Link>
+      </div>
       <form className="card row" onSubmit={saveName}>
         <label className="grow">あなたの表示名<input value={name} onChange={(e) => setName(e.target.value)} /></label>
         <button>変更</button>
       </form>
       <ul className="list">
-        {members.map((m) => <li key={m.id} className="card row between"><span>{m.display_name}</span>{m.is_admin && <small className="tag">管理者</small>}</li>)}
+        {members.map((m) => (
+          <li key={m.id} className="card row between member-row">
+            <span className="avatar" aria-hidden="true">{m.display_name.slice(0, 1)}</span>
+            <span className="grow">{m.display_name}{m.id === me.id && <small className="quiet">（あなた）</small>}</span>
+            {m.is_admin && <small className="tag">管理者</small>}
+          </li>
+        ))}
       </ul>
       {me.is_admin && (
         <>
@@ -66,8 +80,8 @@ export function Members() {
           </form>
           <ul className="list">
             {invites.map((i) => (
-              <li key={i.email} className="card">
-                <div className="row between"><span>{i.email}</span>
+              <li key={i.email} className="card invite-row">
+                <div className="row between"><span className="avatar" aria-hidden="true">{i.email.slice(0, 1).toUpperCase()}</span><span className="grow mail">{i.email}<small className="quiet">{i.invited_at.slice(0, 10).replace(/-/g, '/')} に招待</small></span>
                   <span className="row"><button onClick={() => setShown(shown === i.email ? null : i.email)}>案内文</button><button className="danger" onClick={() => uninvite(i.email)}>取り消す</button></span></div>
                 {shown === i.email && <InviteText email={i.email} onCopied={() => setMsg('案内文をコピーしました')} />}
               </li>
