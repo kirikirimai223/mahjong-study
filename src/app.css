@@ -509,3 +509,45 @@ main.homework { padding:20px 20px 120px; }
 .sheet { position:fixed; left:8px; right:8px; bottom:max(8px, env(safe-area-inset-bottom)); max-width:544px; margin:0 auto; z-index:12; border-radius:18px !important; box-shadow:0 -10px 40px rgba(0,0,0,.45); }
 .sheet .chip.on { border-color:var(--accent); background:var(--soft); color:var(--accent); }
 .notes-head { align-items:center; } .notes-head h3 { margin:0; }
+
+/* ---------- 何切る問題集 ---------- */
+main.quiz { display:flex; flex-direction:column; gap:10px; padding-top:14px; }
+.quiz h2 { margin:6px 0 0; font-size:24px; font-weight:900; }
+.quiz h2 + p { margin:0; }
+.quiz-top { display:flex; align-items:center; gap:10px; }
+.streak { display:inline-flex; align-items:center; gap:4px; background:var(--sub-soft); color:var(--sub); border-radius:99px; padding:3px 10px; font-weight:700; font-size:13px; }
+.streak i { font-style:normal; }
+.qno { margin-left:auto; }
+.quiz-prog { height:6px; background:var(--bg2); border-radius:99px; overflow:hidden; }
+.quiz-prog i { display:block; height:100%; background:var(--accent); border-radius:99px; box-shadow:0 0 10px var(--glow); }
+.quiz-info { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; }
+.quiz-info > span { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:8px; display:flex; flex-direction:column; gap:2px; min-width:0; }
+.quiz-info small { font-size:10.5px; color:var(--ink2); }
+.quiz-info b { font-size:14px; white-space:nowrap; }
+.quiz-info .dora { display:flex; gap:2px; }
+.quiz-hand { display:flex; justify-content:center; align-items:flex-end; gap:2px; padding:22px 4px 6px; --qtw:min(25px, calc((100vw - 48px) / 14.6)); }
+.qt { padding:0; border:none; background:none; border-radius:4px; transition:transform .18s var(--ease-out), opacity .3s; }
+.qt .tile { --tw:var(--qtw); }
+.qt.drawn { margin-left:8px; }
+.qt.sel { transform:translateY(-12px); }
+.qt.sel .tile { outline:2px solid var(--sub); outline-offset:1px; }
+.qt.best .tile { outline:2px solid var(--accent); outline-offset:1px; box-shadow:0 0 14px var(--glow); }
+.qt.dim { opacity:.45; }
+.qt:disabled { opacity:inherit; cursor:default; }
+.qt.dim:disabled { opacity:.45; }
+.quiz-res { display:flex; flex-direction:column; gap:10px; }
+.quiz-res.ok { border-color:var(--accent); } .quiz-res.ok > .row b { color:var(--accent); }
+.quiz-res.ng { border-color:color-mix(in srgb, var(--sub) 50%, transparent); } .quiz-res.ng > .row b { color:var(--sub); }
+.quiz-bars { display:flex; flex-direction:column; gap:8px; }
+.qb { display:grid; grid-template-columns:84px minmax(0, 1fr) 44px; align-items:center; gap:8px; font-size:13px; color:var(--ink2); }
+.qb em { font-style:normal; font-size:10.5px; margin-left:4px; color:var(--sub); }
+.qb-track { height:10px; background:var(--bg2); border-radius:99px; overflow:hidden; }
+.qb-track i { display:block; height:100%; border-radius:99px; background:color-mix(in srgb, var(--ink2) 35%, transparent); transform-origin:left; }
+.qb.top { color:var(--ink); font-weight:700; } .qb.top .qb-track i { background:var(--accent); }
+.qb.mine:not(.top) { color:var(--sub); } .qb.mine:not(.top) .qb-track i { background:var(--sub); }
+.qb > .num { text-align:right; font-weight:700; }
+.quiz-note { margin:0; border-top:1px solid var(--line); padding-top:8px; font-size:12.5px; line-height:1.7; color:var(--ink2); }
+.quiz-main { height:52px; border-radius:14px; font-size:15px; font-weight:800; margin-top:4px; }
+.quiz-main.off { background:var(--surface); border-color:var(--line); color:var(--ink3); box-shadow:none; opacity:1; }
+.quiz-sub { font-size:13px; }
+.quiz-done { display:flex; flex-direction:column; gap:10px; margin-top:20px; }

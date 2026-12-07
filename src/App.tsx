@@ -11,6 +11,7 @@ import { PlayerPage, Players } from './pages/Players';
 import { Settings } from './pages/Settings';
 import { Search } from './pages/Search';
 import { Homework } from './pages/Homework';
+import { Quiz } from './pages/Quiz';
 import { Logo } from './components/Logo';
 import { MotionRoot } from './components/motion';
 
@@ -39,6 +40,7 @@ function Shell() {
         <nav>
           <NavLink to="/" end>勉強会</NavLink>
           <NavLink to="/homework">宿題</NavLink>
+          <NavLink to="/quiz">何切る</NavLink>
           <NavLink to="/players">プレイヤー</NavLink>
           <NavLink to="/members">メンバー</NavLink>
           <NavLink to="/settings" aria-label="設定">設定</NavLink>
@@ -54,6 +56,7 @@ function Shell() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/search" element={<Search />} />
         <Route path="/homework" element={<Homework />} />
+        <Route path="/quiz" element={<Quiz />} />
         <Route path="/rounds/:id/review" element={<ReviewPage />} />
         <Route path="*" element={<main><p>ページが見つかりません。<Link to="/">一覧へ</Link></p></main>} />
       </Routes>
