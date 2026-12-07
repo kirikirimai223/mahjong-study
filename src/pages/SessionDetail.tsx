@@ -13,6 +13,18 @@ import { extractEpsilon, readEpsilonFile } from '../lib/epsilon';
 import { driveConfigured, pickFromDrive, preloadDrive } from '../lib/drivePicker';
 import { fmtDate } from './Sessions';
 
+type Filter = 'all' | 'analyzed' | 'notyet' | 'talked';
+const FILTERS: [Filter, string][] = [['all', 'すべて'], ['analyzed', '解析あり'], ['notyet', '未解析'], ['talked', 'コメントあり']];
+const matches = (f: Filter, r: RoundListRow, reviewed: Set<string>, talked: Record<string, number>) =>
+  f === 'all' || (f === 'analyzed' ? reviewed.has(r.id) : f === 'notyet' ? !reviewed.has(r.id) : !!talked[r.id]);
+
+/** 局の状態の丸（Linear の状態アイコン風）：解析あり＝塗り、牌譜のみ＝半分、未出力＝空 */
+function StatusDot({ r, reviewed }: { r: RoundListRow; reviewed: boolean }) {
+  const st = reviewed ? 'done' : r.tenhou_json ? 'half' : 'todo';
+  const label = reviewed ? '解析あり' : r.tenhou_json ? '牌譜のみ' : '未出力';
+  return <span className={`sdot ${st}`} role="img" aria-label={label} title={label} />;
+}
+
 export function SessionDetail() {
   const { id } = useParams();
   const [s, setS] = useState<StudySession | null>(null);
@@ -24,6 +36,7 @@ export function SessionDetail() {
   const [editing, setEditing] = useState(false);
   const [reviewed, setReviewed] = useState<Set<string>>(new Set());
   const [talked, setTalked] = useState<Record<string, number>>({});
+  const [filter, setFilter] = useState<Filter>('all');
 
   const load = useCallback(async () => {
     const ses = await supabase.from('study_sessions').select('*').eq('id', id!).maybeSingle();
@@ -72,8 +85,14 @@ export function SessionDetail() {
               {s.note && <p className="note">{s.note}</p>}
             </>}
           {games.length === 0 && <p className="quiet">まだ半荘がありません。「新しい半荘」から始めてください。</p>}
+          {rounds.length > 0 && (
+            <div className="lin-filters" role="tablist" aria-label="局の絞り込み">
+              {FILTERS.map(([k, l]) => <button key={k} role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>)}
+              <span className="num quiet">{rounds.filter((r) => matches(filter, r, reviewed, talked)).length}件</span>
+            </div>
+          )}
           {games.map((g, i) => (
-            <GameCard key={g.id} game={g} index={i} rounds={rounds.filter((r) => r.game_id === g.id).sort(roundOrder)} reviewed={reviewed} talked={talked} onChanged={load} flash={flash} />
+            <GameCard key={g.id} game={g} index={i} rounds={rounds.filter((r) => r.game_id === g.id).sort(roundOrder)} filter={filter} reviewed={reviewed} talked={talked} onChanged={load} flash={flash} />
           ))}
           {adding
             ? <NewGame session={s} count={games.length} onCancel={() => setAdding(false)} />
@@ -137,10 +156,12 @@ function NewGame({ session, count, onCancel }: { session: StudySession; count: n
   );
 }
 
-function GameCard({ game, index, rounds, reviewed, talked, onChanged, flash }: {
-  game: Game; index: number; rounds: RoundListRow[]; reviewed: Set<string>; talked: Record<string, number>; onChanged: () => void; flash: (m: string) => void;
+function GameCard({ game, index, rounds, filter, reviewed, talked, onChanged, flash }: {
+  game: Game; index: number; rounds: RoundListRow[]; filter: Filter; reviewed: Set<string>; talked: Record<string, number>; onChanged: () => void; flash: (m: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState<string | null>(null);
+  const shown = rounds.filter((r) => matches(filter, r, reviewed, talked));
   const nav = useNavigate();
   const { confirm, isArmed } = useConfirm();
   const [showOut, setShowOut] = useState(false);
@@ -170,27 +191,36 @@ function GameCard({ game, index, rounds, reviewed, talked, onChanged, flash }: {
   }
 
   return (
-    <section className="card stack game">
-      <div className="row between">
+    <section className="card stack game lin">
+      <div className="lin-group">
+        <span className="sdot half" aria-hidden="true" />
         <h3>{game.name || `半荘${index + 1}`}</h3>
+        <span className="num quiet">{rounds.length}</span>
+        <small className="quiet grow">{game.player_names.join('・')}{game.rule.aka === 0 ? '・赤なし' : ''}</small>
         <button className="small-btn" onClick={() => setEditing((v) => !v)}>{editing ? '閉じる' : '編集'}</button>
       </div>
-      {editing
-        ? <EditGame game={game} onSaved={() => { setEditing(false); onChanged(); }} />
-        : <small className="quiet">{game.player_names.join('・')}{game.rule.aka === 0 ? '・赤なし' : ''}</small>}
+      {editing && <EditGame game={game} onSaved={() => { setEditing(false); onChanged(); }} />}
       {rounds.length === 0 && <p className="quiet small">局がありません</p>}
+      {rounds.length > 0 && shown.length === 0 && <p className="quiet small">この絞り込みに当てはまる局はありません</p>}
       <ol className="rounds">
-        {rounds.map((r) => (
-          <li key={r.id}>
+        {shown.map((r) => (
+          <li key={r.id} className={more === r.id ? 'open' : ''}>
+            <StatusDot r={r} reviewed={reviewed.has(r.id)} />
             <Link to={`/rounds/${r.id}`} className="rt">
               <b>{r.label}</b>
               <small>{r.summary}{r.tenhou_json ? (r.randomized_seats.length ? '・一部ランダムで補完' : '') : '・未出力'}{reviewed.has(r.id) ? '・解析あり' : ''}{talked[r.id] ? `・コメント${talked[r.id]}` : ''}</small>
             </Link>
+            {talked[r.id] ? <span className="talk num" aria-hidden="true">{talked[r.id]}</span> : null}
             <div className="ra">
               {r.tenhou_json != null && <Link to={`/rounds/${r.id}/review`} className="btnlink">振り返り</Link>}
-              {r.tenhou_json != null && <button onClick={async () => flash((await copyText(tenhouUrl(r.tenhou_json))) ? `${r.label}のURLをコピーしました` : 'コピーできませんでした')}>URL</button>}
-              <button className="danger" onClick={() => delRound(r)}>{isArmed(`r:${r.id}`) ? '本当に削除' : '削除'}</button>
+              <button className="more" aria-label={`${r.label}のほかの操作`} aria-expanded={more === r.id} onClick={() => setMore((m) => (m === r.id ? null : r.id))}>⋯</button>
             </div>
+            {more === r.id && (
+              <div className="ra-more">
+                {r.tenhou_json != null && <button onClick={async () => flash((await copyText(tenhouUrl(r.tenhou_json))) ? `${r.label}のURLをコピーしました` : 'コピーできませんでした')}>URLをコピー</button>}
+                <button className="danger" onClick={() => delRound(r)}>{isArmed(`r:${r.id}`) ? '本当に削除' : '削除'}</button>
+              </div>
+            )}
           </li>
         ))}
       </ol>
