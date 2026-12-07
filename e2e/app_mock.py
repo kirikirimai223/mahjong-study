@@ -88,7 +88,7 @@ async def main():
         print('rounds', [(x['label'], x['summary']) for x in db['study_rounds']], pg.url[-12:])
         print('next status', await pg.inner_text('.roundbar .status'))
         await pg.screenshot(path='/tmp/app_round.png')
-        await pg.click('text=← 戻る'); await pg.wait_for_selector('text=半荘をまとめて出力')
+        await pg.click('.roundbar .rb-back'); await pg.wait_for_selector('text=半荘をまとめて出力')
         print('detail:', (await pg.inner_text('.game'))[:300])
         await pg.click('text=半荘をまとめて出力'); await pg.wait_for_timeout(200)
         print('out:', await pg.inner_text('.out'))
