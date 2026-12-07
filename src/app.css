@@ -301,9 +301,11 @@ button.link.danger { color:var(--bad); }
 
 /* ---------- ロゴ（src/components/Logo.tsx） ---------- */
 .logo { display:inline-flex; align-items:center; gap:8px; }
-.logo-mark { display:inline-flex; align-items:center; justify-content:center; flex:none; border-radius:28%; background:var(--accent); color:var(--on-accent);
-  font-weight:900; line-height:1; box-shadow:0 0 16px -4px var(--glow); }
-.logo-name { font-weight:800; letter-spacing:.02em; }
+.logo-mark { display:inline-flex; align-items:center; justify-content:center; flex:none; border-radius:28%; background:var(--surface2); border:1px solid var(--line);
+  box-shadow:0 0 16px -6px var(--glow); }
+.logo-mark svg { display:block; }
+.logo-name { font-family:var(--font-num); font-weight:700; letter-spacing:-.01em; }
+.logo-name-accent { color:var(--accent); }
 
 /* ---------- 設定 ---------- */
 .settings { display:flex; flex-direction:column; gap:12px; }

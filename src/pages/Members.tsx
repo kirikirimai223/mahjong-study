@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { APP_NAME } from '../brand';
+import { APP_NAME, APP_NAME_KANA } from '../brand';
 import { useAuth, useMember } from '../lib/auth';
 import { errorText, supabase, type Member } from '../lib/supabase';
 
@@ -98,7 +98,7 @@ export function Members() {
 /** 招待した人に送る案内文（登録画面へのリンクつき） */
 function inviteMessage(email: string, origin = window.location.origin) {
   const url = `${origin}/?signup=1&email=${encodeURIComponent(email)}`;
-  return `${APP_NAME}のアプリに招待しました。\n下のリンクを開き、このメールアドレス（${email}）とパスワードを決めて「登録する」を押してください。\n${url}\nスマホではホーム画面に追加すると、アプリのように使えます。`;
+  return `麻雀勉強会のアプリ「${APP_NAME}（${APP_NAME_KANA}）」に招待しました。\n下のリンクを開き、このメールアドレス（${email}）とパスワードを決めて「登録する」を押してください。\n${url}\nスマホではホーム画面に追加すると、アプリのように使えます。`;
 }
 
 function InviteText({ email, onCopied }: { email: string; onCopied: () => void }) {
