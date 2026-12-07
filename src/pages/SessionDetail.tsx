@@ -10,6 +10,7 @@ import { importProtoRecords } from '../lib/importProto';
 import { epsilonGame, loadSources, saveImported, type ImportGame } from '../lib/importTenhou';
 import { attachNagaToRounds, attachSummaryToRounds } from '../lib/naga';
 import { extractEpsilon, readEpsilonFile } from '../lib/epsilon';
+import { driveConfigured, pickFromDrive, preloadDrive } from '../lib/drivePicker';
 import { fmtDate } from './Sessions';
 
 export function SessionDetail() {
@@ -353,16 +354,31 @@ export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: nu
   );
 }
 
-/** epsilonの解析結果のファイルを選ぶ（自分のPCで動かしたepsilonの結果は、共有リンクがここから読めないため） */
+/** epsilonの解析結果のファイルを選ぶ（自分のPCで動かしたepsilonの結果は、共有リンクがここから読めないため）。Google ドライブからも選べる */
 function EpsilonFile({ disabled, onFile }: { disabled: boolean; onFile: (f: File) => void }) {
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { preloadDrive().catch(() => {}); }, []);
+  async function fromDrive() {
+    setErr(''); setBusy(true);
+    try {
+      const f = await pickFromDrive();
+      if (f) onFile(f);
+    } catch (e) { setErr(errorText(e)); }
+    setBusy(false);
+  }
   return (
-    <label className="quiet small epsilon-file">
-      epsilonの結果のファイル（.epsilon-reviewer.json.gz）から：
+    <div className="quiet small epsilon-file">
+      <span>epsilonの結果のファイル（.epsilon-reviewer.json.gz）から：</span>
       <input type="file" accept=".gz,.json,application/gzip,application/json" disabled={disabled} onChange={(e) => {
         const f = e.target.files?.[0];
         e.target.value = '';
         if (f) onFile(f);
       }} />
-    </label>
+      {driveConfigured()
+        ? <button type="button" className="drive-btn" disabled={disabled || busy} onClick={fromDrive}>{busy ? '開いています…' : 'Googleドライブから選ぶ'}</button>
+        : <span className="drive-hint">Googleドライブにあるときは、ファイルの共有を「リンクを知っている全員」にして、そのリンクを上の欄に貼っても取り込めます</span>}
+      {err && <span className="bad">{err}</span>}
+    </div>
   );
 }

@@ -22,6 +22,7 @@
 - `python3 e2e/pwa.py` … 本番ビルド（`npm run build && npx vite preview --port 4173`）で、ホーム画面に追加（マニフェスト・アイコン・サービスワーカー・オフラインで画面が開く）と、招待の案内文（登録リンクつき）
 - `python3 e2e/naga.py` … NAGAのレポートURLを貼ると結果を取り込み（/api/naga-report は偽装、レポートは test/naga-report.json.gz）、振り返りで推奨打牌と並べ、違う打牌へ飛べる
 - `python3 e2e/epsilon.py` … epsilonの共有リンクを貼る（/api/epsilon は偽装）・結果のファイルを選ぶ（牌譜ごと／半荘の局に付ける）・Googleドライブのリンクを貼る、で取り込み、振り返りにタイプ名と違う打牌の印が出る
+- `python3 e2e/drive_picker.py` … 「Googleドライブから選ぶ」：Google のログイン・選択画面・ドライブの読み込みを偽装し、選んだepsilonの結果ファイルを牌譜ごと取り込む（vite は VITE_GOOGLE_CLIENT_ID・VITE_GOOGLE_API_KEY・VITE_GOOGLE_APP_ID に何か入れて起動）
 - `python3 e2e/import_paifu.py` … 既にある牌譜（天鳳牌譜エディタのURL4つ＋NAGAのレポート）を取り込み、エディタで保存し直すと元の牌譜と同じになる
 - `python3 e2e/naga_attach.py` … 牌譜だけ取り込んだ局に、振り返り画面・勉強会の画面（半荘ごと）からNAGAの結果を付ける
 - `python3 e2e/round_switch.py` … 振り返りで局を素早く切り替え、通信の返りが前後しても、卓・AIの評価・見出しが同じ局を指し、最後に押した局で止まる
