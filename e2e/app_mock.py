@@ -67,7 +67,7 @@ async def main():
         sess = {'access_token': 'x.y.z', 'refresh_token': 'r', 'expires_at': exp, 'expires_in': 3600, 'token_type': 'bearer',
                 'user': {'id': ME, 'email': 'me@example.com', 'aud': 'authenticated', 'role': 'authenticated'}}
         await pg.evaluate(f"localStorage.setItem('sb-iropkghvywccleympqnv-auth-token', {json.dumps(json.dumps(sess))})")
-        await pg.reload(); await pg.wait_for_selector('text=勉強会')
+        await pg.reload(); await pg.wait_for_selector('h2:has-text("勉強会")')
         # 勉強会を作る
         await pg.click('button:has-text("新しい勉強会")'); await pg.fill('input[placeholder="例：押し引き"]', '押し引き'); await pg.fill('input[placeholder="例：いいだ、たなか"]', 'Aさん、Bさん、Cさん、私')
         await pg.click('button:has-text("作成")'); await pg.wait_for_selector('text=押し引き')
