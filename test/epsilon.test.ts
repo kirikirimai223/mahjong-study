@@ -109,6 +109,21 @@ describe('epsilonの解析結果の読み取り', () => {
     const j = epsilonTenhou(d);
     expect(j.log[0][16]).toEqual(['途中流局', [1500, -1500, 0, 0]]);
   });
+  it('v760 の版（format 6）：判断が局面の差分を持っていても、確率（probabilities）が書いてあっても読む', () => {
+    const d6 = JSON.parse(JSON.stringify(doc)) as EpsilonDoc & { rounds: { steps: Record<string, unknown>[] }[] };
+    d6.format = 6;
+    // 判断の直後のツモの差分を、判断の側へ移す（局面の変わり方は同じ）
+    for (const r of d6.rounds) {
+      r.steps.forEach((st, i) => {
+        const nx = r.steps[i + 1];
+        if ('seat' in st && nx && nx.event === 'tsumo' && nx.delta) { st.delta = nx.delta; delete nx.delta; }
+      });
+    }
+    // 価値の無いモデルの候補に、表示の確率を別に書く（値と同じ）
+    for (const r of d6.rounds) for (const st of r.steps) if ('seat' in st) st.probabilities = (st.candidates as number[][]).map((c) => c[1]);
+    expect(epsilonTenhou(d6).log).toEqual(epsilonTenhou(doc).log);
+    expect(extractEpsilon(d6).kyokus).toEqual(extractEpsilon(doc).kyokus);
+  });
   it('結果のファイル（gzip でも、展開した JSON でも）を読む。形が違えば分かるように断る', async () => {
     const raw = new TextEncoder().encode(JSON.stringify(doc));
     expect((await readEpsilonBytes(new Uint8Array(gzipSync(raw)))).resultId).toBe(doc.resultId);

@@ -2,7 +2,7 @@
 // 公式の公開サイトは無く、各自のPCやサーバーで動かすツール。結果は次の2つの形で手に入る：
 //   ・共有リンク <サーバー>/?share=<resultId>（Web 版）。中身は <サーバー>/api/shares/<resultId>（アプリからは /api/epsilon?url=… を通す）
 //   ・結果のファイル <resultId>.epsilon-reviewer.json.gz（デスクトップ版の保存・Web 版の書き出し）
-// 中身は「解析結果の文書」（epsilon-reviewer/protocol/result.ts、format 7）：
+// 中身は「解析結果の文書」（epsilon-reviewer/protocol/result.ts、format 7。公開されている重み v760 の版が書く format 6 も読む）：
 //   rounds[].start … 局の最初の局面（手牌・点数・ドラ）
 //   rounds[].steps … 牌譜のイベント（局面の差分を持つ）と、判断（候補と評価、実際に選んだ候補）が牌譜の順に並ぶ
 // 牌譜は局面の差分から Mjai の出来事に直し、Miai と同じ方法で天鳳形式にする
@@ -23,7 +23,8 @@ type WinDetails = { han?: number; fu?: number; points?: number; yakuman?: number
 type Outcome = { type: 'hora'; actor: number; target: number; winningTile: string; details?: WinDetails } | { type: 'ryukyoku' };
 type CandidateRow = [number, number] | [number, number, string[]];
 type EventStep = { event: string; actor?: number; delta?: StateDelta; outcome?: Outcome };
-type DecisionStep = { seat: number; cause?: number; resolve?: number; candidates: CandidateRow[]; chosen?: number };
+// format 6 では、判断も局面の差分を持つことがあり、温度から作れない確率を probabilities に書くことがある
+type DecisionStep = { seat: number; cause?: number; resolve?: number; candidates: CandidateRow[]; chosen?: number; delta?: StateDelta; probabilities?: number[] };
 type Step = EventStep | DecisionStep;
 export type EpsilonRound = { roundIndex: number; honba: number; dealer: number; firstEvent: number; start: TableState; steps: Step[] };
 export type EpsilonDoc = {
@@ -37,8 +38,8 @@ export type EpsilonDoc = {
   rounds: EpsilonRound[];
 };
 
-/** 読める文書の形式の番号 */
-export const EPSILON_FORMAT = 7;
+/** 読める文書の形式の番号（6：v760 の版、7：今の版） */
+export const EPSILON_FORMATS = [6, 7];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** 共有リンク（http(s)://<サーバー>/?share=<resultId>）から、サーバーと id を取り出す */
@@ -72,7 +73,8 @@ export function epsilonAction(id: number): { type: ActionType; tile: string | nu
 }
 
 /** 候補の評価を確率（0〜1）にする。損失なら exp(-損失/温度) を足して1になるように（epsilonの画面と同じ） */
-function probabilities(rows: CandidateRow[], temperature: number | undefined): number[] {
+function probabilities(rows: CandidateRow[], temperature: number | undefined, given?: number[]): number[] {
+  if (given && given.length === rows.length) return given;
   const v = rows.map((r) => r[1]);
   if (temperature == null) return v;
   const w = v.map((x) => Math.exp(-x / temperature));
@@ -85,7 +87,7 @@ function probabilities(rows: CandidateRow[], temperature: number | undefined): n
 export function checkEpsilon(v: unknown): EpsilonDoc {
   const d = v as EpsilonDoc;
   if (!d || typeof d !== 'object' || !Array.isArray(d.rounds) || !d.record || !Array.isArray(d.record.names)) throw new Error('epsilonの解析結果の形ではありません');
-  if (d.format !== EPSILON_FORMAT) throw new Error(`この版のepsilonの解析結果（形式 ${d.format}）には対応していません。epsilonを新しくして解析し直してください`);
+  if (!EPSILON_FORMATS.includes(d.format)) throw new Error(`この版のepsilonの解析結果（形式 ${d.format}）には対応していません。epsilonを新しくして解析し直してください`);
   if (d.record.names.length !== 4) throw new Error('4人打ちの解析結果だけ取り込めます');
   if (!d.rounds.length) throw new Error('解析結果に局がありません');
   return d;
@@ -140,7 +142,7 @@ function roundEvents(r: EpsilonRound): { pos: number; ev: Ev }[] {
   let pos = r.firstEvent;
   const count = [0, 0, 0, 0];
   for (const s of r.steps) {
-    if (!isEvent(s)) continue;
+    if (!isEvent(s)) { t = apply(t, s.delta); continue; }
     const prev = t;
     t = apply(t, s.delta);
     const a = s.actor ?? -1;
@@ -280,7 +282,7 @@ export function extractEpsilon(doc: EpsilonDoc): NagaSummary {
         continue;
       }
       if (s.chosen == null || !s.candidates.length) continue;
-      const ps = probabilities(s.candidates, doc.temperature);
+      const ps = probabilities(s.candidates, doc.temperature, s.probabilities);
       const acts = s.candidates.map((c) => ({ ...epsilonAction(c[0]), tiles: c[2] ?? null }));
       const chosen = acts[s.chosen];
       const own = acts.some((x) => x.type === 'DAHAI' || x.type === 'RIICHI_DAHAI' || x.type === 'ANKAN' || x.type === 'KAKAN' || x.type === 'TSUMO_AGARI' || x.type === 'KYUSHU_KYUHAI');
