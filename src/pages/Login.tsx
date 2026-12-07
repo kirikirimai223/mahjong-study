@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { errorText, supabase } from '../lib/supabase';
+import { Logo } from '../components/Logo';
 
 export function Login() {
   // 招待の案内文のリンク（?signup=1&email=…）から来たら、登録の画面でアドレスを入れておく
@@ -24,7 +25,7 @@ export function Login() {
 
   return (
     <main className="narrow">
-      <h1>麻雀勉強会</h1>
+      <h1><Logo size={36} withName /></h1>
       <p className="quiet">招待されたメールアドレスで{mode === 'signin' ? 'ログイン' : '登録'}します。</p>
       <form className="card stack" onSubmit={submit}>
         <label>メールアドレス<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
@@ -44,7 +45,7 @@ export function Login() {
 export function NotInvited({ email }: { email: string }) {
   return (
     <main className="narrow">
-      <h1>麻雀勉強会</h1>
+      <h1><Logo size={36} withName /></h1>
       <div className="card stack">
         <p>{email} はまだ招待されていません。管理者に招待を頼んでから、もう一度開いてください。</p>
         <button onClick={() => supabase.auth.signOut()}>ログアウト</button>
