@@ -664,3 +664,48 @@ main.quiz { display:flex; flex-direction:column; gap:10px; padding-top:14px; }
 @keyframes deck-shake { 0%,100% { transform:none; } 20% { transform:translateX(-5px); } 40% { transform:translateX(5px); } 60% { transform:translateX(-3px); } 80% { transform:translateX(2px); } }
 @media (prefers-reduced-motion: reduce) { .deck-dots.flow::after, .deck-card.err, .deck-spin { animation:none; } }
 @keyframes spin { to { transform:rotate(360deg); } }
+
+/* ---------- 局の入力の保存ピル（components/SavePill.tsx） ---------- */
+.roundbar .status.pill { position:relative; border-color:transparent; }
+.roundbar .status.pill .pill-trace { position:absolute; left:0; top:0; overflow:visible; pointer-events:none; }
+.roundbar .status.pill .pill-trace rect { fill:none; stroke:var(--accent); stroke-width:1.8; stroke-linecap:round; }
+.roundbar .status.pill::before { content:''; position:absolute; inset:0; border-radius:99px; border:1px solid var(--line); pointer-events:none; }
+.roundbar .status.dirty { background:var(--sub-soft); }
+.roundbar .status.dirty .pill-trace rect { stroke:var(--sub); }
+.roundbar .status.saving, .roundbar .status.done { background:var(--soft); color:var(--accent); }
+.roundbar .status.saving i { background:var(--accent); box-shadow:0 0 6px var(--accent); }
+.roundbar .status.saving .pill-trace rect { animation:pill-chase .9s linear infinite; }
+.roundbar .status.error .pill-trace { display:none; }
+.roundbar .status .pill-check { animation:pill-pop .35s both; }
+@keyframes pill-chase { to { stroke-dashoffset:-75; } }
+@keyframes pill-pop { 0% { transform:scale(.4); opacity:0; } 70% { transform:scale(1.15); opacity:1; } 100% { transform:scale(1); } }
+@media (prefers-reduced-motion: reduce) { .roundbar .status.saving .pill-trace rect, .roundbar .status .pill-check { animation:none; } }
+
+/* ---------- 当日モード：局が変わるとドットの波が下から上へ流れる ---------- */
+.live-wave { position:absolute; inset:0; z-index:20; pointer-events:none; overflow:hidden;
+  -webkit-mask-image:radial-gradient(circle, #000 0 2.2px, transparent 2.9px); mask-image:radial-gradient(circle, #000 0 2.2px, transparent 2.9px);
+  -webkit-mask-size:10px 10px; mask-size:10px 10px; }
+.live-wave i { position:absolute; left:0; right:0; top:0; height:100%;
+  background:linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--accent) 95%, transparent) 22%, var(--ink) 34%, color-mix(in srgb, var(--sub) 95%, transparent) 46%, color-mix(in srgb, var(--neg) 85%, transparent) 58%, transparent 80%);
+  transform:translateY(100%); animation:live-sweep 1.15s cubic-bezier(.45,0,.25,1) forwards; }
+@keyframes live-sweep { from { transform:translateY(100%); } to { transform:translateY(-100%); } }
+@media (prefers-reduced-motion: reduce) { .live-wave { display:none; } }
+
+/* ---------- ホームの勉強会カルーセル（components/SessionCarousel.tsx） ---------- */
+.carousel-hero { margin:4px -12px 14px; transform-origin:50% 0; will-change:transform, opacity; }
+.carousel-track { display:flex; gap:12px; overflow-x:auto; scroll-snap-type:x mandatory; padding:6px 16%; scrollbar-width:none; perspective:900px; }
+.carousel-track::-webkit-scrollbar { display:none; }
+.carousel-card { --ry:0deg; --sc:1; --o:1; --tint:var(--accent); flex:0 0 68%; scroll-snap-align:center; height:168px; box-sizing:border-box; border-radius:22px; border:1px solid color-mix(in srgb, var(--ink) 8%, transparent); padding:16px; color:var(--ink); text-align:left; font:inherit; display:flex; flex-direction:column; justify-content:flex-end; gap:3px; cursor:pointer; overflow:hidden;
+  background:radial-gradient(120% 90% at 18% 8%, color-mix(in srgb, var(--tint) 75%, transparent), transparent 62%), radial-gradient(90% 90% at 92% 100%, color-mix(in srgb, var(--tint) 38%, transparent), transparent 70%), var(--surface);
+  transform:rotateY(var(--ry)) scale(var(--sc)); opacity:var(--o); transition:transform .15s linear, opacity .15s linear; }
+.carousel-card .cc-date { font-size:12px; opacity:.85; }
+.carousel-card .cc-title { font-size:18px; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.carousel-card .cc-sub { font-size:11.5px; color:color-mix(in srgb, var(--ink) 78%, transparent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.carousel-card:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.carousel-dots { position:fixed; left:0; right:0; top:calc(41px + max(0px, env(safe-area-inset-top) - 8px)); z-index:4; pointer-events:none; background:color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-bottom:1px solid var(--line); transform:translateY(-6px); transition:transform .25s var(--ease-out); }
+.carousel-dots.on { pointer-events:auto; transform:none; }
+.carousel-dots .cd-inner { max-width:720px; margin:0 auto; display:flex; gap:10px; padding:8px 12px; overflow-x:auto; scrollbar-width:none; }
+.carousel-dots button { --tint:var(--accent); flex:none; width:40px; height:40px; border-radius:99px; border:none; padding:0; cursor:pointer; color:var(--ink); font-size:10.5px; font-weight:700;
+  background:radial-gradient(120% 100% at 25% 15%, color-mix(in srgb, var(--tint) 85%, transparent), color-mix(in srgb, var(--tint) 25%, var(--surface)) 70%); text-shadow:0 1px 3px rgba(0,0,0,.5); }
+.carousel-dots button.on { box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--tint); }
+@media (prefers-reduced-motion: reduce) { .carousel-card, .carousel-dots { transition:none; } }
