@@ -211,21 +211,32 @@ export function tileToMjai(t: number): string {
  * NAGAのレポートを読み、半荘の局（局・本場が同じもの）それぞれに解析結果を付ける。
  * rounds：その半荘の局。戻り値：付けた局の数と、レポートにあって合う局が無かった局の名前
  */
-export async function attachNagaToRounds(reportUrl: string, rounds: { id: string; kyoku: number; honba: number }[]) {
+/** 取り込みの途中経過（画面の段階カード用）。load 読む → match 照合 → write 書き込む */
+export type AttachStep = { stage: 'load' | 'match' | 'write'; msg: string; done?: number; total?: number };
+
+export async function attachNagaToRounds(reportUrl: string, rounds: { id: string; kyoku: number; honba: number }[], onStep?: (s: AttachStep) => void) {
   const { loadAnalysis } = await import('./analysis');
+  onStep?.({ stage: 'load', msg: `${hostOf(reportUrl)} から結果を読んでいます` });
   const { engine, summary } = await loadAnalysis(reportUrl);
-  return attachSummaryToRounds(engine, summary, reportUrl, rounds);
+  return attachSummaryToRounds(engine, summary, reportUrl, rounds, onStep);
 }
+const hostOf = (u: string) => { try { return new URL(u).host; } catch { return 'URL'; } };
 
 /** 読み込んだ解析結果を、半荘の局（局・本場が同じもの）それぞれに付ける。reportUrl：結果の場所（ファイルから読んだときは無いので '' にする） */
-export async function attachSummaryToRounds(engine: string, sum: NagaSummary, reportUrl: string, rounds: { id: string; kyoku: number; honba: number }[]) {
+export async function attachSummaryToRounds(engine: string, sum: NagaSummary, reportUrl: string, rounds: { id: string; kyoku: number; honba: number }[], onStep?: (s: AttachStep) => void) {
   const { supabase } = await import('./supabase');
   const rid = sum.reportId;
+  onStep?.({ stage: 'match', msg: `${sum.types.join('・')} の結果：${sum.kyokus.length}局を半荘と照合しています` });
   let attached = 0;
   const unmatched: string[] = [];
+  const pairs: [NagaSummary['kyokus'][number], { id: string }][] = [];
   for (const k of sum.kyokus) {
     const r = rounds.find((x) => x.kyoku === k.kyoku && x.honba === k.honba) ?? (sum.kyokus.length === 1 && rounds.length === 1 ? rounds[0] : undefined);
     if (!r) { unmatched.push(kyokuName(k.kyoku, k.honba)); continue; }
+    pairs.push([k, r]);
+  }
+  onStep?.({ stage: 'write', done: 0, total: pairs.length, msg: `${pairs.length}局が一致${unmatched.length ? `（合う局が無い：${unmatched.join('・')}）` : ''}` });
+  for (const [k, r] of pairs) {
     const naga = { reportId: rid!, types: sum.types, kyoku: k, fetchedAt: new Date().toISOString() };
     // 同じレポートを取り込み直したときは、前の分を置き換える
     const old = await supabase.from('study_ai_reviews').select('id, naga').eq('round_id', r.id).eq('engine', engine);
@@ -236,6 +247,7 @@ export async function attachSummaryToRounds(engine: string, sum: NagaSummary, re
       : await supabase.from('study_ai_reviews').insert({ round_id: r.id, engine, report_url: reportUrl, note: '', naga });
     if (res.error) throw res.error;
     attached++;
+    onStep?.({ stage: 'write', done: attached, total: pairs.length, msg: `${kyokuName(k.kyoku, k.honba)}に書き込みました` });
   }
   return { attached, unmatched, types: sum.types };
 }
