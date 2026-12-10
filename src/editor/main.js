@@ -1116,7 +1116,7 @@ function render() {
       <div class="table-wrap"><div id="table"></div></div><div id="dock"></div>`;
   }
   root.getElementById('hdr').innerHTML = `<h1>牌譜の入力</h1>
-    <div class="tools"><button data-act="undo" ${history.length ? '' : 'disabled'}>戻す</button><select data-act="samplesel" aria-label="サンプル"><option value="">サンプル</option>${SAMPLES.map(([n], i) => `<option value="${i}">${n}</option>`).join('')}</select><button data-act="clear">全消去</button></div>`;
+    <div class="tools"><button data-act="undo" ${history.length ? '' : 'disabled'}>戻す</button><select data-act="samplesel" aria-label="サンプル"><option value="">サンプル</option>${SAMPLES.map(([n], i) => `<option value="${i}">${n}</option>`).join('')}</select><button data-act="clear" class="hold" title="長押しで全消去"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">全消去</span></button></div>`;
   root.getElementById('setup').innerHTML = setupHTML();
   const table = root.getElementById('table');
   table.style.transform = `rotate(${tableAngle}deg)`;
@@ -1267,6 +1267,61 @@ root.addEventListener('pointerup', (ev) => {
   else if (side) dropRiver(t, side === 'right');
 }, { signal: listeners.signal });
 root.addEventListener('pointercancel', () => endDrag(), { signal: listeners.signal });
+
+// ---------- 全消去は長押し（押し間違いで消さないように。途中で離すと戻る） ----------
+const HOLD_MS = 1200;
+let hold = null; // { p: 0〜1, dir: 1 ためる / -1 戻す, raf }
+let clearedAt = 0;
+function paintHold(p, holding) {
+  const b = root.querySelector('[data-act="clear"]');
+  if (!b) return;
+  b.style.setProperty('--p', p.toFixed(3));
+  b.classList.toggle('holding', holding);
+  const l = b.querySelector('.hold-label');
+  if (l) l.textContent = holding ? `あと${Math.max(0, (1 - p) * HOLD_MS / 1000).toFixed(1)}秒` : '全消去';
+}
+function runHold(dir) {
+  if (!hold) hold = { p: 0 };
+  hold.dir = dir;
+  cancelAnimationFrame(hold.raf);
+  let last = performance.now();
+  const tick = (now) => {
+    if (destroyed || !hold) return;
+    const dt = Math.max(0, now - last); // requestAnimationFrame の時刻は押した瞬間より前のことがある
+    last = Math.max(last, now);
+    hold.p += dir > 0 ? dt / HOLD_MS : -dt / 300;
+    if (hold.p >= 1) {
+      hold = null; clearedAt = Date.now();
+      commit((st) => { Object.assign(st, initial(), keepIdentity(st)); });
+      flash('全消去しました（「戻す」で元に戻せます）');
+      return;
+    }
+    if (dir < 0 && hold.p <= 0) { hold = null; paintHold(0, false); return; }
+    paintHold(hold.p, dir > 0);
+    hold.raf = requestAnimationFrame(tick);
+  };
+  hold.raf = requestAnimationFrame(tick);
+}
+const holdStart = () => { if (hold?.dir !== 1) runHold(1); };
+const holdEnd = () => { if (hold?.dir === 1) runHold(-1); };
+root.addEventListener('pointerdown', (ev) => {
+  const b = ev.target.closest?.('[data-act="clear"]');
+  if (!b || ev.button > 0) return;
+  try { b.setPointerCapture(ev.pointerId); } catch { /* 取れない環境でも root で拾える */ }
+  holdStart();
+}, { signal: listeners.signal });
+root.addEventListener('pointerup', holdEnd, { signal: listeners.signal });
+root.addEventListener('pointercancel', holdEnd, { signal: listeners.signal });
+root.addEventListener('keydown', (ev) => {
+  if ((ev.key !== ' ' && ev.key !== 'Enter') || !ev.target.closest?.('[data-act="clear"]')) return;
+  ev.preventDefault();
+  if (!ev.repeat) holdStart();
+}, { signal: listeners.signal });
+root.addEventListener('keyup', (ev) => {
+  if ((ev.key !== ' ' && ev.key !== 'Enter') || !ev.target.closest?.('[data-act="clear"]')) return;
+  ev.preventDefault();
+  holdEnd();
+}, { signal: listeners.signal });
 
 // ---------- イベント ----------
 root.addEventListener('click', (ev) => {
@@ -1675,7 +1730,7 @@ root.addEventListener('click', (ev) => {
       navigator.clipboard?.writeText(state.ui.output.url).then(() => flash('コピーしました'), () => flash('コピーできませんでした。下の欄から選択してコピーしてください'));
       return;
     case 'undo': return undo();
-    case 'clear': return commit((st) => { Object.assign(st, initial(), keepIdentity(st)); });
+    case 'clear': if (Date.now() - clearedAt > 800) flash('全消去は、ボタンを長押ししてください'); return;
   }
 }, { signal: listeners.signal });
 

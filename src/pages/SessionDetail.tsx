@@ -8,7 +8,9 @@ import {
 import { useConfirm } from '../lib/useConfirm';
 import { importProtoRecords } from '../lib/importProto';
 import { epsilonGame, loadSources, saveImported, type ImportGame } from '../lib/importTenhou';
-import { attachNagaToRounds, attachSummaryToRounds } from '../lib/naga';
+import { attachNagaToRounds, attachSummaryToRounds, type AttachStep } from '../lib/naga';
+import { ImportDeck } from '../components/ImportDeck';
+import { DECK_STAGES, deckFail, deckGo, deckLog, deckStart, type DeckState } from '../lib/importDeck';
 import { extractEpsilon, readEpsilonFile } from '../lib/epsilon';
 import { driveConfigured, pickFromDrive, preloadDrive } from '../lib/drivePicker';
 import { fmtDate } from './Sessions';
@@ -359,19 +361,31 @@ function ImportPaifu({ sessionId, onDone }: { sessionId: string; onDone: (msg: s
 export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: number; honba: number }[]; onDone: (msg: string) => void }) {
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  const [deck, setDeck] = useState<DeckState | null>(null);
   async function run(file?: File) {
-    setBusy(true); setErr('');
+    setBusy(true);
+    let d = deckStart(file ? `${file.name} を読んでいます` : '結果を読んでいます');
+    const show = (next: DeckState) => { d = next; setDeck(next); };
+    show(d);
+    // 段階カードの動き：load → match → write（write は1局ずつ進む）
+    const onStep = (s: AttachStep) => {
+      const stage = s.stage === 'load' ? 0 : s.stage === 'match' ? 1 : 2;
+      const p = s.total ? (s.done ?? 0) / s.total : null;
+      show(stage > d.stage ? deckGo(d, stage, s.msg, p) : deckLog(d, s.msg, p));
+    };
     try {
       let n: Awaited<ReturnType<typeof attachNagaToRounds>>;
       if (file) {
         const doc = await readEpsilonFile(file);
-        n = await attachSummaryToRounds('other', extractEpsilon(doc), `epsilon:${doc.resultId}`, rounds);
-      } else n = await attachNagaToRounds(url.trim(), rounds);
+        n = await attachSummaryToRounds('other', extractEpsilon(doc), `epsilon:${doc.resultId}`, rounds, onStep);
+      } else n = await attachNagaToRounds(url.trim(), rounds, onStep);
       if (!n.attached) throw new Error(`この半荘に、レポートの局（${n.unmatched.join('・')}）と同じ局がありません`);
       if (!file) setUrl('');
-      onDone(`${n.attached}局に解析結果（${n.types.join('・')}）を付けました${n.unmatched.length ? `。合う局が無かった局：${n.unmatched.join('・')}` : ''}`);
-    } catch (e) { setErr(errorText(e)); }
+      show(deckGo(d, DECK_STAGES.length, '振り返りで見られます', 1));
+      const msg = `${n.attached}局に解析結果（${n.types.join('・')}）を付けました${n.unmatched.length ? `。合う局が無かった局：${n.unmatched.join('・')}` : ''}`;
+      // 段階カードが閉じるのを見てから知らせる
+      window.setTimeout(() => onDone(msg), 1100);
+    } catch (e) { show(deckFail(d, errorText(e))); }
     setBusy(false);
   }
   return (
@@ -379,10 +393,10 @@ export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: nu
       <small className="quiet">NAGAのレポート、極雀・Miaiの解析結果のURL、epsilonの共有リンク・Googleドライブに置いた結果ファイルのリンクを貼ってください。局と本場が同じ局に、それぞれの結果を付けます。</small>
       <div className="row">
         <input className="grow" type="url" placeholder="NAGA・極雀・Miai・epsilonの解析結果のURL" value={url} onChange={(e) => setUrl(e.target.value)} />
-        <button className="primary" disabled={busy || !url.trim()} onClick={() => run()}>{busy ? '読み込み中…' : '取り込む'}</button>
+        <button className="primary" disabled={busy || !url.trim()} onClick={() => run()}>{busy ? '読み込み中…' : deck?.error ? 'やり直す' : '取り込む'}</button>
       </div>
       <EpsilonFile disabled={busy} onFile={run} />
-      {err && <p className="bad small">{err}</p>}
+      {deck && <ImportDeck deck={deck} />}
     </div>
   );
 }

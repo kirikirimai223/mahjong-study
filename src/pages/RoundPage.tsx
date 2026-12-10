@@ -4,6 +4,7 @@ import { mountEditor, type EditorApi, type EditorData } from '../editor/main';
 import { errorText, supabase } from '../lib/supabase';
 import { copyText, createRound, roundLabelOf, tenhouUrl, type RoundRow } from '../lib/data';
 import { Reviews } from './Reviews';
+import { EdgeGlow, type GlowMode } from '../components/EdgeGlow';
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 const AUTOSAVE_MS = 2500;
@@ -21,6 +22,8 @@ export function RoundPage() {
   const [busy, setBusy] = useState(false);
   const [liveLabel, setLiveLabel] = useState('');
   const [showReviews, setShowReviews] = useState(false);
+  const [glow, setGlow] = useState<GlowMode>('off');
+  const glowTimer = useRef<number | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
   const writing = useRef<Promise<void> | null>(null);
 
@@ -84,6 +87,14 @@ export function RoundPage() {
     return () => { window.clearTimeout(timer.current); ed.destroy(); api.current = null; };
   }, [round]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** 保存できたら画面のふちを光らせて、少ししたら消す */
+  function glowDone() {
+    setGlow('done');
+    window.clearTimeout(glowTimer.current);
+    glowTimer.current = window.setTimeout(() => setGlow('off'), 1500);
+  }
+  useEffect(() => () => window.clearTimeout(glowTimer.current), []);
+
   // 保存していない変更があるときは、閉じる前に知らせる
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (save === 'dirty' || save === 'saving') e.preventDefault(); };
@@ -93,10 +104,13 @@ export function RoundPage() {
 
   async function saveNow() {
     setBusy(true);
+    window.clearTimeout(glowTimer.current);
+    setGlow('warm');
     try {
       const built = await persist(true);
+      glowDone();
       api.current?.flash(built && 'json' in built && built.json ? '保存しました（天鳳形式も更新）' : `保存しました。天鳳形式はまだです（${(built as { error?: string } | null)?.error ?? "未入力"}）`);
-    } catch (e) { api.current?.flash(`保存できませんでした：${errorText(e)}`); }
+    } catch (e) { setGlow('off'); api.current?.flash(`保存できませんでした：${errorText(e)}`); }
     setBusy(false);
   }
 
@@ -115,12 +129,15 @@ export function RoundPage() {
     const nx = ed.nextData();
     if (nx.error || !nx.data) return ed.flash(nx.error ?? '次の局を作れませんでした');
     setBusy(true);
+    window.clearTimeout(glowTimer.current);
+    setGlow('warm');
     try {
       await persist(true);
-      if (nx.finished) { ed.flash('南四局が終わったので、半荘はここまでです'); setBusy(false); return; }
+      if (nx.finished) { glowDone(); ed.flash('南四局が終わったので、半荘はここまでです'); setBusy(false); return; }
       const rid = await createRound(round.game_id, nx.data as EditorData);
+      glowDone();
       nav(`/rounds/${rid}`, { state: { flash: nx.ambiguous ? `${nx.label}を始めます（収支がすべて0なので親流れにしました。全員聴牌なら局を戻してください）` : `${nx.label}を始めます` } });
-    } catch (e) { ed.flash(`次の局を作れませんでした：${errorText(e)}`); }
+    } catch (e) { setGlow('off'); ed.flash(`次の局を作れませんでした：${errorText(e)}`); }
     setBusy(false);
   }
 
@@ -147,6 +164,7 @@ export function RoundPage() {
       </div>
       {err && <main><p className="bad">{err}</p></main>}
       {showReviews && round && <div className="round-extra"><Reviews roundId={round.id} kyoku={round.kyoku} honba={round.honba} copyUrl={copyNagaUrl} /></div>}
+      <EdgeGlow mode={glow} />
       <div ref={host} />
     </div>
   );

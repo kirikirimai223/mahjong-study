@@ -208,3 +208,12 @@ details.setup[open] summary::after { transform:rotate(180deg); }
 .issues { border-radius:12px; }
 .go { border-radius:14px; padding:11px 10px; box-shadow:0 10px 26px -8px var(--glow); }
 .arc { border-radius:12px; }
+
+/* 全消去は長押し：押している間、ドットのバーが左からたまる（--p は 0〜1） */
+.tools .hold { position:relative; overflow:hidden; min-width:5.6em; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; --p:0; }
+.tools .hold .hold-fill { position:absolute; inset:2px; border-radius:7px; pointer-events:none; opacity:.8;
+  background:radial-gradient(circle, var(--neg) 0 1.1px, transparent 1.5px) 0 0 / 4px 4px;
+  -webkit-mask-image:linear-gradient(90deg, #000 calc(var(--p) * (100% + 14px) - 14px), transparent calc(var(--p) * (100% + 14px)));
+  mask-image:linear-gradient(90deg, #000 calc(var(--p) * (100% + 14px) - 14px), transparent calc(var(--p) * (100% + 14px))); }
+.tools .hold .hold-label { position:relative; font-variant-numeric:tabular-nums; text-shadow:0 1px 4px var(--bg); }
+.tools .hold.holding { border-color:var(--neg); }
