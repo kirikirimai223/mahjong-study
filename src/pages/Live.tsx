@@ -1,5 +1,5 @@
 // 当日モード：テレビ・大きな画面に今の局を出す。どの端末からでも局を進められる（Realtime で全員の画面が追う）
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE } from '../components/motion';
@@ -68,6 +68,15 @@ export function Live() {
   const after = lr ? lr.start.map((p, i) => p + lr.deltas[i]) : [];
   const order = lr ? rankOrder(after) : [];
 
+  // 局が変わったら、ドットの波を下から上へ流す（Inspora の「Dither waves」を参考に。最初に開いたときは流さない）
+  const [wave, setWave] = useState(0);
+  const prevId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const id = cur?.id;
+    if (prevId.current && id && id !== prevId.current) setWave((w) => w + 1);
+    if (id) prevId.current = id;
+  }, [cur?.id]);
+
   async function go(to: number) {
     const r = ordered[to];
     if (!r || !s) return;
@@ -82,6 +91,7 @@ export function Live() {
   return (
     <div className="live">
       <div className="live-glow" aria-hidden="true" />
+      {wave > 0 && <div key={wave} className="live-wave" aria-hidden="true"><i /></div>}
       <header className="live-head">
         <span className="live-badge"><i aria-hidden="true" />LIVE</span>
         <div className="live-where">{s ? `${fmtDate(s.held_on)} ${s.title}` : ''}　<b>{game?.name ?? ''}</b></div>

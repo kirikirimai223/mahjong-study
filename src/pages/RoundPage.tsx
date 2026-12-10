@@ -5,6 +5,7 @@ import { errorText, supabase } from '../lib/supabase';
 import { copyText, createRound, roundLabelOf, tenhouUrl, type RoundRow } from '../lib/data';
 import { Reviews } from './Reviews';
 import { EdgeGlow, type GlowMode } from '../components/EdgeGlow';
+import { SavePill } from '../components/SavePill';
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 const AUTOSAVE_MS = 2500;
@@ -24,6 +25,9 @@ export function RoundPage() {
   const [showReviews, setShowReviews] = useState(false);
   const [glow, setGlow] = useState<GlowMode>('off');
   const glowTimer = useRef<number | undefined>(undefined);
+  const [dirtySince, setDirtySince] = useState(0);
+  const [justSaved, setJustSaved] = useState(false);
+  const savedTimer = useRef<number | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
   const writing = useRef<Promise<void> | null>(null);
 
@@ -62,6 +66,10 @@ export function RoundPage() {
       const { error } = await supabase.from('study_rounds').update(row).eq('id', id);
       if (error) { setSave('error'); throw error; }
       setSave('saved');
+      // 保存できたら、ピルに少しだけ「保存しました」を出す
+      setJustSaved(true);
+      window.clearTimeout(savedTimer.current);
+      savedTimer.current = window.setTimeout(() => setJustSaved(false), 1400);
     })();
     writing.current = p.catch(() => {});
     await p;
@@ -75,6 +83,8 @@ export function RoundPage() {
       initial: round.editor,
       onChange: () => {
         setSave('dirty');
+        setDirtySince(performance.now());
+        setJustSaved(false);
         setLiveLabel(api.current?.summary().label ?? '');
         window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => { persist(false).catch(() => {}); }, AUTOSAVE_MS);
@@ -93,7 +103,7 @@ export function RoundPage() {
     window.clearTimeout(glowTimer.current);
     glowTimer.current = window.setTimeout(() => setGlow('off'), 1500);
   }
-  useEffect(() => () => window.clearTimeout(glowTimer.current), []);
+  useEffect(() => () => { window.clearTimeout(glowTimer.current); window.clearTimeout(savedTimer.current); }, []);
 
   // 保存していない変更があるときは、閉じる前に知らせる
   useEffect(() => {
@@ -143,7 +153,6 @@ export function RoundPage() {
 
   const back = sessionId ? `/sessions/${sessionId}` : '/';
   const label = liveLabel || (round ? roundLabelOf(round.kyoku, round.honba) : '');
-  const status = { saved: '保存済み', dirty: '未保存の変更あり', saving: '保存中…', error: '保存できませんでした' }[save];
 
   return (
     <div className="round-page">
@@ -153,7 +162,7 @@ export function RoundPage() {
             <svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 1 1 7l6 6" /></svg>戻る
           </Link>
           <b className="rb-label">{label}</b>
-          <span className={`status ${save}`} role="status"><i aria-hidden="true" />{status}</span>
+          <SavePill state={save === 'saved' && justSaved ? 'done' : save} since={dirtySince} wait={AUTOSAVE_MS} />
         </div>
         <div className="rb-acts">
         <Link to={`/rounds/${id}/review`} className="btnlink" onClick={(e) => { if (save !== 'saved') { e.preventDefault(); persist(false).then(() => nav(`/rounds/${id}/review`), () => nav(`/rounds/${id}/review`)); } }}>振り返り</Link>

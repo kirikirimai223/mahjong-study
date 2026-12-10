@@ -30,7 +30,11 @@ async def main():
         out['event'] = len(await pg.inner_text('.ev-head')) > 0
         await pg.wait_for_timeout(1500)
         if os.environ.get('SHOT'): await pg.screenshot(path=os.environ['SHOT'])
-        await pg.click('.live-next'); await pg.wait_for_timeout(700)
+        out['no_wave_first'] = await pg.locator('.live-wave').count() == 0
+        await pg.click('.live-next'); await pg.wait_for_timeout(300)
+        out['wave'] = await pg.locator('.live-wave').count() == 1
+        if os.environ.get('SHOT'): await pg.screenshot(path=os.environ['SHOT'].replace('.png', '-wave.png'))
+        await pg.wait_for_timeout(400)
         ses = db['study_sessions'][0]
         rounds = sorted(db['study_rounds'], key=lambda r: (r['kyoku'], r['honba']))
         out['advanced'] = ses.get('live_round_id') == rounds[1]['id'] and '東二局' in await pg.inner_text('.live-round')
