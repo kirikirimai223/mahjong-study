@@ -1,6 +1,6 @@
 // 何切る問題集：グループの AI 解析の悪手から出題する。答えは人ごとに残す
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE } from '../components/motion';
 import { tileName, type Tile as T } from '../core/types';
@@ -33,6 +33,8 @@ export function Quiz() {
   const [answered, setAnswered] = useState(false);
   const [streak, setStreak] = useState(0);
   const [tries, setTries] = useState(0);
+  const [params] = useSearchParams();
+  const pick = params.get('q');
 
   useEffect(() => {
     (async () => {
@@ -43,7 +45,11 @@ export function Quiz() {
       const list = buildQuestions(d.inputs);
       const ans = new Map<string, Answer>();
       for (const x of (a.data ?? []) as { round_id: string; position_key: string; correct: boolean | null; later: boolean }[]) ans.set(`${x.round_id}:${x.position_key}`, { correct: x.correct, later: x.later });
-      setAnswers(ans); setQs(list); setOrder(orderQuestions(list, ans, seed).slice(0, SET));
+      setAnswers(ans); setQs(list);
+      // ホームの「今日の局」から来たときは、その問題を最初に出す
+      const ordered = orderQuestions(list, ans, seed);
+      const first = pick ? ordered.find((x) => x.key === pick) : undefined;
+      setOrder((first ? [first, ...ordered.filter((x) => x !== first)] : ordered).slice(0, SET));
       // 出典（局・勉強会の日）と、その局面の結論
       const rids = [...new Set(list.map((q) => q.roundId))];
       if (!rids.length) return;
@@ -67,7 +73,7 @@ export function Quiz() {
       }
       setMeta(m);
     })().catch((e) => setErr(errorText(e)));
-  }, [me.id, seed]);
+  }, [me.id, seed, pick]);
 
   const q = order[i];
   const tiles = useMemo(() => (q ? [...q.hand, ...(q.drawn != null ? [q.drawn] : [])] : []), [q]);
