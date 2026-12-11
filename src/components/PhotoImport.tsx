@@ -5,6 +5,8 @@ import type { EditorData } from '../editor/main';
 import { tileName, type Seat, type Tile as TileCode } from '../core/types';
 import { Tile, useTileCss } from '../lib/tiles';
 import { readPhoto } from '../lib/photoRead';
+import { CHAT_PROMPT, parsePastedRead } from '../lib/photoPrompt';
+import { copyText } from '../lib/data';
 import {
   draftFromRead, editorFromDraft, fromOfSideways, PhotoError, POS_LABEL, POSITIONS, removeMeld, rotateDraft, seatIssues, seatOfPos,
   type After, type Draft, type DraftMeld, type DraftMeldKind,
@@ -43,6 +45,8 @@ export function PhotoImport({ base, onApply, onClose }: {
   const [err, setErr] = useState<{ msg: string; seat?: Seat } | null>(null);
   const [busy, setBusy] = useState(false);
   const [bigPhoto, setBigPhoto] = useState(false);
+  const [pasted, setPasted] = useState('');
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!file) return;
@@ -64,6 +68,12 @@ export function PhotoImport({ base, onApply, onClose }: {
       setDraft(draftFromRead(r, bottom));
     } catch (e) { setErr({ msg: e instanceof Error ? e.message : String(e) }); }
     setReading(null);
+  }
+
+  /** Claude のアプリで読み取った結果を貼って読む（料金がかからない方法） */
+  function fromPaste() {
+    setErr(null);
+    try { setDraft(draftFromRead(parsePastedRead(pasted), bottom)); } catch (e) { setErr({ msg: e instanceof Error ? e.message : String(e) }); }
   }
 
   /** 下書きを直す（コピーを直して入れ替える） */
@@ -134,7 +144,7 @@ export function PhotoImport({ base, onApply, onClose }: {
     return (
       <section className="photo-import card stack">
         <div className="row between"><b>終局図の写真から入力</b><button className="small-btn" onClick={onClose}>閉じる</button></div>
-        <p className="quiet small">局が終わったときの卓を、真上から1枚撮ってください（4人の河・手牌・鳴いた牌・ドラ表示牌が写るように）。読み取ったあと、鳴いた時期と結果を入れると牌譜になります。</p>
+        <p className="quiet small">局が終わったときの卓を、真上から1枚撮ってください（4人の河・手牌・鳴いた牌・ドラ表示牌が写るように）。読み取ったあと、鳴いた時期と結果を入れると牌譜になります。写真はこの画面で見比べるのに使います（Claude のアプリで読み取るときは、選ばなくても進めます）。</p>
         <label className="photo-pick">
           <input type="file" accept="image/*" hidden disabled={reading !== null} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setFile(f); setErr(null); } }} />
           {preview ? <img src={preview} alt="選んだ写真" /> : <span>写真を選ぶ・撮る</span>}
@@ -145,10 +155,25 @@ export function PhotoImport({ base, onApply, onClose }: {
           </select>
         </label>
         <p className="quiet small">右の人が下家、奥が対面、左が上家になります。</p>
-        <button className="primary" disabled={!file || reading !== null} onClick={read}>
-          {reading !== null ? `読み取っています… ${elapsed.toFixed(0)}秒` : '写真を読み取る'}
-        </button>
-        {reading !== null && <p className="quiet small">1分ほどかかります。この画面のままお待ちください。</p>}
+        <div className="photo-way">
+          <b>Claude のアプリで読み取る<small className="free">無料</small></b>
+          <ol className="small">
+            <li>
+              <button className="small-btn" onClick={async () => { setCopied(await copyText(CHAT_PROMPT)); }}>{copied ? 'コピーしました' : '読み取り用の指示をコピー'}</button>
+            </li>
+            <li>Claude のアプリ（claude.ai）で新しいチャットを開き、この写真を添付して、コピーした指示を貼って送る</li>
+            <li>返ってきた返事をまるごとコピーして、下に貼る</li>
+          </ol>
+          <textarea rows={4} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Claude の返事（```json … ```）を貼る" aria-label="読み取り結果を貼る" />
+          <button className="primary" disabled={!pasted.trim() || reading !== null} onClick={fromPaste}>貼った結果を読み込む</button>
+        </div>
+        <div className="photo-way">
+          <b>このアプリで自動で読み取る<small className="quiet"> APIキーの設定が必要・1枚10〜40円ほど</small></b>
+          <button disabled={!file || reading !== null} onClick={read}>
+            {reading !== null ? `読み取っています… ${elapsed.toFixed(0)}秒` : '写真を読み取る'}
+          </button>
+          {reading !== null && <p className="quiet small">1分ほどかかります。この画面のままお待ちください。</p>}
+        </div>
         {err && <p className="bad small">{err.msg}</p>}
       </section>
     );
