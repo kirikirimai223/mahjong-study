@@ -8,7 +8,7 @@ import { photoOf, strip } from './photoFixture';
 import { logToBoard, reconstruct, seededRandom } from '../src/core/board';
 import { kindOf, type BoardSnapshot, type Seat } from '../src/core/types';
 import {
-  codeOf, draftFromRead, editorFromDraft, fromOfSideways, PhotoError, removeMeld, rotateDraft, seatOfPos, solveCalls, tileOf,
+  codeOf, draftFromRead, editorAsIs, editorFromDraft, fromOfSideways, PhotoError, removeMeld, rotateDraft, seatOfPos, solveCalls, tileOf,
   type DraftMeld, type PhotoRead,
 } from '../src/lib/photoBoard';
 import type { EditorData } from '../src/editor/main';
@@ -142,5 +142,37 @@ describe('下書きの編集', () => {
     d.seats[2].melds = [m(0), m(1), m(2)];
     removeMeld(d, 2, 0);
     expect(d.seats[0].melds.map((x) => x.after)).toEqual([null, { seat: 2, meld: 1 }]);
+  });
+});
+
+describe('写真のとおりに入れる（副露はあとでエディタで入れる）', () => {
+  const log = parseTenhou(SAMPLE_URL);
+  const board = logToBoard(log);
+  const base: EditorData = { me: 0, names: [...log.meta.names], rule: log.meta.rule, setup: { ...board.setup }, seats: [], result: { kind: 'none' } };
+  it('鳴いた時期が未入力でも、河・手牌・ドラを写真のとおりに入れ、入れていない副露を一覧にする', () => {
+    const d = photoOf(board);
+    d.seats.forEach((s) => s.melds.forEach((m) => { m.after = null; }));
+    const { data, randomHands, pending } = editorAsIs(d, base, seededRandom(1));
+    expect(randomHands).toEqual([]);
+    const seats = data.seats as { river: { tile: number; calledBy?: number }[]; melds: unknown[]; hand: number[] }[];
+    seats.forEach((s, k) => {
+      expect(s.river.map((x) => x.tile)).toEqual(d.seats[k].river.map((x) => x.tile));
+      expect(s.river.some((x) => x.calledBy !== undefined)).toBe(false);
+      expect(s.melds).toEqual([]);
+    });
+    expect(data.setup.doraIndicators).toEqual(d.dora);
+    const calls = d.seats.flatMap((s, k) => s.melds.map(() => k));
+    expect(pending.map((p) => p.seat)).toEqual(calls);
+    expect(pending[0].text).toMatch(/チー|ポン/);
+  });
+  it('和了牌が未入力でも止まらない。伏せた手牌は副露の分だけ少なく補う', () => {
+    const d = photoOf(board);
+    if (d.result.kind === 'ryukyoku') throw new Error('和了の局のはず');
+    d.result.winTile = null;
+    const s = d.seats.findIndex((x) => x.melds.length);
+    d.seats[s].handVisible = false; d.seats[s].hand = [];
+    const { data, randomHands } = editorAsIs(d, base, seededRandom(2));
+    expect(randomHands).toEqual([s]);
+    expect((data.seats[s] as { hand: number[] }).hand.length).toBe(13 - 3 * d.seats[s].melds.length);
   });
 });
