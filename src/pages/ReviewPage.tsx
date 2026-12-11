@@ -327,10 +327,14 @@ export function ReviewPage() {
 const pct = (p: number | null | undefined) => (p == null ? '―' : `${Math.round(p * 100)}%`);
 /** 印の色のもと。損失の見積もりがあれば、損失悪手だけを赤（5%未満）にし、ほかは5%以上にそろえる */
 const markP = (p: number | null | undefined, loss: NagaLoss | null | undefined, bad: boolean) => (loss ? (bad ? 0 : Math.max(p ?? 0, 0.05)) : p ?? null);
-/** 予測損失の書き方（0.05 未満は「ほぼ0」） */
-const lossText = (pt: number) => (pt < 0.05 ? 'ほぼ0' : pt.toFixed(1));
+/** 予測損失の書き方（0.05 未満は「≈0」。狭い画面で行が折り返さないよう短く） */
+const lossText = (pt: number) => (pt < 0.05 ? '≈0' : pt.toFixed(1));
+/** 候補の横に出す損：ほぼ0 は1位とほぼ同じなので出さない（1行に収めるため） */
+const showCandLoss = (pt: number | undefined): pt is number => pt != null && pt >= 0.05;
 /** 実際の手の評価：補正推奨度と、損失の見積もりがあれば予測損失と損失悪手の札 */
 function RealP({ p, ok, loss, unit }: { p: number | null | undefined; ok: boolean; loss?: NagaLoss | null; unit?: string | null }) {
+  // AIの1位と同じ手なら割合は候補の1つめと同じなので出さない（狭い画面で候補を1行に収めるため）
+  if (ok && !loss?.bad) return <span />;
   if (!loss) return <span className="rp" style={{ color: ok ? undefined : sevColor(p) }}>実際{pct(p)}</span>;
   return (
     <span className="rp" style={{ color: ok ? undefined : loss.bad ? sevColor(0) : sevColor(Math.max(p ?? 0, 0.05)) }} title={`予測損失（${unit ?? 'pt'}）`}>
@@ -382,8 +386,10 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
                 <span className={`mark ${ok ? 'ok' : 'ng'}`} title={miss.join('・')}>{ok ? '一致' : miss.length === 1 && miss[0] !== '打牌' ? `${miss[0]}違う` : '違う'}</span>
                 <span className="cands">
                   {decision.top[ti].map((c, ci) => {
-                    const l = ci > 0 ? decision.lossDist?.[ti]?.[c.tile.replace(/r$/, '')] : undefined;
-                    return <span key={c.tile} className={`cand ${c.tile.replace(/r$/, '') === decision.real.replace(/r$/, '') ? 'is-real' : ''}`}><MTile p={c.tile} />{pct(c.p)}{l != null && <small className="loss">損{lossText(l)}</small>}</span>;
+                    const real = c.tile.replace(/r$/, '') === decision.real.replace(/r$/, '');
+                    // 実際に切った牌の損は右の「実際」の横に出るので、ここでは出さない
+                    const l = ci > 0 && !real ? decision.lossDist?.[ti]?.[c.tile.replace(/r$/, '')] : undefined;
+                    return <span key={c.tile} className={`cand ${real ? 'is-real' : ''}`}><MTile p={c.tile} />{pct(c.p)}{showCandLoss(l) && <small className="loss">損{lossText(l)}</small>}</span>;
                   })}
                   {decision.top[ti].length === 0 && <span className="quiet">―</span>}
                 </span>

@@ -56,7 +56,7 @@ label.check input { width:auto; }
 .out { background:var(--pos-soft); border-radius:10px; padding:10px; font-size:14px; }
 .out p { margin:0 0 6px; }
 .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--surface2); color:var(--ink); border:1px solid var(--line); box-shadow:0 8px 24px rgba(0,0,0,.4); padding:8px 14px; border-radius:8px; font-size:13px; max-width:90%; z-index:20; }
-.roundbar { position:sticky; top:calc(41px + max(0px, env(safe-area-inset-top) - 8px)); z-index:4; display:flex; flex-direction:column; gap:8px; padding:8px 12px 10px; background:color-mix(in srgb, var(--bg2) 92%, transparent); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-bottom:1px solid var(--line); max-width:560px; margin:0 auto; }
+.roundbar { position:sticky; top:var(--top-h); z-index:4; display:flex; flex-direction:column; gap:8px; padding:8px 12px 10px; background:color-mix(in srgb, var(--bg2) 92%, transparent); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-bottom:1px solid var(--line); max-width:560px; margin:0 auto; }
 .rb-top { display:flex; align-items:center; gap:8px; min-width:0; }
 .rb-back { display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:700; padding:4px 4px 4px 0; flex:none; }
 .rb-label { font-size:16px; font-weight:800; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -129,8 +129,12 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .board .river { min-height:22px; }
 .card.install { display:flex; gap:10px; align-items:center; margin:10px 0; }
 .card.install p { margin:2px 0 0; }
-/* ヘッダーの高さは 41px + max(0px, 上の安全領域 - 8px)。.roundbar と .carousel-dots の top もこの式に合わせている */
-.top { padding-top:max(0px, env(safe-area-inset-top) - 8px); }
+/* ヘッダーの高さ（--top-h）＝ 41px + max(0px, 上の安全領域 - 8px) + --top-gap。.roundbar と .carousel-dots の top もこれを使う */
+:root { --top-gap:0px; --top-h:calc(41px + max(0px, env(safe-area-inset-top) - 8px) + var(--top-gap)); }
+/* iPhone のホーム画面アプリ：iOS がステータスバーの下まで「ぼかしの帯」を重ねるため（WebKit bug 301994）、
+   メニューをその帯より下へ下げる。帯の部分はヘッダーの背景で埋める */
+@media (display-mode: standalone) { @supports (-webkit-touch-callout: none) { :root { --top-gap:30px; } } }
+.top { padding-top:calc(max(0px, env(safe-area-inset-top) - 8px) + var(--top-gap)); }
 .invite-text { white-space:pre-wrap; font-size:13px; background:var(--bg2); border:1px dashed var(--line); border-radius:8px; padding:8px; margin:6px 0; }
 .naga-table { width:100%; border-collapse:collapse; font-size:13px; }
 .naga-table th, .naga-table td { padding:4px 3px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
@@ -219,13 +223,14 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .naga-row .mark { font-size:10px; padding:0 3px; border-radius:4px; text-align:center; }
 .naga-row .mark.ok { background:var(--soft); color:var(--accent); }
 .naga-row .mark.ng { background:var(--neg-soft); color:var(--neg); }
-.naga-row .cands { display:flex; flex-wrap:wrap; gap:6px; }
+.naga-row .cands { display:flex; flex-wrap:wrap; gap:2px 5px; }
 .naga-row .cand { display:inline-flex; align-items:center; gap:2px; white-space:nowrap; }
 .naga-row .cand .tile { --tw: 15px; }
 .naga-row .cand.is-real { font-weight:700; }
 .naga-row .cand.is-real .tile { outline:1.5px solid var(--neg); outline-offset:1px; }
-.naga-row .rp { font-size:11px; color:var(--ink2); white-space:nowrap; }
-.naga-row .loss { margin-left:3px; font-size:10px; color:var(--ink2); font-weight:400; }
+.naga-row .rp { font-size:11px; color:var(--ink2); white-space:nowrap; display:flex; flex-direction:column; align-items:flex-end; line-height:1.2; }
+.naga-row .rp .loss, .naga-row .rp .loss-bad { margin-left:0; }
+.naga-row .loss { margin-left:2px; font-size:10px; color:var(--ink2); font-weight:400; }
 .naga-row .loss-bad { margin-left:4px; font-size:10px; padding:0 4px; border-radius:4px; background:var(--neg-soft); color:var(--neg); }
 .ai-stats .loss-avg { display:block; margin-top:4px; }
 .naga.compact .chips { gap:4px; }
@@ -710,7 +715,7 @@ main.quiz { display:flex; flex-direction:column; gap:10px; padding-top:14px; }
 .carousel-card .cc-title { font-size:18px; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .carousel-card .cc-sub { font-size:11.5px; color:color-mix(in srgb, var(--ink) 78%, transparent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .carousel-card:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-.carousel-dots { position:fixed; left:0; right:0; top:calc(41px + max(0px, env(safe-area-inset-top) - 8px)); z-index:4; pointer-events:none; background:color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-bottom:1px solid var(--line); transform:translateY(-6px); transition:transform .25s var(--ease-out); }
+.carousel-dots { position:fixed; left:0; right:0; top:var(--top-h); z-index:4; pointer-events:none; background:color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-bottom:1px solid var(--line); transform:translateY(-6px); transition:transform .25s var(--ease-out); }
 .carousel-dots.on { pointer-events:auto; transform:none; }
 .carousel-dots .cd-inner { max-width:720px; margin:0 auto; display:flex; gap:10px; padding:8px 12px; overflow-x:auto; scrollbar-width:none; }
 .carousel-dots button { --tint:var(--accent); flex:none; width:40px; height:40px; border-radius:99px; border:none; padding:0; cursor:pointer; color:var(--ink); font-size:10.5px; font-weight:700;
