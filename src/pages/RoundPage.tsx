@@ -27,6 +27,8 @@ export function RoundPage() {
   const [edReady, setEdReady] = useState(0); // エディタを載せ終えたら増やす（写真の画面に今の局を渡すため）
   // 終局図の写真から入力（半荘の画面の「写真から局を作る」から来たときは開いておく）
   const [showPhoto, setShowPhoto] = useState(() => !!(loc.state as { photo?: boolean } | null)?.photo);
+  /** 写真のとおりに入れたとき、まだエディタに入っていない副露 */
+  const [photoTodo, setPhotoTodo] = useState<{ seat: number; text: string }[] | null>(null);
   const [glow, setGlow] = useState<GlowMode>('off');
   const glowTimer = useRef<number | undefined>(undefined);
   const [dirtySince, setDirtySince] = useState(0);
@@ -157,12 +159,21 @@ export function RoundPage() {
   }
 
   /** 写真から作った局のデータをエディタに入れ、天鳳形式も組んで保存する */
-  async function applyPhoto(data: EditorData, randomHands: number[]) {
+  async function applyPhoto(data: EditorData, randomHands: number[], pending?: { seat: number; text: string }[]) {
     const ed = api.current;
     if (!ed) return;
     ed.setData(data);
     setShowPhoto(false);
     setSave('dirty');
+    if (pending) {
+      setPhotoTodo(pending.length ? pending : null);
+      await persist(false);
+      const hands = randomHands.length ? `。写っていない手牌（${randomHands.map((s) => data.names[s]).join('・')}）はランダムで補いました` : '';
+      ed.flash(`写真のとおりに入れました${hands}${pending.length ? '。上の一覧の副露を入れてください' : ''}`);
+      glowDone();
+      return;
+    }
+    setPhotoTodo(null);
     const built = await persist(true);
     const ok = !!(built && 'json' in built && built.json);
     const hands = randomHands.length ? `。写っていない手牌（${randomHands.map((s) => data.names[s]).join('・')}）はランダムで補いました` : '';
@@ -195,6 +206,15 @@ export function RoundPage() {
       {showPhoto && round && edReady > 0 && api.current && (
         <div className="round-extra">
           <PhotoImport base={api.current.getData()} onClose={() => setShowPhoto(false)} onApply={applyPhoto} />
+        </div>
+      )}
+      {photoTodo && !showPhoto && (
+        <div className="round-extra">
+          <section className="card stack photo-todo">
+            <div className="row between"><b>写真の副露（まだ入っていません）</b><button className="small-btn" onClick={() => setPhotoTodo(null)}>閉じる</button></div>
+            <ul>{photoTodo.map((p, i) => <li key={i}><b>{api.current?.getData().names[p.seat] ?? ''}</b> {p.text}</li>)}</ul>
+            <p className="quiet small">鳴いた家の手牌をタップ →「副露」→ 鳴かれた牌が相手の河にあればその牌をタップ、無ければ「鳴かれて河から消えた牌を鳴いた」で出した家を選んでパレットから牌を選ぶ → 使う牌をパレットで選ぶ → 鳴いた後に切った牌を鳴いた家の河からタップ → 確定。副露が2つ以上あるときは、先に鳴いたものから入れると、鳴かれた牌が正しい位置に入ります。</p>
+          </section>
         </div>
       )}
       {showReviews && round && <div className="round-extra"><Reviews roundId={round.id} kyoku={round.kyoku} honba={round.honba} copyUrl={copyNagaUrl} /></div>}

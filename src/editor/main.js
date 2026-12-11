@@ -538,7 +538,7 @@ function riverRows(s) {
   const sel = state.ui.selected;
   const afterCall = (afterCallCache ??= afterCallDiscards())[s];
   const tg0 = state.ui.meldTarget;
-  const afterTarget = tg0 && state.ui.mode === 'meld' && state.ui.seat === s && hasStartHand(s) && (state.seats[tg0.from].river[tg0.idx]?.calledBy ?? s) === s
+  const afterTarget = tg0 && state.ui.mode === 'meld' && state.ui.seat === s && canRetro(s) && (state.seats[tg0.from].river[tg0.idx]?.calledBy ?? s) === s
     ? (state.ui.afterPick != null ? { idx: state.ui.afterPick } : afterCallIndex(s, tg0.from, tg0.idx)) : null;
   const bad = new Map(issuesFor(s, 'river').map((i) => [i.index, i.message]));
   const cells = b.river.map((r, i) => {
@@ -642,6 +642,7 @@ function callPanelHTML() {
  */
 function meldPanelHTML(seat) {
   const hasHaipai = (state.seats[seat].haipai ?? []).length === 13;
+  const retroOk = canRetro(seat);
   const tg = state.ui.meldTarget;
   const target = tg ? state.seats[tg.from].river[tg.idx] : undefined;
   const pick = state.ui.pick && state.ui.pick.seat === seat ? state.ui.pick.keys : [];
@@ -660,7 +661,7 @@ function meldPanelHTML(seat) {
       || '<small>暗槓は4枚、加槓はポンした牌の4枚目を選ぶ</small>';
   }
   // 入れ済みの鳴きを選び直したとき：使う牌はそのままで、鳴いた後の打牌（と鳴かれた牌の位置）だけ直せる
-  if (target && hasHaipai && target.calledBy === seat && own.length === 0) {
+  if (target && retroOk && target.calledBy === seat && own.length === 0) {
     const m = state.seats[seat].melds.find((x) => x.from === tg.from && x.riverIndex === tg.idx && (x.kind === 'chi' || x.kind === 'pon' || x.kind === 'daiminkan'));
     if (m) { uiOptions.push({ kind: m.kind, own: [...m.own], seat, from: tg.from, idx: tg.idx, keep: true }); confirm = `<button class="primary" data-act="meldconfirm" data-v="${uiOptions.length - 1}">この${KIND_NAME[m.kind]}のまま確定</button>`; }
   }
@@ -674,8 +675,8 @@ function meldPanelHTML(seat) {
   }
   return `<div class="ctx">
     ${step('①', !!target, target ? `鳴く牌：${state.names[tg.from]}の ${tileHTML(target.tile, 'mini')}（${tg.idx + 1}打目）` : '相手の河から鳴く牌をタップ（槓なら飛ばす）')}
-    ${!target && hasHaipai ? `<div class="seg"><small>鳴かれて河から消えた牌を鳴いた：</small>${[1, 2, 3].map((d) => (seat + d) % 4).map((f) => `<button data-act="extfrom" data-v="${f}" class="${state.ui.extFrom === f ? 'on' : ''}">${state.names[f]}</button>`).join('')}${state.ui.extFrom != null ? '<small>パレットで鳴いた牌を選ぶ</small>' : ''}</div>` : ''}
-    ${target && hasHaipai && (target.calledBy ?? seat) === seat ? afterPickHTML(seat, tg) : ''}
+    ${!target && retroOk ? `<div class="seg"><small>鳴かれて河から消えた牌を鳴いた：</small>${[1, 2, 3].map((d) => (seat + d) % 4).map((f) => `<button data-act="extfrom" data-v="${f}" class="${state.ui.extFrom === f ? 'on' : ''}">${state.names[f]}</button>`).join('')}${state.ui.extFrom != null ? '<small>パレットで鳴いた牌を選ぶ</small>' : ''}</div>` : ''}
+    ${target && retroOk && (target.calledBy ?? seat) === seat ? afterPickHTML(seat, tg) : ''}
     ${step('②', own.length > 0, `${state.names[seat]}の${hasHaipai ? '手牌' : 'パレット'}から使う牌を${hasHaipai ? 'タップ' : '選ぶ'}：${own.map((t) => tileHTML(t, 'mini')).join('') || '<small>未選択</small>'}`)}
     <div class="seg">${confirm}<button data-act="meldreset">やり直し</button><button data-act="mode" data-v="river">やめる</button></div>
     <p class="hint">鳴く家を変えるときは、その家の手牌をタップ。副露をタップすると削除・加槓・槓前のツモを直せます</p>
@@ -825,6 +826,8 @@ const meldPick = (s) => state.ui.mode === 'meld' && state.ui.seat === s && (stat
 
 /** 手牌から切る入力が使えるか（配牌が13枚入っていて「ツモも入れる」がオン） */
 /** 局の開始時の手牌（13枚）が入っている家 */
+/** 河の途中の牌への鳴き（鳴いた後の打牌を河から指定する）を入れられる家：配牌が13枚あるか、配牌なしで手牌だけの家（写真から入れた局など） */
+const canRetro = (s) => { const n = (state.seats[s].haipai ?? []).length; return n === 13 || n === 0; };
 const hasStartHand = (s) => (state.seats[s].haipai ?? []).length === 13;
 const cutMode = (s) => state.ui.withDraw && state.ui.mode === 'river' && state.ui.seat === s && (state.seats[s].haipai ?? []).length === 13;
 
@@ -1545,7 +1548,7 @@ root.addEventListener('click', (ev) => {
     case 'meldconfirm': {
       const o = uiOptions[Number(v)];
       if (!o) return;
-      const retro = (state.seats[o.seat].haipai ?? []).length === 13 && (state.seats[o.from].river[o.idx].calledBy ?? o.seat) === o.seat;
+      const retro = canRetro(o.seat) && (state.seats[o.from].river[o.idx].calledBy ?? o.seat) === o.seat;
       let after = retro ? afterCallIndex(o.seat, o.from, o.idx, o.kind) : null;
       let place = o.idx;
       if (retro && state.ui.afterPick != null && !(after && after.idx === state.ui.afterPick)) {
@@ -1669,7 +1672,7 @@ root.addEventListener('click', (ev) => {
       // 副露の入力中：相手の河の牌をタップすると「鳴く牌」になる（視点は動かさない）
       if (state.ui.mode === 'meld') {
         if (seat === state.ui.seat) {
-          if (!state.ui.meldTarget || !hasStartHand(seat) || state.ui.meldPending) return flash('鳴く牌は相手の河からタップしてください');
+          if (!state.ui.meldTarget || !canRetro(seat) || state.ui.meldPending) return flash('鳴く牌は相手の河からタップしてください');
           state.ui.afterPick = state.ui.afterPick === idx ? null : idx; // 鳴いた後に切った牌を指定（もう一度タップで自動に戻す）
           return render();
         }

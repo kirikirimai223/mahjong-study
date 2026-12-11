@@ -8,7 +8,7 @@ import { readPhoto } from '../lib/photoRead';
 import { CHAT_PROMPT, parsePastedRead } from '../lib/photoPrompt';
 import { copyText } from '../lib/data';
 import {
-  draftFromRead, editorFromDraft, fromOfSideways, PhotoError, POS_LABEL, POSITIONS, removeMeld, rotateDraft, seatIssues, seatOfPos,
+  draftFromRead, editorAsIs, editorFromDraft, fromOfSideways, PhotoError, POS_LABEL, POSITIONS, removeMeld, rotateDraft, seatIssues, seatOfPos,
   type After, type Draft, type DraftMeld, type DraftMeldKind,
 } from '../lib/photoBoard';
 
@@ -28,7 +28,7 @@ type Picking = { seat: Seat; meld: number; field: 'after' | 'ponAfter' };
 
 export function PhotoImport({ base, onApply, onClose }: {
   base: EditorData;
-  onApply: (data: EditorData, randomHands: Seat[]) => Promise<void>;
+  onApply: (data: EditorData, randomHands: Seat[], pending?: { seat: Seat; text: string }[]) => Promise<void>;
   onClose: () => void;
 }) {
   useTileCss();
@@ -133,6 +133,19 @@ export function PhotoImport({ base, onApply, onClose }: {
       await onApply(data, randomHands);
     } catch (e) {
       setErr(e instanceof PhotoError ? { msg: e.message, seat: e.seat } : { msg: e instanceof Error ? e.message : String(e) });
+    }
+    setBusy(false);
+  }
+
+  /** 鳴いた時期は入れずに、写真のとおりにエディタへ入れる（副露はエディタで入れる） */
+  async function applyAsIs() {
+    if (!draft) return;
+    setErr(null); setBusy(true);
+    try {
+      const { data, randomHands, pending } = editorAsIs(draft, base);
+      await onApply(data, randomHands, pending);
+    } catch (e) {
+      setErr({ msg: e instanceof Error ? e.message : String(e) });
     }
     setBusy(false);
   }
@@ -354,8 +367,10 @@ export function PhotoImport({ base, onApply, onClose }: {
       {err && <p className="bad">{err.seat !== undefined ? `${names[err.seat]}：` : ''}{err.msg}</p>}
       <div className="row wrap">
         <button className="primary" disabled={busy} onClick={apply}>{busy ? '組んでいます…' : 'この内容で局を作る'}</button>
+        <button disabled={busy} onClick={applyAsIs}>このまま入れて、副露はエディタで入れる</button>
         <button onClick={() => { setDraft(null); setSel(null); setPicking(null); setErr(null); }}>写真を選び直す</button>
       </div>
+      <p className="quiet small">「このまま入れて…」は、鳴いた時期や和了牌が入っていなくても、河・手牌・ドラを写真のとおりにエディタへ入れます。チー・ポン・明槓・加槓はエディタの「副露」で入れてください（暗槓はそのまま入ります）。</p>
       <p className="quiet small">写真からは配牌・ツモの順番・ツモ切りかどうかは分からないので、矛盾しないようにランダムで補います（振り返りの「一部ランダムで補完」）。いまの局の入力は置き換わります。</p>
     </section>
   );

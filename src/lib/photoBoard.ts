@@ -385,11 +385,52 @@ function fullSet(aka: boolean): Tile[] {
 export function editorFromDraft(d: Draft, base: EditorData, random: () => number = Math.random): { data: EditorData; randomHands: Seat[] } {
   const dealer = (Number(base.setup.kyoku) % 4) as Seat;
   const solved = solveCalls(d, dealer);
+  return toEditor(d, base, solved, solved.melds.map((ms) => ms.filter((m) => m.kind !== 'kakan').length), [], random);
+}
+
+/**
+ * 鳴いた時期を入れずに、写真のとおりにエディタへ入れる（副露はあとでエディタの「鳴かれて河から消えた牌を鳴いた」で入れる）。
+ * 河・見えている手牌・暗槓・ドラ・結果だけを入れ、チー・ポン・明槓・加槓は入れない（pending に一覧を返す）。
+ * 手牌の枚数は写真の副露の分だけ少ないままで、副露を入れると合う。
+ */
+export function editorAsIs(d: Draft, base: EditorData, random: () => number = Math.random): { data: EditorData; randomHands: Seat[]; pending: { seat: Seat; text: string }[] } {
+  const r = d.result;
+  const hands = d.seats.map((s) => [...s.hand]);
+  const rivers: RiverTile[][] = d.seats.map((s) => applyRiichiDefaults(s.river.map((v) => (v.riichi ? { tile: v.tile, riichi: true } : { tile: v.tile }))));
+  let winTile: Tile | undefined;
+  if (r.kind !== 'ryukyoku' && r.winTile != null) {
+    const need = 13 - 3 * d.seats[r.winner].melds.length;
+    const w = hands[r.winner];
+    const i = w.indexOf(r.winTile);
+    if (w.length > need && i >= 0) w.splice(i, 1);
+    if (r.kind === 'tsumo') winTile = r.winTile;
+    else {
+      const dr = rivers[r.from];
+      const last = dr[dr.length - 1];
+      if (!last || kindOf(last.tile) !== kindOf(r.winTile)) dr.push({ tile: r.winTile });
+    }
+  }
+  const melds: Meld[][] = d.seats.map((s, k) => s.melds.filter((m) => m.kind === 'ankan')
+    .map((m) => ({ kind: 'ankan' as const, tiles: [...m.tiles], afterOwnDiscard: typeof m.after === 'number' ? m.after : rivers[k].length })));
+  const pending: { seat: Seat; text: string }[] = [];
+  d.seats.forEach((s, k) => s.melds.forEach((m) => {
+    if (m.kind === 'ankan') return;
+    pending.push({ seat: k as Seat, text: `${KIND_NAME_JA[m.kind]} ${tilesText(m.tiles)}${m.from !== undefined ? `（${'下対上'[(m.from - k + 4) % 4 - 1] ?? ''}家から）` : ''}` });
+  }));
+  // 写真の副露の牌は卓の上に見えているので、伏せた手牌の補完には使わない
+  const extra = d.seats.flatMap((s) => s.melds.filter((m) => m.kind !== 'ankan').flatMap((m) => m.tiles));
+  const meldCount = d.seats.map((s) => s.melds.length);
+  return { ...toEditor(d, base, { rivers, melds, hands, winTile }, meldCount, extra, random), pending };
+}
+const KIND_NAME_JA: Record<DraftMeldKind, string> = { chi: 'チー', pon: 'ポン', daiminkan: '大明槓', kakan: '加槓', ankan: '暗槓' };
+
+/** 河・副露・手牌を局データにする。写っていない手牌は、卓の上に見えていない牌から補う（13 − 3×副露の数） */
+function toEditor(d: Draft, base: EditorData, solved: { rivers: RiverTile[][]; melds: Meld[][]; hands: Tile[][]; winTile?: Tile },
+  meldCount: number[], extra: Tile[], random: () => number): { data: EditorData; randomHands: Seat[] } {
   const aka = (base.rule?.aka ?? 1) !== 0;
-  // 写っていない手牌は、卓の上に見えていない牌から補う
   const pool = fullSet(aka);
   const take = (t: Tile) => { const i = pool.indexOf(t); if (i >= 0) pool.splice(i, 1); else { const j = pool.findIndex((x) => kindOf(x) === kindOf(t)); if (j >= 0) pool.splice(j, 1); } };
-  [...d.dora, ...d.ura].forEach(take);
+  [...d.dora, ...d.ura, ...extra].forEach(take);
   if (solved.winTile !== undefined) take(solved.winTile);
   solved.rivers.forEach((rv) => rv.forEach((x) => take(x.tile)));
   solved.melds.forEach((ms) => ms.forEach((m) => {
@@ -399,7 +440,7 @@ export function editorFromDraft(d: Draft, base: EditorData, random: () => number
   const hands = solved.hands.map((h, s) => { if (d.seats[s].handVisible && h.length) h.forEach(take); return h; });
   hands.forEach((h, s) => {
     if (d.seats[s].handVisible && h.length) return;
-    const n = 13 - 3 * solved.melds[s].filter((m) => m.kind !== 'kakan').length;
+    const n = 13 - 3 * meldCount[s];
     const got: Tile[] = [];
     for (let k = 0; k < n && pool.length; k++) got.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
     hands[s] = got.sort((a, z) => kindOf(a) - kindOf(z) || a - z);
