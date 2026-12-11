@@ -327,14 +327,14 @@ export function ReviewPage() {
 const pct = (p: number | null | undefined) => (p == null ? '―' : `${Math.round(p * 100)}%`);
 /** 印の色のもと。損失の見積もりがあれば、損失悪手だけを赤（5%未満）にし、ほかは5%以上にそろえる */
 const markP = (p: number | null | undefined, loss: NagaLoss | null | undefined, bad: boolean) => (loss ? (bad ? 0 : Math.max(p ?? 0, 0.05)) : p ?? null);
-/** 予測損失の書き方（0.05 未満は「ほぼ0」） */
-const lossText = (pt: number) => (pt < 0.05 ? 'ほぼ0' : pt.toFixed(1));
+/** 予測損失の書き方（狭い画面で行が折り返さないよう短く）。0.05 未満は損がほぼ無いので出さない */
+const lossText = (pt: number) => (pt < 0.05 ? null : `−${pt.toFixed(1)}`);
 /** 実際の手の評価：補正推奨度と、損失の見積もりがあれば予測損失と損失悪手の札 */
 function RealP({ p, ok, loss, unit }: { p: number | null | undefined; ok: boolean; loss?: NagaLoss | null; unit?: string | null }) {
   if (!loss) return <span className="rp" style={{ color: ok ? undefined : sevColor(p) }}>実際{pct(p)}</span>;
   return (
     <span className="rp" style={{ color: ok ? undefined : loss.bad ? sevColor(0) : sevColor(Math.max(p ?? 0, 0.05)) }} title={`予測損失（${unit ?? 'pt'}）`}>
-      実際{pct(p)}{!ok && <small className="loss">損{lossText(loss.pt)}</small>}{loss.bad && <b className="loss-bad">損失悪手</b>}
+      実際{pct(p)}{!ok && lossText(loss.pt) && <small className="loss">{lossText(loss.pt)}</small>}{loss.bad && <b className="loss-bad">損失悪手</b>}
     </span>
   );
 }
@@ -383,7 +383,7 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
                 <span className="cands">
                   {decision.top[ti].map((c, ci) => {
                     const l = ci > 0 ? decision.lossDist?.[ti]?.[c.tile.replace(/r$/, '')] : undefined;
-                    return <span key={c.tile} className={`cand ${c.tile.replace(/r$/, '') === decision.real.replace(/r$/, '') ? 'is-real' : ''}`}><MTile p={c.tile} />{pct(c.p)}{l != null && <small className="loss">損{lossText(l)}</small>}</span>;
+                    return <span key={c.tile} className={`cand ${c.tile.replace(/r$/, '') === decision.real.replace(/r$/, '') ? 'is-real' : ''}`}><MTile p={c.tile} />{pct(c.p)}{l != null && lossText(l) && <small className="loss" title="予測損失">{lossText(l)}</small>}</span>;
                   })}
                   {decision.top[ti].length === 0 && <span className="quiet">―</span>}
                 </span>
@@ -391,6 +391,7 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
               </div>
             );
           })}
+          {decision.loss?.some(Boolean) && <small className="quiet loss-note">−の数字は予測損失（第一候補より損をする見込み）</small>}
         </div>
       ) : calls.length > 0 ? null : <p className="quiet small">{frame.end ? '局の終わりです' : 'この打牌にはAIの評価がありません（解析していない家か、打牌が1つしか選べない局面など）'}</p>}
       {decision && hasRiichi && (
@@ -423,7 +424,7 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
             if (!o) return null;
             const ok = !callMiss(c, ti);
             const l = c.loss?.[ti];
-            return <div key={ti} className={`naga-row sub ${ti === type ? 'base' : ''}`} onClick={() => setType(ti)}><span className="nm">{shortType(t)}</span><span className={`mark ${ok ? 'ok' : 'ng'}`}>{ok ? '一致' : '違う'}</span><span>{opts(o).map(([a, p]) => `${ACTION_NAME[a] ?? a} ${pct(p)}`).join('・')}</span>{l && !ok ? <span className="rp" title={`予測損失（${naga.kyoku.lossUnit?.[ti] ?? 'pt'}）`}><small className="loss">損{lossText(l.pt)}</small>{l.bad && <b className="loss-bad">損失悪手</b>}</span> : <span />}</div>;
+            return <div key={ti} className={`naga-row sub ${ti === type ? 'base' : ''}`} onClick={() => setType(ti)}><span className="nm">{shortType(t)}</span><span className={`mark ${ok ? 'ok' : 'ng'}`}>{ok ? '一致' : '違う'}</span><span>{opts(o).map(([a, p]) => `${ACTION_NAME[a] ?? a} ${pct(p)}`).join('・')}</span>{l && !ok ? <span className="rp" title={`予測損失（${naga.kyoku.lossUnit?.[ti] ?? 'pt'}）`}>{lossText(l.pt) && <small className="loss">{lossText(l.pt)}</small>}{l.bad && <b className="loss-bad">損失悪手</b>}</span> : <span />}</div>;
           })}
         </div>
       ))}
