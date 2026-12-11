@@ -389,14 +389,51 @@ export function editorFromDraft(d: Draft, base: EditorData, random: () => number
 }
 
 /**
- * 鳴いた時期を入れずに、写真のとおりにエディタへ入れる（副露はあとでエディタの「鳴かれて河から消えた牌を鳴いた」で入れる）。
- * 河・見えている手牌・暗槓・ドラ・結果だけを入れ、チー・ポン・明槓・加槓は入れない（pending に一覧を返す）。
- * 手牌の枚数は写真の副露の分だけ少ないままで、副露を入れると合う。
+ * 鳴いた時期を入れずに、写真のとおりにエディタへ入れる。河・見えている手牌・副露・ドラ・結果を入れる。
+ * 鳴かれた牌は仮に鳴かれた家の河の最後に置くので、エディタで「鳴いた後に切った牌」を選んで正しい位置に直す（pending に一覧を返す）。
  */
 export function editorAsIs(d: Draft, base: EditorData, random: () => number = Math.random): { data: EditorData; randomHands: Seat[]; pending: { seat: Seat; text: string }[] } {
   const r = d.result;
   const hands = d.seats.map((s) => [...s.hand]);
   const rivers: RiverTile[][] = d.seats.map((s) => applyRiichiDefaults(s.river.map((v) => (v.riichi ? { tile: v.tile, riichi: true } : { tile: v.tile }))));
+  // ロン牌が放銃者の河の最後に写っていれば、いったん外す（鳴かれた牌を置いたあと、最後に戻す）
+  let ronTile: RiverTile | undefined;
+  if (r.kind === 'ron' && r.winTile != null) {
+    const dr = rivers[r.from];
+    const last = dr[dr.length - 1];
+    ronTile = last && kindOf(last.tile) === kindOf(r.winTile) ? dr.pop() : { tile: r.winTile };
+  }
+  // 副露は仮に入れる：鳴かれた牌を、鳴かれた家の河の最後に置く（位置はエディタで「鳴いた後に切った牌」を選んで直す）
+  const melds: Meld[][] = [[], [], [], []];
+  const pending: { seat: Seat; text: string }[] = [];
+  const extra: Tile[] = [];
+  const rel = (from: Seat, k: number) => `${'下対上'[(from - k + 4) % 4 - 1] ?? ''}家`;
+  d.seats.forEach((s, k) => s.melds.forEach((m) => {
+    if (m.kind === 'ankan') {
+      melds[k].push({ kind: 'ankan', tiles: [...m.tiles], afterOwnDiscard: typeof m.after === 'number' ? m.after : rivers[k].length });
+      return;
+    }
+    const label = `${KIND_NAME_JA[m.kind]} ${tilesText(m.tiles)}`;
+    const own = [...m.tiles];
+    const ci = m.called === undefined ? -1 : own.indexOf(m.called);
+    if (m.from === undefined || m.from === k || ci < 0 || (m.kind === 'kakan' && own.length < 4)) {
+      extra.push(...m.tiles);
+      pending.push({ seat: k as Seat, text: `${label}：誰から鳴いたか分からないので入れていません。エディタの「副露」で入れてください` });
+      return;
+    }
+    own.splice(ci, 1);
+    const from = m.from;
+    rivers[from].push({ tile: m.called!, calledBy: k as Seat });
+    const riverIndex = rivers[from].length - 1;
+    if (m.kind === 'kakan') {
+      const added = own.pop()!;
+      melds[k].push({ kind: 'pon', from, riverIndex, called: m.called!, own });
+      melds[k].push({ kind: 'kakan', ponIndex: melds[k].length - 1, added, afterOwnDiscard: rivers[k].length });
+    } else {
+      melds[k].push({ kind: m.kind, from, riverIndex, called: m.called!, own });
+    }
+    pending.push({ seat: k as Seat, text: `${label}（${rel(from, k)}から）：鳴かれた牌を仮に${rel(from, k)}の河の最後に置きました` });
+  }));
   let winTile: Tile | undefined;
   if (r.kind !== 'ryukyoku' && r.winTile != null) {
     const need = 13 - 3 * d.seats[r.winner].melds.length;
@@ -404,21 +441,8 @@ export function editorAsIs(d: Draft, base: EditorData, random: () => number = Ma
     const i = w.indexOf(r.winTile);
     if (w.length > need && i >= 0) w.splice(i, 1);
     if (r.kind === 'tsumo') winTile = r.winTile;
-    else {
-      const dr = rivers[r.from];
-      const last = dr[dr.length - 1];
-      if (!last || kindOf(last.tile) !== kindOf(r.winTile)) dr.push({ tile: r.winTile });
-    }
+    else if (ronTile) rivers[r.from].push(ronTile);
   }
-  const melds: Meld[][] = d.seats.map((s, k) => s.melds.filter((m) => m.kind === 'ankan')
-    .map((m) => ({ kind: 'ankan' as const, tiles: [...m.tiles], afterOwnDiscard: typeof m.after === 'number' ? m.after : rivers[k].length })));
-  const pending: { seat: Seat; text: string }[] = [];
-  d.seats.forEach((s, k) => s.melds.forEach((m) => {
-    if (m.kind === 'ankan') return;
-    pending.push({ seat: k as Seat, text: `${KIND_NAME_JA[m.kind]} ${tilesText(m.tiles)}${m.from !== undefined ? `（${'下対上'[(m.from - k + 4) % 4 - 1] ?? ''}家から）` : ''}` });
-  }));
-  // 写真の副露の牌は卓の上に見えているので、伏せた手牌の補完には使わない
-  const extra = d.seats.flatMap((s) => s.melds.filter((m) => m.kind !== 'ankan').flatMap((m) => m.tiles));
   const meldCount = d.seats.map((s) => s.melds.length);
   return { ...toEditor(d, base, { rivers, melds, hands, winTile }, meldCount, extra, random), pending };
 }
