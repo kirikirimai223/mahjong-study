@@ -1,5 +1,5 @@
 // 何切る問題集：グループの AI 解析の悪手から出題する。答えは人ごとに残す
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE } from '../components/motion';
@@ -16,6 +16,18 @@ const SET = 10;
 const WIND = ['東', '南', '西', '北'];
 type Answer = { correct: boolean | null; later: boolean };
 type Meta = { label: string; when: string; conclusion: string };
+type Spark = { id: number; x0: number; y0: number; x1: number; y1: number; s: number; c: string; d: number };
+const SPARK_COLORS = ['var(--accent)', 'var(--sub)', 'var(--ink)', 'var(--pos)'];
+let sparkId = 0;
+/** 切った牌（from）から連続正解の数（to）へ飛ぶ光の粒 */
+function makeSparks(from: DOMRect, to: DOMRect): Spark[] {
+  const cx = from.left + from.width / 2, cy = from.top + from.height / 3;
+  const tx = to.left + to.width - 14, ty = to.top + to.height / 2;
+  return Array.from({ length: 14 }, (_, k) => {
+    const jx = (Math.random() - 0.5) * 40, jy = -Math.random() * 36;
+    return { id: ++sparkId, x0: cx + jx, y0: cy + jy, x1: tx + jx / 8, y1: ty + jy / 10, s: 4 + Math.random() * 5, c: SPARK_COLORS[k % 4], d: k * 0.035 };
+  });
+}
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 const nameOf = (m: string) => { const t = mjaiTile(m); return t == null ? m : tileName(t as T); };
 
@@ -33,6 +45,13 @@ export function Quiz() {
   const [answered, setAnswered] = useState(false);
   const [streak, setStreak] = useState(0);
   const [tries, setTries] = useState(0);
+  // 正解したときのきらめき：切った牌から連続正解の数へ光の粒が飛び、着いたら数が増える
+  const [shownStreak, setShownStreak] = useState(0);
+  const [sparks, setSparks] = useState<Spark[]>([]);
+  const streakEl = useRef<HTMLSpanElement>(null);
+  const handEl = useRef<HTMLDivElement>(null);
+  const sparkTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(sparkTimer.current), []);
   const [params] = useSearchParams();
   const pick = params.get('q');
 
@@ -92,6 +111,14 @@ export function Quiz() {
     if (sel == null) return;
     const ok = isCorrect(q, tiles[sel]);
     setAnswered(true); setTries(tries + 1); setStreak(ok ? streak + 1 : 0);
+    window.clearTimeout(sparkTimer.current);
+    const from = handEl.current?.querySelector('.qt.sel')?.getBoundingClientRect();
+    const to = streakEl.current?.getBoundingClientRect();
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (ok && from && to && !calm) {
+      setSparks(makeSparks(from, to));
+      sparkTimer.current = window.setTimeout(() => { setShownStreak(streak + 1); sparkTimer.current = window.setTimeout(() => setSparks([]), 500); }, 780);
+    } else { setSparks([]); setShownStreak(ok ? streak + 1 : 0); }
     save({ correct: ok, later: false }, tiles[sel]);
   }
   function later() { save({ correct: null, later: true }, null); setAnswered(false); setSel(null); setI(i + 1); }
@@ -122,7 +149,7 @@ export function Quiz() {
   return (
     <main className="quiz">
       <div className="quiz-top">
-        <span className="streak num" aria-label={`${streak}問連続`}><i aria-hidden="true">🔥</i>{streak}</span>
+        <span ref={streakEl} className={`streak num${sparks.length ? ' lit' : ''}`} aria-label={`${streak}問連続`}><i aria-hidden="true">🔥</i><motion.b key={shownStreak} initial={{ scale: shownStreak ? 1.45 : 1 }} animate={{ scale: 1 }} transition={{ duration: 0.4, ease: EASE }}>{shownStreak}</motion.b></span>
         <span className="quiet small">みんなの悪手から出題</span>
         <span className="num quiet small qno">{i + 1}/{order.length}</span>
       </div>
@@ -135,7 +162,7 @@ export function Quiz() {
         <span><small>巡目</small><b className="num">{q.turn}</b></span>
         <span><small>ドラ表示</small><b className="dora">{q.dora.map((t, k) => <Tile key={k} t={t} cls="sm" />)}</b></span>
       </div>
-      <motion.div className="quiz-hand" key={`${q.key}-${tries}`} animate={answered && !right ? { x: [0, -6, 6, -3, 3, 0] } : { x: 0 }} transition={{ duration: 0.45 }}>
+      <motion.div ref={handEl} className="quiz-hand" key={`${q.key}-${tries}`} animate={answered && !right ? { x: [0, -6, 6, -3, 3, 0] } : { x: 0 }} transition={{ duration: 0.45 }}>
         {tiles.map((t, k) => (
           <button key={k} className={`qt ${k === tiles.length - 1 && q.drawn != null ? 'drawn' : ''} ${sel === k ? 'sel' : ''} ${answered && k === bestIdx ? 'best' : ''} ${answered && k !== bestIdx && k !== sel ? 'dim' : ''}`}
             aria-label={`${tileName(t)}を切る`} aria-pressed={sel === k} disabled={answered} onClick={() => setSel(k)}>
@@ -168,6 +195,11 @@ export function Quiz() {
           </motion.section>
         )}
       </AnimatePresence>
+      {sparks.map((k) => (
+        <motion.i key={k.id} className="quiz-spark" aria-hidden="true" style={{ background: k.c, width: k.s, height: k.s }}
+          initial={{ x: k.x0, y: k.y0, opacity: 1, scale: 1 }} animate={{ x: k.x1, y: k.y1, opacity: [1, 1, 0], scale: 0.4 }}
+          transition={{ x: { duration: 0.75, delay: k.d, ease: [0.6, 0, 0.25, 1] }, y: { duration: 0.75, delay: k.d, ease: [0.1, 0.7, 0.3, 1] }, scale: { duration: 0.75, delay: k.d }, opacity: { duration: 0.85, delay: k.d, times: [0, 0.8, 1] } }} />
+      ))}
       <button className={`primary quiz-main ${sel == null && !answered ? 'off' : ''}`} onClick={main} disabled={sel == null && !answered}>{answered ? (i + 1 < order.length ? '次の問題' : '結果を見る') : sel == null ? '切る牌を選んでください' : `${tileName(tiles[sel])}を切る`}</button>
       <div className="row between quiz-sub">
         {!answered ? <button className="link" onClick={later}>あとで解く</button> : <span />}

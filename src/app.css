@@ -736,3 +736,50 @@ main.quiz { display:flex; flex-direction:column; gap:10px; padding-top:14px; }
 .today-dots i { width:6px; height:6px; border-radius:3px; background:var(--line); transition:width .3s, background .3s; }
 .today-dots i.on { width:18px; background:var(--accent); }
 @media (prefers-reduced-motion: reduce) { .today-ring, .today-card, .today-dots i { transition:none; } }
+
+/* ---------- AIに関わるボタンだけ、ふちをテーマの色の光が回る（Inspora の Rainbow Glow Button を参考に） ---------- */
+.ai-glow { position:relative; isolation:isolate; overflow:hidden; border-color:transparent !important; }
+.ai-glow::before { content:''; position:absolute; left:50%; top:50%; width:max(300%, 260px); aspect-ratio:1; translate:-50% -50%; z-index:-2; pointer-events:none;
+  background:conic-gradient(from 0deg, transparent 0deg, var(--accent) 50deg, var(--sub) 110deg, var(--neg) 160deg, transparent 210deg, transparent 360deg); animation:ai-turn 3.2s linear infinite; }
+.ai-glow::after { content:''; position:absolute; inset:1.5px; border-radius:8.5px; background:var(--surface2); z-index:-1; pointer-events:none; }
+.ai-glow.primary::after { background:var(--accent); }
+.ai-glow.on::after { background:var(--soft); }
+.ai-glow.busy::before { animation-duration:.9s; }
+.ai-glow:disabled::before { animation-play-state:paused; opacity:.35; }
+@keyframes ai-turn { to { rotate:360deg; } }
+@media (prefers-reduced-motion: reduce) { .ai-glow::before { animation:none; } }
+/* 何切るの正解のきらめき（pages/Quiz.tsx） */
+.quiz-spark { position:fixed; left:0; top:0; margin:-4px 0 0 -4px; border-radius:50%; pointer-events:none; z-index:30; box-shadow:0 0 10px var(--accent); }
+.streak b { display:inline-block; }
+.streak.lit { box-shadow:0 0 0 1px var(--sub), 0 0 18px -2px var(--sub); transition:box-shadow .3s; }
+/* 消すと砂のように崩れる（components/Dust.tsx） */
+.dust { position:absolute; inset:0; pointer-events:none; z-index:2; }
+.dust i { position:absolute; border-radius:1px; animation:dust-fly .7s cubic-bezier(.2,.6,.3,1) both; }
+@keyframes dust-fly { from { opacity:1; transform:none; } to { opacity:0; transform:translate(var(--dx), var(--dy)) scale(.3); } }
+.crumble { position:relative; }
+.crumble > :not(.dust) { clip-path:inset(0 0 0 0); transition:clip-path .75s cubic-bezier(.5,0,.5,1); }
+.crumble.dying > :not(.dust) { clip-path:inset(0 100% 0 0); }
+.crumble.dying { border-color:transparent; background:transparent; box-shadow:none; transition:border-color .5s .2s, background .5s .2s; }
+@media (prefers-reduced-motion: reduce) { .dust { display:none; } .crumble > :not(.dust) { transition:none; } }
+/* 牌譜の取り込みのフィルムの帯（components/FilmStrip.tsx） */
+.film { display:flex; flex-direction:column; gap:10px; margin-top:8px; }
+.film-strip { position:relative; margin:0 -12px; background:color-mix(in srgb, var(--bg) 70%, black); border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:6px 0; transform-origin:50% 50%; }
+.film-holes { display:block; height:7px; margin:0 0 6px; background:repeating-linear-gradient(90deg, transparent 0 8px, var(--line) 8px 18px, transparent 18px 24px); }
+.film-holes:last-child { margin:6px 0 0; }
+.film.read .film-holes, .film.write .film-holes { animation:film-roll .4s linear infinite; }
+@keyframes film-roll { to { background-position:-24px 0; } }
+.film-frames { display:flex; gap:8px; overflow-x:auto; padding:0 12px; scrollbar-width:none; }
+.film-frames::-webkit-scrollbar { display:none; }
+.film-frame { flex:none; width:96px; height:92px; box-sizing:border-box; border-radius:8px; border:1px solid var(--line); padding:8px; display:flex; flex-direction:column; justify-content:space-between;
+  background:radial-gradient(100% 80% at 30% 0%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%), var(--surface); }
+.film-frame.draw { background:var(--surface); }
+.film-frame span { font-size:10px; color:var(--ink2); }
+.film-frame b { font-size:13.5px; }
+.film-frame small { font-size:10.5px; color:var(--ink2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.film-pill { align-self:center; display:inline-flex; align-items:center; gap:10px; height:34px; padding:0 14px; border-radius:17px; background:var(--surface2); border:1px solid var(--line); font-size:12px; font-weight:700; }
+.film.done .film-pill { color:var(--accent); }
+.film.error .film-pill { color:var(--bad); }
+.film-bar { width:80px; height:4px; border-radius:2px; background:var(--line); overflow:hidden; }
+.film-bar i { display:block; height:100%; background:var(--accent); }
+.film-pill .spin { width:13px; height:13px; border-radius:50%; border:2px solid var(--soft); border-top-color:var(--accent); animation:spin .7s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .film-holes { animation:none !important; } }
