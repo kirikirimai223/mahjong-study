@@ -126,7 +126,7 @@ export function Quiz() {
 
   if (err) return <main><p className="bad">{err}</p></main>;
   if (!qs) return <main><p className="quiet">問題を作っています…</p></main>;
-  if (!qs.length) return <main className="quiz"><h2>何切る問題集</h2><p className="quiet">AIの解析を取り込んだ局に「悪手」（実際の打牌をAIが選ぶ割合が5%未満）があると、ここに問題が出ます。</p></main>;
+  if (!qs.length) return <main className="quiz"><h2>何切る問題集</h2><p className="quiet">AIの解析を取り込んだ局に「悪手」（NAGAの損失悪手か、実際の打牌をAIが選ぶ割合が5%未満の手）があると、ここに問題が出ます。</p></main>;
   if (!q) {
     const solved = order.filter((x) => answers.get(x.key)?.correct).length;
     return (

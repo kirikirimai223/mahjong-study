@@ -225,6 +225,9 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .naga-row .cand.is-real { font-weight:700; }
 .naga-row .cand.is-real .tile { outline:1.5px solid var(--neg); outline-offset:1px; }
 .naga-row .rp { font-size:11px; color:var(--ink2); white-space:nowrap; }
+.naga-row .loss { margin-left:3px; font-size:10px; color:var(--ink2); font-weight:400; }
+.naga-row .loss-bad { margin-left:4px; font-size:10px; padding:0 4px; border-radius:4px; background:var(--neg-soft); color:var(--neg); }
+.ai-stats .loss-avg { display:block; margin-top:4px; }
 .naga.compact .chips { gap:4px; }
 .naga.compact .chips .chip { padding:2px 8px; font-size:12px; }
 .rv-top { scroll-margin-top:56px; }

@@ -9,7 +9,7 @@ import { ReviewNav, sevColor, type Mark } from './ReviewNav';
 import { Tile, useTileCss } from '../lib/tiles';
 import { addHomework, targetSession } from '../lib/homework';
 import { useConfirm } from '../lib/useConfirm';
-import { ACTION_NAME, BAD_P, bestOf, callMiss, decisionMisses, matchStats, mergeNaga, mjaiTile, type MatchStat, type NagaCall, type NagaDecision } from '../lib/naga';
+import { ACTION_NAME, BAD_P, bestOf, callBad, callMiss, decisionBad, decisionMisses, matchStats, mergeNaga, mjaiTile, type MatchStat, type NagaCall, type NagaDecision, type NagaLoss } from '../lib/naga';
 import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
 import { NagaImport } from './SessionDetail';
@@ -232,11 +232,11 @@ export function ReviewPage() {
       const miss = decisionMisses(d, nagaType);
       if (miss.length) {
         const p = miss.includes('打牌') ? d.realP[nagaType] : miss.includes('立直') ? (d.realRiichi ? d.riichi[nagaType] : 1 - (d.riichi[nagaType] ?? 0)) : d.realP[nagaType];
-        return [{ i, kind: '打', p }];
+        return [{ i, kind: '打', p: markP(p, d.loss?.[nagaType], decisionBad(d, nagaType)) }];
       }
     }
     const c = (callsOf.get(posKey(f.seat, f.discardIndex)) ?? []).find((x) => (seatFilter === 'all' || x.seat === seatFilter) && callMiss(x, nagaType));
-    return c ? [{ i, kind: '鳴', p: c.opts[nagaType]?.[c.real] ?? 0 }] : [];
+    return c ? [{ i, kind: '鳴', p: markP(c.opts[nagaType]?.[c.real] ?? 0, c.loss?.[nagaType], callBad(c, nagaType)) }] : [];
   }) : [];
   const toRound = (r: { id: string }, end = false) => navigate(`/rounds/${r.id}/review${end ? '?p=end' : ''}`);
   const back = data?.sessionId ? `/sessions/${data.sessionId}` : '/';
@@ -325,6 +325,19 @@ export function ReviewPage() {
 }
 
 const pct = (p: number | null | undefined) => (p == null ? '―' : `${Math.round(p * 100)}%`);
+/** 印の色のもと。損失の見積もりがあれば、損失悪手だけを赤（5%未満）にし、ほかは5%以上にそろえる */
+const markP = (p: number | null | undefined, loss: NagaLoss | null | undefined, bad: boolean) => (loss ? (bad ? 0 : Math.max(p ?? 0, 0.05)) : p ?? null);
+/** 予測損失の書き方（0.05 未満は「ほぼ0」） */
+const lossText = (pt: number) => (pt < 0.05 ? 'ほぼ0' : pt.toFixed(1));
+/** 実際の手の評価：補正推奨度と、損失の見積もりがあれば予測損失と損失悪手の札 */
+function RealP({ p, ok, loss, unit }: { p: number | null | undefined; ok: boolean; loss?: NagaLoss | null; unit?: string | null }) {
+  if (!loss) return <span className="rp" style={{ color: ok ? undefined : sevColor(p) }}>実際{pct(p)}</span>;
+  return (
+    <span className="rp" style={{ color: ok ? undefined : loss.bad ? sevColor(0) : sevColor(Math.max(p ?? 0, 0.05)) }} title={`予測損失（${unit ?? 'pt'}）`}>
+      実際{pct(p)}{!ok && <small className="loss">損{lossText(loss.pt)}</small>}{loss.bad && <b className="loss-bad">損失悪手</b>}
+    </span>
+  );
+}
 function MTile({ p, cls = 'sm' }: { p: string | null; cls?: string }) {
   const t = p ? mjaiTile(p) : null;
   return t ? <Tile t={t} cls={cls} /> : <span className="quiet">―</span>;
@@ -368,10 +381,13 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
                 <span className="nm">{shortType(t)}</span>
                 <span className={`mark ${ok ? 'ok' : 'ng'}`} title={miss.join('・')}>{ok ? '一致' : miss.length === 1 && miss[0] !== '打牌' ? `${miss[0]}違う` : '違う'}</span>
                 <span className="cands">
-                  {decision.top[ti].map((c) => <span key={c.tile} className={`cand ${c.tile.replace(/r$/, '') === decision.real.replace(/r$/, '') ? 'is-real' : ''}`}><MTile p={c.tile} />{pct(c.p)}</span>)}
+                  {decision.top[ti].map((c, ci) => {
+                    const l = ci > 0 ? decision.lossDist?.[ti]?.[c.tile.replace(/r$/, '')] : undefined;
+                    return <span key={c.tile} className={`cand ${c.tile.replace(/r$/, '') === decision.real.replace(/r$/, '') ? 'is-real' : ''}`}><MTile p={c.tile} />{pct(c.p)}{l != null && <small className="loss">損{lossText(l)}</small>}</span>;
+                  })}
                   {decision.top[ti].length === 0 && <span className="quiet">―</span>}
                 </span>
-                <span className="rp" style={{ color: ok ? undefined : sevColor(decision.realP[ti]) }}>実際{pct(decision.realP[ti])}</span>
+                <RealP p={decision.realP[ti]} ok={ok} loss={decision.loss?.[ti]} unit={naga.kyoku.lossUnit?.[ti]} />
               </div>
             );
           })}
@@ -406,7 +422,8 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
             const o = c.opts[ti];
             if (!o) return null;
             const ok = !callMiss(c, ti);
-            return <div key={ti} className={`naga-row sub ${ti === type ? 'base' : ''}`} onClick={() => setType(ti)}><span className="nm">{shortType(t)}</span><span className={`mark ${ok ? 'ok' : 'ng'}`}>{ok ? '一致' : '違う'}</span><span>{opts(o).map(([a, p]) => `${ACTION_NAME[a] ?? a} ${pct(p)}`).join('・')}</span><span /></div>;
+            const l = c.loss?.[ti];
+            return <div key={ti} className={`naga-row sub ${ti === type ? 'base' : ''}`} onClick={() => setType(ti)}><span className="nm">{shortType(t)}</span><span className={`mark ${ok ? 'ok' : 'ng'}`}>{ok ? '一致' : '違う'}</span><span>{opts(o).map(([a, p]) => `${ACTION_NAME[a] ?? a} ${pct(p)}`).join('・')}</span>{l && !ok ? <span className="rp" title={`予測損失（${naga.kyoku.lossUnit?.[ti] ?? 'pt'}）`}><small className="loss">損{lossText(l.pt)}</small>{l.bad && <b className="loss-bad">損失悪手</b>}</span> : <span />}</div>;
           })}
         </div>
       ))}
@@ -443,7 +460,10 @@ function AiStats({ types, round, game, who }: { types: string[]; round: MatchSta
           })}
         </tbody>
       </table>
-      <small className="quiet">一致＝AIがいちばん高く評価した手と同じ。悪手＝実際の手をAIが選ぶ割合が{Math.round(BAD_P * 100)}%未満。解析していない家・局は数えません</small>
+      {types.some((t) => game.find((x) => x.type === t)?.lossN) && (
+        <small className="quiet loss-avg">平均予測損失（この半荘・1判断あたり）：{types.map((t) => { const g = game.find((x) => x.type === t); return g?.lossN ? `${shortType(t)} ${(g.lossPt! / g.lossN).toFixed(2)}${g.unit ?? 'pt'}` : null; }).filter(Boolean).join('・')}</small>
+      )}
+      <small className="quiet">一致＝AIがいちばん高く評価した手と同じ。悪手＝NAGAの損失の見積もりがある判断は「損失悪手」（予測損失が大きく、その予測が確かな手）、ほかは実際の手をAIが選ぶ割合が{Math.round(BAD_P * 100)}%未満。解析していない家・局は数えません</small>
     </div>
   );
 }

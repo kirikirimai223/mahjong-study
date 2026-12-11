@@ -1,8 +1,8 @@
-// 何切る問題集：グループの AI 解析の「悪手」（実際の打牌を AI が選ぶ割合が BAD_P 未満）から問題を作る
+// 何切る問題集：グループの AI 解析の「悪手」から問題を作る。NAGAの損失の見積もりがあれば損失悪手、無ければ実際の打牌を AI が選ぶ割合が BAD_P 未満
 import { parseTenhou } from '../core/tenhou';
 import { replayFrames } from '../core/replay';
 import type { Tile } from '../core/types';
-import { BAD_P, tileToMjai, type NagaDecision } from './naga';
+import { discardBad, tileToMjai, type NagaDecision } from './naga';
 import type { StatInput } from './playerStats';
 
 export type QuizQuestion = {
@@ -43,7 +43,7 @@ export function buildQuestions(inputs: StatInput[]): QuizQuestion[] {
     for (const d of ai.kyoku.decisions) {
       const p = d.realP[0];
       const best = d.pred[0];
-      if (p == null || best == null || p >= BAD_P || kind(best) === kind(d.real)) continue;
+      if (p == null || best == null || !discardBad(d, 0)) continue;
       // 立直の判断だけが違う局面（打牌は同じ）は何切るにしない
       const f = frames.find((fr) => fr.seat === d.seat && fr.discardIndex === d.discardIndex);
       if (!f) continue;
