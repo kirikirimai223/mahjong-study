@@ -7,9 +7,11 @@ import {
 } from '../lib/data';
 import { useConfirm } from '../lib/useConfirm';
 import { importProtoRecords } from '../lib/importProto';
-import { epsilonGame, loadSources, saveImported, type ImportGame } from '../lib/importTenhou';
+import { epsilonGame, loadSources, roundRows, saveImported, type ImportGame } from '../lib/importTenhou';
 import { attachNagaToRounds, attachSummaryToRounds, type AttachStep } from '../lib/naga';
 import { ImportDeck } from '../components/ImportDeck';
+import { Dust, DUST_MS } from '../components/Dust';
+import { FilmStrip, type FilmFrame, type FilmState } from '../components/FilmStrip';
 import { DECK_STAGES, deckFail, deckGo, deckLog, deckStart, type DeckState } from '../lib/importDeck';
 import { extractEpsilon, readEpsilonFile } from '../lib/epsilon';
 import { driveConfigured, pickFromDrive, preloadDrive } from '../lib/drivePicker';
@@ -172,6 +174,8 @@ function GameCard({ game, index, rounds, filter, reviewed, talked, onChanged, fl
   const [showOut, setShowOut] = useState(false);
   const out = showOut ? combineRounds(rounds, game.name) : null;
   const [showNaga, setShowNaga] = useState(false);
+  const card = useRef<HTMLElement>(null);
+  const [dying, setDying] = useState<{ w: number; h: number } | null>(null);
 
   async function delRound(r: RoundListRow) {
     if (!confirm(`r:${r.id}`)) return;
@@ -181,10 +185,16 @@ function GameCard({ game, index, rounds, filter, reviewed, talked, onChanged, fl
   }
   async function delGame() {
     if (!confirm('game')) return;
+    // 半荘のカードが砂のように崩れてから消す（動きを減らす設定ではすぐ消す）
+    const el = card.current;
+    if (el && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setDying({ w: el.offsetWidth, h: el.offsetHeight });
+      await new Promise((ok) => window.setTimeout(ok, DUST_MS));
+    }
     const del = await supabase.from('study_rounds').delete().eq('game_id', game.id);
-    if (del.error) return flash(errorText(del.error));
+    if (del.error) { setDying(null); return flash(errorText(del.error)); }
     const { error } = await supabase.from('study_games').delete().eq('id', game.id);
-    if (error) return flash(errorText(error));
+    if (error) { setDying(null); return flash(errorText(error)); }
     onChanged();
   }
   async function addRound() {
@@ -196,7 +206,8 @@ function GameCard({ game, index, rounds, filter, reviewed, talked, onChanged, fl
   }
 
   return (
-    <section className="card stack game lin">
+    <section ref={card} className={`card stack game lin crumble${dying ? ' dying' : ''}`}>
+      {dying && <Dust w={dying.w} h={dying.h} />}
       <div className="lin-group">
         <span className="sdot half" aria-hidden="true" />
         <h3>{game.name || `半荘${index + 1}`}</h3>
@@ -232,7 +243,7 @@ function GameCard({ game, index, rounds, filter, reviewed, talked, onChanged, fl
       <div className="row wrap">
         <button onClick={() => setShowOut((v) => !v)} disabled={!rounds.some((r) => r.tenhou_json)}>半荘をまとめて出力</button>
         <button onClick={addRound}>空の局を足す</button>
-        <button onClick={() => setShowNaga((v) => !v)} disabled={!rounds.length}>AI解析（NAGA・極雀・Miai・epsilon）を取り込む</button>
+        <button className="ai-glow" onClick={() => setShowNaga((v) => !v)} disabled={!rounds.length}>AI解析（NAGA・極雀・Miai・epsilon）を取り込む</button>
         <button className="danger" onClick={delGame}>{isArmed('game') ? '局ごと本当に削除' : '半荘を削除'}</button>
       </div>
       {showNaga && <NagaImport rounds={rounds} onDone={(m) => { flash(m); setShowNaga(false); onChanged(); }} />}
@@ -325,19 +336,30 @@ function ImportPaifu({ sessionId, onDone }: { sessionId: string; onDone: (msg: s
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [film, setFilm] = useState<FilmState | null>(null);
   async function run(file?: File) {
     setBusy(true); setErr('');
+    setFilm({ phase: 'read', frames: [], msg: '牌譜を読んでいます' });
+    let frames: FilmFrame[] = [];
     try {
       const games: ImportGame[] = file ? [epsilonGame(await readEpsilonFile(file), '')] : await loadSources(text);
       if (!games.length) throw new Error('取り込む牌譜がありません');
+      // 読めた局をフィルムのコマにして並べてから書き込む
+      try {
+        frames = games.flatMap((g) => roundRows(g).map(({ row }) => ({ label: row.label, summary: row.summary, tone: (row.editor.result as { kind: string }).kind === 'agari' ? 'win' as const : 'draw' as const })));
+      } catch { frames = []; }
+      setFilm({ phase: 'write', frames, msg: `${frames.length || ''}局を書き込んでいます` });
       const n = await saveImported(sessionId, games);
       if (!file) setText('');
+      setFilm({ phase: 'done', frames, msg: `${n.rounds + n.reused}局を取り込みました` });
+      await new Promise((ok) => window.setTimeout(ok, 1100));
+      setFilm(null);
       onDone([
         n.games ? `半荘${n.games}つ・${n.rounds}局を取り込みました` : '',
         n.reused ? `${n.reused}局はもうこの勉強会にあったので、牌譜はそのまま` : '',
         n.naga ? `AIの解析結果を${n.naga}局に付けました` : '',
       ].filter(Boolean).join('。'));
-    } catch (e) { setErr(errorText(e)); }
+    } catch (e) { setErr(errorText(e)); setFilm(frames.length ? { phase: 'error', frames, msg: '取り込めませんでした' } : null); }
     setBusy(false);
   }
   return (
@@ -352,6 +374,7 @@ function ImportPaifu({ sessionId, onDone }: { sessionId: string; onDone: (msg: s
       <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="https://tenhou.net/6/#json=… など" />
       <button className="primary" disabled={busy || !text.trim()} onClick={() => run()}>{busy ? '取り込んでいます…' : '取り込む'}</button>
       <EpsilonFile disabled={busy} onFile={run} />
+      {film && <FilmStrip film={film} />}
       {err && <p className="bad small">{err}</p>}
     </details>
   );
@@ -393,7 +416,7 @@ export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: nu
       <small className="quiet">NAGAのレポート、極雀・Miaiの解析結果のURL、epsilonの共有リンク・Googleドライブに置いた結果ファイルのリンクを貼ってください。局と本場が同じ局に、それぞれの結果を付けます。</small>
       <div className="row">
         <input className="grow" type="url" placeholder="NAGA・極雀・Miai・epsilonの解析結果のURL" value={url} onChange={(e) => setUrl(e.target.value)} />
-        <button className="primary" disabled={busy || !url.trim()} onClick={() => run()}>{busy ? '読み込み中…' : deck?.error ? 'やり直す' : '取り込む'}</button>
+        <button className={`primary ai-glow${busy ? ' busy' : ''}`} disabled={busy || !url.trim()} onClick={() => run()}>{busy ? '読み込み中…' : deck?.error ? 'やり直す' : '取り込む'}</button>
       </div>
       <EpsilonFile disabled={busy} onFile={run} />
       {deck && <ImportDeck deck={deck} />}

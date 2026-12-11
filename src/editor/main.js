@@ -4,6 +4,7 @@ import tilesCss from './tiles.css?inline';
 import styleCss from './style.css?inline';
 import { BoardError, seededRandom, effectiveTsumogiri, knownTiles, logToBoard, reconstruct, replayTurns, sortTiles } from '../core/board';
 import { kindOf, tileName } from '../core/types';
+import { agariScore, FU_STEPS, HAN_STEPS } from '../core/score';
 import { missingDrawTurns, diagnose, seatCounts, riverLimits } from '../core/diagnose';
 import { callOptions, kanOptions } from './calls.js';
 import { SAMPLE_URL, KAN_URL, RINSHAN_URL, CHANKAN_URL } from '../../test/fixtures';
@@ -1080,9 +1081,33 @@ function resultHTML() {
       <label>点数表記<input data-bind="result.points" value="${r.points}" placeholder="30符2飜2900点"></label>
     </div>
     ${r.winner == r.from ? `<div class="seg">和了牌：${r.winTile ? tileHTML(r.winTile, 'mini') : '未入力'} <button data-act="mode" data-v="win" class="${state.ui.mode === 'win' ? 'on' : ''}">選ぶ</button></div>${state.ui.mode === 'win' ? '<p class="hint">和了牌を、パレットか和了した家の手牌からタップ</p>' : ''}` : '<p class="hint">ロン牌は放銃者の河の最後の牌として扱います（槍槓は加槓した牌）</p>'}
+    ${dialHTML()}
     <label class="wide">役（1行に1つ）<textarea data-bind="result.yaku" rows="3" placeholder="断幺九(1飜)">${r.yaku}</textarea></label>`
     : `<label class="wide">流局の種類<input data-bind="result.reason" value="${r.reason}"></label>`}
     ${r.kind === 'none' ? '' : `<div class="grid">${[0, 1, 2, 3].map((s) => `<label>${state.names[s]}の収支<input type="number" step="100" data-bind="result.deltas.${s}" value="${r.deltas[s]}"></label>`).join('')}</div>`}
+  </div>`;
+}
+
+// ---------- 点数のダイヤル（翻と符を弧のダイヤルで回して、点数表記と収支を入れる） ----------
+const dialState = () => (state.ui.dial ??= { tab: 'han', han: 2, fu: 3 });
+function dialScore() {
+  const d = dialState(), r = state.result, st = state.setup;
+  return agariScore({ han: HAN_STEPS[d.han], fu: FU_STEPS[d.fu], winner: Number(r.winner), from: Number(r.from), dealer: st.kyoku % 4, honba: Number(st.honba) || 0, kyotaku: Number(st.kyotaku) || 0 });
+}
+function dialHTML() {
+  const d = dialState();
+  const list = d.tab === 'han' ? HAN_STEPS : FU_STEPS;
+  const sel = d.tab === 'han' ? d.han : d.fu;
+  const sc = dialScore();
+  return `<div class="dial">
+    <div class="dial-head">
+      <div class="seg"><button data-act="dialtab" data-v="han" class="${d.tab === 'han' ? 'on' : ''}">翻 ${HAN_STEPS[d.han]}</button><button data-act="dialtab" data-v="fu" class="${d.tab === 'fu' ? 'on' : ''}">符 ${FU_STEPS[d.fu]}</button></div>
+      <div class="dial-out"><b class="num">${sc.total.toLocaleString('en-US')}</b><small>${sc.points}</small></div>
+    </div>
+    <div class="dial-arc" data-dial="1" style="--pos:${sel}" aria-label="${d.tab === 'han' ? '翻' : '符'}を選ぶ（左右にドラッグかタップ）"><i class="dial-mark" aria-hidden="true"></i>
+      ${list.map((v, i) => `<button data-act="dialpick" data-v="${i}" class="dial-t ${i === sel ? 'on' : ''}" style="--i:${i}" aria-pressed="${i === sel}">${v}</button>`).join('')}
+    </div>
+    <button data-act="dialapply" class="dial-apply">この点数を入れる（点数表記と収支）</button>
   </div>`;
 }
 
@@ -1324,6 +1349,35 @@ root.addEventListener('keyup', (ev) => {
 }, { signal: listeners.signal });
 
 // ---------- イベント ----------
+// ダイヤルを左右にドラッグして回す（動かしている間は描き直さず、離したときに決める）
+let dialDrag = null;
+root.addEventListener('pointerdown', (ev) => {
+  const arc = ev.target.closest?.('[data-dial]');
+  if (!arc || ev.button > 0) return;
+  const d = dialState();
+  dialDrag = { arc, x0: ev.clientX, p0: d.tab === 'han' ? d.han : d.fu, n: (d.tab === 'han' ? HAN_STEPS : FU_STEPS).length, pos: null };
+}, { signal: listeners.signal });
+root.addEventListener('pointermove', (ev) => {
+  if (!dialDrag) return;
+  const dx = ev.clientX - dialDrag.x0;
+  if (dialDrag.pos == null && Math.abs(dx) < 6) return;
+  if (dialDrag.pos == null) { dialDrag.arc.classList.add('drag'); try { dialDrag.arc.setPointerCapture(ev.pointerId); } catch { /* 無くても動く */ } }
+  dialDrag.pos = Math.max(-0.4, Math.min(dialDrag.n - 0.6, dialDrag.p0 - dx / 34));
+  dialDrag.arc.style.setProperty('--pos', String(dialDrag.pos));
+}, { signal: listeners.signal });
+const dialEnd = () => {
+  if (!dialDrag) return;
+  const { pos, n } = dialDrag;
+  dialDrag = null;
+  if (pos == null) return;
+  suppressClick = true;
+  const d = dialState();
+  d[d.tab] = Math.max(0, Math.min(n - 1, Math.round(pos)));
+  render();
+};
+root.addEventListener('pointerup', dialEnd, { signal: listeners.signal });
+root.addEventListener('pointercancel', dialEnd, { signal: listeners.signal });
+
 root.addEventListener('click', (ev) => {
   if (suppressClick) { suppressClick = false; ev.stopPropagation(); return; }
   const el = ev.target.closest('[data-act]');
@@ -1713,6 +1767,12 @@ root.addEventListener('click', (ev) => {
     case 'ankan': state.ui.ankanNext = !state.ui.ankanNext; return render();
     case 'deldora': return commit((st) => { (el.dataset.kind === 'dora' ? st.setup.doraIndicators : st.setup.uraIndicators).splice(idx, 1); });
     case 'rkind': return commit((st) => { st.result.kind = v; });
+    case 'dialtab': dialState().tab = v; return render();
+    case 'dialpick': { const d = dialState(); d[d.tab] = Number(v); return render(); }
+    case 'dialapply': {
+      const sc = dialScore();
+      return commit((st) => { st.result.points = sc.points; st.result.deltas = sc.deltas; st.ui.flashAfter = `${sc.points} と収支を入れました`; });
+    }
     case 'build': return runReconstruct();
     case 'toggleissues': state.ui.issuesOpen = !state.ui.issuesOpen; return render();
     case 'goissue': {

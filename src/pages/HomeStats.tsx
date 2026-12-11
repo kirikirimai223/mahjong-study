@@ -7,7 +7,10 @@ import { useAuth } from '../lib/auth';
 import { aiSummary, greeting, groupReport, linePath, roundBars, scoreLine, type Range } from '../lib/homeStats';
 import { loadPlayerData, type PlayerData } from '../lib/playerData';
 import { buildReports, personResolver } from '../lib/playerStats';
+import { buildQuestions } from '../lib/quiz';
 import { supabase, type StudySession } from '../lib/supabase';
+import { pickToday } from '../lib/todayRounds';
+import { TodayRounds } from '../components/TodayRounds';
 import { fmtDate } from './Sessions';
 
 type Counts = { games: { id: string; session_id: string | null }[]; rounds: { id: string; game_id: string | null; created_at: string }[] };
@@ -44,6 +47,17 @@ export function HomeStats({ sessions }: { sessions: StudySession[] | null }) {
   const bars = roundBars(dates, range);
   const total = bars.reduce((a, b) => a + b.value, 0);
   const max = Math.max(1, ...bars.map((b) => b.value));
+
+  // 今日の局：AI と分かれた局を、昨日〜3か月前の勉強会から1つずつ
+  const today = useMemo(() => {
+    if (!data || !counts || !sessions) return null;
+    const held = new Map(sessions.map((s) => [s.id, s.held_on]));
+    const gs = new Map(counts.games.map((g) => [g.id, g.session_id ? held.get(g.session_id) : undefined]));
+    const rg = new Map(data.inputs.map((x) => [x.roundId, x.gameId]));
+    const titles = new Map(sessions.map((s) => [s.held_on, s.title]));
+    const cards = pickToday(buildQuestions(data.inputs), (rid) => { const g = rg.get(rid); return g ? gs.get(g) : undefined; });
+    return { cards, titleOf: (h: string) => titles.get(h) ?? '' };
+  }, [data, counts, sessions]);
 
   const latest = sessions?.[0];
   const latestInfo = useMemo(() => {
@@ -92,6 +106,8 @@ export function HomeStats({ sessions }: { sessions: StudySession[] | null }) {
           </>}
         </div>
       </Rise>
+
+      {today && today.cards.length > 0 && <Rise delay={0.1} as="div"><TodayRounds cards={today.cards} titleOf={today.titleOf} /></Rise>}
 
       <Rise className="card chart" delay={0.15}>
         <div className="row between">
