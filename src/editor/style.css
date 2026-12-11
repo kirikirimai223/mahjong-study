@@ -217,3 +217,20 @@ details.setup[open] summary::after { transform:rotate(180deg); }
   mask-image:linear-gradient(90deg, #000 calc(var(--p) * (100% + 14px) - 14px), transparent calc(var(--p) * (100% + 14px))); }
 .tools .hold .hold-label { position:relative; font-variant-numeric:tabular-nums; text-shadow:0 1px 4px var(--bg); }
 .tools .hold.holding { border-color:var(--neg); }
+
+/* 点数のダイヤル（翻と符） */
+.dial { margin:8px 0; padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--bg2, var(--surface)); }
+.dial-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.dial-out { display:flex; flex-direction:column; align-items:flex-end; line-height:1.2; }
+.dial-out b { font-size:22px; color:var(--accent); text-shadow:0 0 16px var(--glow, transparent); font-family:var(--font-num, inherit); }
+.dial-out small { font-size:11px; color:var(--ink2); }
+.dial-arc { --R:190px; position:relative; height:118px; overflow:hidden; touch-action:pan-y; cursor:grab; user-select:none; -webkit-user-select:none; margin:4px -10px 0; }
+.dial-arc::before { content:''; position:absolute; left:50%; top:40px; width:calc(var(--R) * 2); height:calc(var(--R) * 2); margin-left:calc(var(--R) * -1); border-radius:50%; border:1.5px solid var(--line); box-sizing:border-box; pointer-events:none;
+  background:radial-gradient(closest-side, color-mix(in srgb, var(--accent) 6%, transparent), transparent); }
+.dial-mark { position:absolute; left:50%; top:2px; width:2px; height:14px; margin-left:-1px; border-radius:1px; background:var(--accent); box-shadow:0 0 8px var(--accent); }
+.dial-arc .dial-t { position:absolute; left:50%; top:calc(40px + var(--R)); width:42px; height:34px; margin:-17px 0 0 -21px; padding:0; border:none; background:none; color:var(--ink2); font-weight:700; font-size:15px; font-family:var(--font-num, inherit);
+  transform:rotate(calc((var(--i) - var(--pos)) * 14deg)) translateY(calc(var(--R) * -1)); transform-origin:50% 50%; transition:transform .4s cubic-bezier(.2,.8,.2,1), color .2s; }
+.dial-arc.drag .dial-t { transition:none; }
+.dial-arc .dial-t.on { color:var(--accent); font-size:21px; }
+.dial-apply { width:100%; margin-top:6px; border-color:var(--accent); color:var(--accent); font-weight:700; }
+@media (prefers-reduced-motion: reduce) { .dial-arc .dial-t { transition:none; } }
