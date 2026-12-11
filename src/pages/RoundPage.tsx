@@ -6,6 +6,7 @@ import { copyText, createRound, roundLabelOf, tenhouUrl, type RoundRow } from '.
 import { Reviews } from './Reviews';
 import { EdgeGlow, type GlowMode } from '../components/EdgeGlow';
 import { SavePill } from '../components/SavePill';
+import { PhotoImport } from '../components/PhotoImport';
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 const AUTOSAVE_MS = 2500;
@@ -23,6 +24,9 @@ export function RoundPage() {
   const [busy, setBusy] = useState(false);
   const [liveLabel, setLiveLabel] = useState('');
   const [showReviews, setShowReviews] = useState(false);
+  const [edReady, setEdReady] = useState(0); // エディタを載せ終えたら増やす（写真の画面に今の局を渡すため）
+  // 終局図の写真から入力（半荘の画面の「写真から局を作る」から来たときは開いておく）
+  const [showPhoto, setShowPhoto] = useState(() => !!(loc.state as { photo?: boolean } | null)?.photo);
   const [glow, setGlow] = useState<GlowMode>('off');
   const glowTimer = useRef<number | undefined>(undefined);
   const [dirtySince, setDirtySince] = useState(0);
@@ -92,6 +96,7 @@ export function RoundPage() {
       onOutput: () => { persist(false).catch(() => {}); },
     });
     api.current = ed;
+    setEdReady((n) => n + 1);
     const msg = (loc.state as { flash?: string } | null)?.flash;
     if (msg) ed.flash(msg);
     return () => { window.clearTimeout(timer.current); ed.destroy(); api.current = null; };
@@ -151,6 +156,20 @@ export function RoundPage() {
     setBusy(false);
   }
 
+  /** 写真から作った局のデータをエディタに入れ、天鳳形式も組んで保存する */
+  async function applyPhoto(data: EditorData, randomHands: number[]) {
+    const ed = api.current;
+    if (!ed) return;
+    ed.setData(data);
+    setShowPhoto(false);
+    setSave('dirty');
+    const built = await persist(true);
+    const ok = !!(built && 'json' in built && built.json);
+    const hands = randomHands.length ? `。写っていない手牌（${randomHands.map((s) => data.names[s]).join('・')}）はランダムで補いました` : '';
+    ed.flash(ok ? `写真から局を作りました${hands}。点数・収支は「結果」で入れてください` : `写真から局を作りました。天鳳形式はまだです（${(built as { error?: string } | null)?.error ?? '未入力'}）`);
+    glowDone();
+  }
+
   const back = sessionId ? `/sessions/${sessionId}` : '/';
   const label = liveLabel || (round ? roundLabelOf(round.kyoku, round.honba) : '');
 
@@ -166,12 +185,18 @@ export function RoundPage() {
         </div>
         <div className="rb-acts">
         <Link to={`/rounds/${id}/review`} className="btnlink" onClick={(e) => { if (save !== 'saved') { e.preventDefault(); persist(false).then(() => nav(`/rounds/${id}/review`), () => nav(`/rounds/${id}/review`)); } }}>振り返り</Link>
+        <button onClick={() => setShowPhoto((v) => !v)} className={showPhoto ? 'on' : ''} disabled={!round}>写真</button>
         <button onClick={() => setShowReviews((v) => !v)} className={`ai-glow${showReviews ? ' on' : ''}`} disabled={!round}>解析</button>
         <button onClick={saveNow} disabled={busy || !round}>保存</button>
         <button className="primary" onClick={goNext} disabled={busy || !round?.game_id}>次の局へ</button>
         </div>
       </div>
       {err && <main><p className="bad">{err}</p></main>}
+      {showPhoto && round && edReady > 0 && api.current && (
+        <div className="round-extra">
+          <PhotoImport base={api.current.getData()} onClose={() => setShowPhoto(false)} onApply={applyPhoto} />
+        </div>
+      )}
       {showReviews && round && <div className="round-extra"><Reviews roundId={round.id} kyoku={round.kyoku} honba={round.honba} copyUrl={copyNagaUrl} /></div>}
       <EdgeGlow mode={glow} />
       <div ref={host} />
