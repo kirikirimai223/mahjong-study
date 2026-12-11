@@ -169,7 +169,7 @@ export function RoundPage() {
       setPhotoTodo(pending.length ? pending : null);
       await persist(false);
       const hands = randomHands.length ? `。写っていない手牌（${randomHands.map((s) => data.names[s]).join('・')}）はランダムで補いました` : '';
-      ed.flash(`写真のとおりに入れました${hands}${pending.length ? '。上の一覧の副露を入れてください' : ''}`);
+      ed.flash(`写真のとおりに入れました${hands}${pending.length ? '。上の一覧を見て、鳴いた時期を直してください' : ''}`);
       glowDone();
       return;
     }
@@ -211,9 +211,9 @@ export function RoundPage() {
       {photoTodo && !showPhoto && (
         <div className="round-extra">
           <section className="card stack photo-todo">
-            <div className="row between"><b>写真の副露（まだ入っていません）</b><button className="small-btn" onClick={() => setPhotoTodo(null)}>閉じる</button></div>
+            <div className="row between"><b>写真の副露（鳴いた時期は仮）</b><button className="small-btn" onClick={() => setPhotoTodo(null)}>閉じる</button></div>
             <ul>{photoTodo.map((p, i) => <li key={i}><b>{api.current?.getData().names[p.seat] ?? ''}</b> {p.text}</li>)}</ul>
-            <p className="quiet small">鳴いた家の手牌をタップ →「副露」→ 鳴かれた牌が相手の河にあればその牌をタップ、無ければ「鳴かれて河から消えた牌を鳴いた」で出した家を選んでパレットから牌を選ぶ → 使う牌をパレットで選ぶ → 鳴いた後に切った牌を鳴いた家の河からタップ → 確定。副露が2つ以上あるときは、先に鳴いたものから入れると、鳴かれた牌が正しい位置に入ります。</p>
+            <p className="quiet small">直し方：鳴いた家を選んで「副露」→ 相手の河の最後に置いた鳴かれた牌をタップ → 鳴いた後に切った牌を鳴いた家の河からタップ →「このチー（ポン）のまま確定」。鳴かれた牌が正しい位置に動きます。副露が2つ以上あるときは、先に鳴いたものから直してください。副露の牌そのものを直すときは、副露をタップして削除し、入れ直してください。</p>
           </section>
         </div>
       )}

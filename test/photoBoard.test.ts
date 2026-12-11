@@ -145,25 +145,38 @@ describe('下書きの編集', () => {
   });
 });
 
-describe('写真のとおりに入れる（副露はあとでエディタで入れる）', () => {
+describe('写真のとおりに入れる（鳴いた時期はあとでエディタで直す）', () => {
   const log = parseTenhou(SAMPLE_URL);
   const board = logToBoard(log);
   const base: EditorData = { me: 0, names: [...log.meta.names], rule: log.meta.rule, setup: { ...board.setup }, seats: [], result: { kind: 'none' } };
-  it('鳴いた時期が未入力でも、河・手牌・ドラを写真のとおりに入れ、入れていない副露を一覧にする', () => {
+  it('鳴いた時期が未入力でも、河・手牌・副露・ドラを写真のとおりに入れ、鳴かれた牌は仮に相手の河の最後に置く', () => {
     const d = photoOf(board);
     d.seats.forEach((s) => s.melds.forEach((m) => { m.after = null; }));
     const { data, randomHands, pending } = editorAsIs(d, base, seededRandom(1));
     expect(randomHands).toEqual([]);
     const seats = data.seats as { river: { tile: number; calledBy?: number }[]; melds: unknown[]; hand: number[] }[];
     seats.forEach((s, k) => {
-      expect(s.river.map((x) => x.tile)).toEqual(d.seats[k].river.map((x) => x.tile));
-      expect(s.river.some((x) => x.calledBy !== undefined)).toBe(false);
-      expect(s.melds).toEqual([]);
+      const visible = s.river.filter((x) => x.calledBy === undefined).map((x) => x.tile);
+      if (d.result.kind === 'ron' && d.result.from === k) expect(s.river.at(-1)!.calledBy).toBeUndefined();
+      expect(visible).toEqual(d.seats[k].river.map((x) => x.tile));
+      expect(s.melds.length).toBe(d.seats[k].melds.length);
+      for (const m of s.melds as { kind: string; from: number; riverIndex: number; called: number }[]) {
+        if (m.kind === 'ankan' || m.kind === 'kakan') continue;
+        expect(seats[m.from].river[m.riverIndex]).toEqual({ tile: m.called, calledBy: k });
+      }
     });
     expect(data.setup.doraIndicators).toEqual(d.dora);
     const calls = d.seats.flatMap((s, k) => s.melds.map(() => k));
     expect(pending.map((p) => p.seat)).toEqual(calls);
-    expect(pending[0].text).toMatch(/チー|ポン/);
+    expect(pending[0].text).toMatch(/仮に/);
+  });
+  it('槓も仮に入る（加槓は元のポンと加槓）', () => {
+    const b = logToBoard(parseTenhou(KAN_URL));
+    const d = photoOf(b);
+    const { data } = editorAsIs(d, { ...base, setup: { ...b.setup } }, seededRandom(1));
+    const kinds = (data.seats as { melds: { kind: string }[] }[]).map((s) => s.melds.map((m) => m.kind).sort());
+    const want = b.seats.map((s) => s.melds.map((m) => m.kind).sort());
+    expect(kinds).toEqual(want);
   });
   it('和了牌が未入力でも止まらない。伏せた手牌は副露の分だけ少なく補う', () => {
     const d = photoOf(board);

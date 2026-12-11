@@ -1,5 +1,5 @@
-# 終局図の写真から「このまま入れて、副露はエディタで入れる」：鳴いた時期を入れずに写真のとおりエディタへ入れ、
-# 副露はエディタの「鳴かれて河から消えた牌を鳴いた」で入れる。配牌の無い（手牌だけの）家でも、鳴いた後に切った牌を
+# 終局図の写真から「このまま入れて、鳴いた時期はエディタで直す」：鳴いた時期を入れずに写真のとおりエディタへ入れる。
+# 副露も入り、鳴かれた牌は仮に相手の河の最後に置かれる。配牌の無い（手牌だけの）家でも、鳴いた後に切った牌を
 # 河から指定でき、鳴かれた牌が相手の河の正しい位置へ動いて、元の局と同じ河になる（先に鳴いたものから入れる）。SHOTS=ディレクトリ で画面を保存
 import asyncio, sys, os, json, re
 sys.path.insert(0, os.path.dirname(__file__))
@@ -32,29 +32,33 @@ async def main():
         await pg.click('.photo-result button:has-text("ロン和了")')
         await pg.select_option('.photo-result label:has-text("和了した人") select', '2')
         await pg.select_option('.photo-result label:has-text("放銃した人") select', '3')
-        await pg.click('button:has-text("このまま入れて、副露はエディタで入れる")')
+        await pg.click('button:has-text("このまま入れて、鳴いた時期はエディタで直す")')
         await pg.wait_for_selector('.photo-import', state='detached')
         await pg.wait_for_selector('.photo-todo')
         todo = await pg.inner_text('.photo-todo')
-        out['todo'] = '私' in todo and 'Cさん' in todo and todo.count('チー') == 2
+        out['todo'] = '私' in todo and 'Cさん' in todo and todo.count('仮に') == 2
         st = await pg.evaluate(f'{H}.state()')
-        out['as_is'] = [len(s['river']) for s in st['seats']] == [15, 15, 17, 17] and all(not s['melds'] for s in st['seats'])
+        # 副露も入る。鳴かれた牌は相手の河の最後（Dさんの河の最後はロン牌）
+        out['as_is'] = [len(s['river']) for s in st['seats']] == [16, 16, 17, 17] and [len(s['melds']) for s in st['seats']] == [0, 1, 1, 0] \
+            and st['seats'][0]['river'][-1] == {'tile': 27, 'calledBy': 1} and st['seats'][1]['river'][-1] == {'tile': 24, 'calledBy': 2}
         await shot(pg, 'asis-todo')
 
         async def call(caller, frm, tile, own, after):
+            # 仮に置いた鳴かれた牌（相手の河の最後）をタップ → 鳴いた後に切った牌をタップ →「このチーのまま確定」
             await pg.click(f'[data-act=pickseat][data-v="{caller}"]')
             await pg.click('[data-act=mode][data-v="meld"]')
-            await pg.click(f'[data-act=extfrom][data-v="{frm}"]')
-            await pg.click(f'[data-act=pal][data-t="{tile}"]')
-            for t in own: await pg.click(f'[data-act=pal][data-t="{t}"]')
+            st0 = await pg.evaluate(f'{H}.state()')
+            last = len(st0['seats'][frm]['river']) - 1
+            await pg.dispatch_event(f'[data-act=river][data-seat="{frm}"][data-idx="{last}"]', 'click')
             await pg.dispatch_event(f'[data-act=river][data-seat="{caller}"][data-idx="{after}"]', 'click')
             note = await pg.evaluate('() => document.querySelector(".round-page > div:last-child").shadowRoot.querySelector(".aftercallnote")?.innerText ?? ""')
             await shot(pg, f'asis-call{caller}')
+            keep = await pg.inner_text('[data-act=meldconfirm]')
             await pg.click('[data-act=meldconfirm]')
-            return note
+            return note + keep
         n2 = await call(2, 1, 24, [25, 26], 15)   # Cさん：私の 4p をチー、鳴いた後は16打目
         n1 = await call(1, 0, 27, [26, 28], 15)   # 私：Aさんの 7p をチー、鳴いた後は（4p が戻った河の）16打目
-        out['notes'] = '16打目' in n1 and '16打目' in n2
+        out['notes'] = '16打目' in n1 and '16打目' in n2 and 'このチーのまま確定' in n1 + n2
         st = await pg.evaluate(f'{H}.state()')
         out['melds'] = [len(s['melds']) for s in st['seats']] == [0, 1, 1, 0]
         await pg.click('.rb-acts button:has-text("保存")')

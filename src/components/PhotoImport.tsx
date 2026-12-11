@@ -367,10 +367,10 @@ export function PhotoImport({ base, onApply, onClose }: {
       {err && <p className="bad">{err.seat !== undefined ? `${names[err.seat]}：` : ''}{err.msg}</p>}
       <div className="row wrap">
         <button className="primary" disabled={busy} onClick={apply}>{busy ? '組んでいます…' : 'この内容で局を作る'}</button>
-        <button disabled={busy} onClick={applyAsIs}>このまま入れて、副露はエディタで入れる</button>
+        <button disabled={busy} onClick={applyAsIs}>このまま入れて、鳴いた時期はエディタで直す</button>
         <button onClick={() => { setDraft(null); setSel(null); setPicking(null); setErr(null); }}>写真を選び直す</button>
       </div>
-      <p className="quiet small">「このまま入れて…」は、鳴いた時期や和了牌が入っていなくても、河・手牌・ドラを写真のとおりにエディタへ入れます。チー・ポン・明槓・加槓はエディタの「副露」で入れてください（暗槓はそのまま入ります）。</p>
+      <p className="quiet small">「このまま入れて…」は、鳴いた時期や和了牌が入っていなくても、河・手牌・副露・ドラを写真のとおりにエディタへ入れます。鳴かれた牌は仮に鳴かれた家の河の最後に置くので、エディタで位置を直してください。</p>
       <p className="quiet small">写真からは配牌・ツモの順番・ツモ切りかどうかは分からないので、矛盾しないようにランダムで補います（振り返りの「一部ランダムで補完」）。いまの局の入力は置き換わります。</p>
     </section>
   );
