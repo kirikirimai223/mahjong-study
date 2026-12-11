@@ -1,5 +1,5 @@
 # 終局図の写真から局を作る：写真を選ぶ → 読み取り（/api/board-photo は偽装。中身は test の SAMPLE 局を写真に写るものだけにしたもの）
-# → 鳴いたあとに切った牌と結果を選ぶ → 局を作ると、天鳳形式まで組めて保存される。SHOTS=ディレクトリ で途中の画面を保存
+# （Claude のアプリの返事を貼る方法も）→ 鳴いたあとに切った牌と結果を選ぶ → 局を作ると、天鳳形式まで組めて保存される。SHOTS=ディレクトリ で途中の画面を保存
 import asyncio, sys, os, json, re, shutil, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 from playwright.async_api import async_playwright
@@ -36,6 +36,19 @@ async def main():
 
         await pg.click('.rb-acts button:has-text("写真")')
         await pg.set_input_files('.photo-pick input', PHOTO)
+        await shot(pg, 'photo-start')
+
+        # 無料の方法：Claude のアプリの返事を貼る（コピーした指示は返す形の例を含む）
+        await ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
+        await pg.click('button:has-text("読み取り用の指示をコピー")')
+        prompt = await pg.evaluate('navigator.clipboard.readText()')
+        out['prompt'] = '返す形' in prompt and '"seats"' in prompt and await pg.locator('button:has-text("コピーしました")').count() == 1
+        await pg.fill('textarea[aria-label="読み取り結果を貼る"]', '読み取りました。\n```json\n' + json.dumps(READ, ensure_ascii=False) + '\n```\n以上です')
+        await pg.click('button:has-text("貼った結果を読み込む")')
+        await pg.wait_for_selector('text=読み取った終局図')
+        out['paste'] = await pg.locator('.photo-seat .ps-head').count() == 4 and not sent
+        await pg.click('button:has-text("写真を選び直す")')
+        await pg.wait_for_selector('button:has-text("写真を読み取る")')
         await pg.click('button:has-text("写真を読み取る")')
         await pg.wait_for_selector('button:has-text("読み取っています")')
         await shot(pg, 'photo-reading', False)
