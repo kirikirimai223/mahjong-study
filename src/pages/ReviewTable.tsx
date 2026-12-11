@@ -54,10 +54,17 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
 }
 
 function River({ s, ronTile }: { s: ReplaySeat; ronTile: number }) {
+  // 6枚ずつの段に分けて並べる（立直宣言牌は横向きで幅が広いので、折り返しに任せると段が5枚になる）
+  const rows = Array.from({ length: Math.ceil(s.river.length / 6) }, (_, r) => s.river.slice(r * 6, r * 6 + 6));
   return (
     <div className="r-river">
-      {s.river.map((x, i) => (
-        <Tile key={i} t={x.tile} cls={`${x.riichi ? 'yoko' : ''} ${x.tsumogiri ? 'tg' : ''} ${x.called ? 'called' : ''} ${i === ronTile ? 'ron' : ''}`} />
+      {rows.map((row, ri) => (
+        <div key={ri} className="r-row">
+          {row.map((x, j) => {
+            const i = ri * 6 + j;
+            return <Tile key={i} t={x.tile} cls={`${x.riichi ? 'yoko' : ''} ${x.tsumogiri ? 'tg' : ''} ${x.called ? 'called' : ''} ${i === ronTile ? 'ron' : ''}`} />;
+          })}
+        </div>
       ))}
     </div>
   );
