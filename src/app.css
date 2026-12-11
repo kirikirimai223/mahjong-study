@@ -223,14 +223,13 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .naga-row .mark { font-size:10px; padding:0 3px; border-radius:4px; text-align:center; }
 .naga-row .mark.ok { background:var(--soft); color:var(--accent); }
 .naga-row .mark.ng { background:var(--neg-soft); color:var(--neg); }
-.naga-row .cands { display:flex; flex-wrap:wrap; gap:2px 5px; }
+.naga-row .cands { display:flex; flex-wrap:wrap; gap:6px; }
 .naga-row .cand { display:inline-flex; align-items:center; gap:2px; white-space:nowrap; }
 .naga-row .cand .tile { --tw: 15px; }
 .naga-row .cand.is-real { font-weight:700; }
 .naga-row .cand.is-real .tile { outline:1.5px solid var(--neg); outline-offset:1px; }
-.naga-row .rp { font-size:11px; color:var(--ink2); white-space:nowrap; display:flex; flex-direction:column; align-items:flex-end; line-height:1.2; }
-.naga-row .rp .loss, .naga-row .rp .loss-bad { margin-left:0; }
-.naga-row .loss { margin-left:2px; font-size:10px; color:var(--ink2); font-weight:400; }
+.naga-row .rp { font-size:11px; color:var(--ink2); white-space:nowrap; }
+.naga-row .loss { margin-left:3px; font-size:10px; color:var(--ink2); font-weight:400; }
 .naga-row .loss-bad { margin-left:4px; font-size:10px; padding:0 4px; border-radius:4px; background:var(--neg-soft); color:var(--neg); }
 .ai-stats .loss-avg { display:block; margin-top:4px; }
 .naga.compact .chips { gap:4px; }
