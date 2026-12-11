@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import { parseTenhou } from '../src/core/tenhou';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { gokujanTenhou } from '../src/lib/gokujan';
+import { miaiTenhou } from '../src/lib/miai';
+import { photoOf, strip } from './photoFixture';
+import { logToBoard, reconstruct, seededRandom } from '../src/core/board';
+import { kindOf, type BoardSnapshot, type Seat } from '../src/core/types';
+import {
+  codeOf, draftFromRead, editorFromDraft, fromOfSideways, PhotoError, removeMeld, rotateDraft, seatOfPos, solveCalls, tileOf,
+  type DraftMeld, type PhotoRead,
+} from '../src/lib/photoBoard';
+import type { EditorData } from '../src/editor/main';
+import { SAMPLE_URL, KAN_URL, RINSHAN_URL } from './fixtures';
+
+const CASES = [['チー・立直・ロン', SAMPLE_URL], ['ポン・明槓・暗槓・加槓', KAN_URL], ['暗槓→嶺上開花', RINSHAN_URL]] as const;
+
+describe.each(CASES)('写真から組み直す：%s', (_n, url) => {
+  const log = parseTenhou(url);
+  const board = logToBoard(log);
+  const dealer = (board.setup.kyoku % 4) as Seat;
+
+  it('鳴かれた牌を元の河の位置に戻し、副露も元と同じになる', () => {
+    const got = solveCalls(photoOf(board), dealer);
+    expect(strip(got.rivers.map((river) => ({ river })))).toEqual(strip(board.seats));
+    // 同じ手番に続けた槓の順は写真からは分からないので、副露は中身だけ比べる
+    const key = (ms: unknown[]) => ms.map((m) => JSON.stringify(m)).sort();
+    got.melds.forEach((ms, s) => expect(key(ms)).toEqual(key(board.seats[s].melds)));
+  });
+  it('ロン牌が和了者の手牌に写っていても、放銃者の河の最後に戻す', () => {
+    const got = solveCalls(photoOf(board, true), dealer);
+    expect(strip(got.rivers.map((river) => ({ river })))).toEqual(strip(board.seats));
+  });
+  it('局データにすると、天鳳形式に組める', () => {
+    const base: EditorData = { me: 0, names: [...log.meta.names], rule: log.meta.rule, setup: { ...board.setup }, seats: [], result: { kind: 'none' } };
+    const { data, randomHands } = editorFromDraft(photoOf(board), base, seededRandom(1));
+    expect(randomHands).toEqual([]);
+    const r = data.result as { kind: string; winner: number; from: number; winTile: number | null };
+    const b2: BoardSnapshot = {
+      meta: { title: ['', ''], names: log.meta.names, rule: log.meta.rule }, setup: { ...board.setup, ...data.setup } as BoardSnapshot['setup'],
+      seats: data.seats as BoardSnapshot['seats'],
+      result: r.kind === 'agari' ? { raw: [], kind: 'agari', winner: r.winner as Seat, from: r.from as Seat } : { raw: [], kind: 'ryukyoku' },
+      winTile: r.kind === 'agari' && r.winner === r.from ? r.winTile ?? undefined : undefined,
+    };
+    const rebuilt = reconstruct(b2, { random: seededRandom(7) });
+    expect(rebuilt.seats.map((s) => s.discard.length)).toEqual(log.seats.map((s) => s.discard.length));
+  });
+});
+
+describe('写真の読み取り結果を下書きにする', () => {
+  it('牌の文字と天鳳のコード', () => {
+    expect(['1m', '0m', '9p', '0s', '1z', '7z'].map(tileOf)).toEqual([11, 51, 29, 53, 41, 47]);
+    expect([11, 51, 29, 53, 41, 47].map(codeOf)).toEqual(['1m', '0m', '9p', '0s', '1z', '7z']);
+    expect(tileOf('8z')).toBeNull();
+  });
+  it('写真の位置と席：右が下家、奥が対面、左が上家', () => {
+    expect((['bottom', 'right', 'top', 'left'] as const).map((p) => seatOfPos(2, p))).toEqual([2, 3, 0, 1]);
+  });
+  it('横向きの牌で鳴いた相手が決まる', () => {
+    expect([0, 1, 2].map((i) => fromOfSideways(0, i, 3))).toEqual([3, 2, 1]);
+    expect([0, 1, 2, 3].map((i) => fromOfSideways(1, i, 4))).toEqual([0, 3, 3, 2]);
+  });
+  it('添付の写真のような終局図（奥の家がチー・左の家が3副露）を下書きにする', () => {
+    const read: PhotoRead = {
+      seats: {
+        bottom: { river: [{ tile: '6z', sideways: false }, { tile: '1s', sideways: false }], hand: ['1m', '1m', '4m', '5m', '2p', '3p', '4p', '9p', '9p', '7s', '7s', '7s', '3z'], handVisible: true, melds: [] },
+        right: { river: [{ tile: '7z', sideways: false }, { tile: '8m', sideways: true }], hand: [], handVisible: false, melds: [{ kind: 'pon', tiles: ['5p', '0p', '5p'], sideways: 2 }] },
+        top: { river: [{ tile: '1z', sideways: false }], hand: [], handVisible: false, melds: [{ kind: 'chi', tiles: ['2m', '3m', '4m'], sideways: 0 }] },
+        left: { river: [], hand: [], handVisible: false, melds: [{ kind: 'ankan', tiles: ['6p', '6p', '6p', '6p'], sideways: -1 }] },
+      },
+      doraIndicators: ['8p'], uraIndicators: [], notes: '',
+    };
+    const d = draftFromRead(read, 0);
+    expect(d.seats[1].river.map((x) => x.riichi)).toEqual([false, true]);
+    expect(d.seats[1].melds[0]).toMatchObject({ kind: 'pon', called: 25, from: 2 }); // 右（席1）の下家＝奥（席2）
+    expect(d.seats[2].melds[0]).toMatchObject({ kind: 'chi', called: 12, from: 1 }); // 奥（席2）の上家＝右（席1）
+    expect(d.seats[3].melds[0]).toMatchObject({ kind: 'ankan', after: null });
+    expect(d.dora).toEqual([28]);
+  });
+});
+
+describe('入力が足りない・合わないとき', () => {
+  const board = logToBoard(parseTenhou(SAMPLE_URL));
+  it('鳴いたあとに切った牌が未入力なら知らせる', () => {
+    const d = photoOf(board);
+    const s = d.seats.findIndex((x) => x.melds.length);
+    d.seats[s].melds[0].after = null;
+    expect(() => solveCalls(d, 2)).toThrow(/最初に切った牌を選んでください/);
+  });
+  it('手番の順に並べられなければ知らせる（ロンなのに放銃者が最後に切っていない）', () => {
+    const d = photoOf(board);
+    if (d.result.kind !== 'ron') throw new Error('ロンの局のはず');
+    d.result = { ...d.result, from: ((d.result.from + 2) % 4) as Seat };
+    if (d.result.from === d.result.winner) d.result.from = ((d.result.from + 1) % 4) as Seat;
+    expect(() => solveCalls(d, 2)).toThrow(PhotoError);
+  });
+  it('河の牌が1枚多いと並べられない', () => {
+    const d = photoOf(board);
+    d.seats[0].river.unshift({ tile: 41, riichi: false }, { tile: 41, riichi: false });
+    expect(() => solveCalls(d, 2)).toThrow(/手番の順に並べられませんでした/);
+  });
+  it('写っていない手牌は、見えていない牌からランダムに補う', () => {
+    const d = photoOf(board);
+    d.seats[0].handVisible = false; d.seats[0].hand = [];
+    const base: EditorData = { me: 0, names: ['a', 'b', 'c', 'd'], rule: { disp: '般南喰赤', aka: 1 }, setup: { ...board.setup }, seats: [], result: { kind: 'none' } };
+    const { data, randomHands } = editorFromDraft(d, base, seededRandom(3));
+    expect(randomHands).toEqual([0]);
+    const hand = (data.seats[0] as { hand: number[] }).hand;
+    expect(hand.length).toBe(13 - 3 * board.seats[0].melds.length);
+    // 5枚目の牌は作らない
+    const all = [...hand, ...board.seats.flatMap((b) => b.river.map((x) => x.tile))];
+    for (const t of hand) expect(all.filter((x) => kindOf(x) === kindOf(t)).length).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('解析済みの実際の半荘（極雀・Miai の牌譜）', () => {
+  const read = (f: string) => JSON.parse(gunzipSync(readFileSync(new URL(f, import.meta.url))).toString());
+  const jsons = [gokujanTenhou(read('./gokujan-review.json.gz').data), miaiTenhou(read('./miai-review.json.gz').review)] as { log: unknown[] }[];
+  const boards = jsons.flatMap((j) => j.log.map((lg) => logToBoard(parseTenhou(JSON.stringify({ ...j, log: [lg] })))));
+  it('すべての局で、鳴かれた牌を元の河の位置に戻せる', () => {
+    expect(boards.length).toBeGreaterThan(10);
+    for (const b of boards) {
+      const got = solveCalls(photoOf(b), (b.setup.kyoku % 4) as Seat);
+      expect(strip(got.rivers.map((river) => ({ river })))).toEqual(strip(b.seats));
+    }
+  });
+});
+
+describe('下書きの編集', () => {
+  const board = logToBoard(parseTenhou(KAN_URL));
+  it('手前の家を変えても（席を回して戻せば）元と同じ', () => {
+    const d = photoOf(board);
+    expect(rotateDraft(rotateDraft(d, 1), -1)).toEqual(d);
+    const r = rotateDraft(d, 2);
+    expect(r.seats[2]).toMatchObject({ river: d.seats[0].river });
+  });
+  it('副露を消すと、それを指していた「鳴かれた牌」は未入力に戻り、後ろの副露の番号は詰める', () => {
+    const d = photoOf(board);
+    const m = (after: DraftMeld['after']): DraftMeld => ({ kind: 'pon', tiles: [41, 41, 41], called: 41, from: 1, after });
+    d.seats[0].melds = [m({ seat: 2, meld: 0 }), m({ seat: 2, meld: 2 })];
+    d.seats[2].melds = [m(0), m(1), m(2)];
+    removeMeld(d, 2, 0);
+    expect(d.seats[0].melds.map((x) => x.after)).toEqual([null, { seat: 2, meld: 1 }]);
+  });
+});

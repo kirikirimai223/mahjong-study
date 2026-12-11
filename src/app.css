@@ -709,3 +709,33 @@ main.quiz { display:flex; flex-direction:column; gap:10px; padding-top:14px; }
   background:radial-gradient(120% 100% at 25% 15%, color-mix(in srgb, var(--tint) 85%, transparent), color-mix(in srgb, var(--tint) 25%, var(--surface)) 70%); text-shadow:0 1px 3px rgba(0,0,0,.5); }
 .carousel-dots button.on { box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--tint); }
 @media (prefers-reduced-motion: reduce) { .carousel-card, .carousel-dots { transition:none; } }
+
+/* ---------- 終局図の写真から入力（components/PhotoImport.tsx） ---------- */
+.photo-import { margin-bottom:8px; }
+.photo-pick { display:flex; align-items:center; justify-content:center; min-height:120px; border:1.5px dashed var(--line); border-radius:var(--radius); color:var(--accent); font-weight:700; cursor:pointer; overflow:hidden; }
+.photo-pick img { width:100%; max-height:320px; object-fit:contain; display:block; }
+.photo-head { display:flex; gap:10px; align-items:flex-start; }
+.photo-head img { width:96px; border-radius:8px; cursor:zoom-in; flex:none; }
+.photo-head img.big { position:fixed; inset:8px; width:calc(100% - 16px); height:calc(100% - 16px); object-fit:contain; background:rgba(0,0,0,.85); z-index:50; cursor:zoom-out; border-radius:0; }
+.photo-seat { border-top:1px solid var(--line); padding-top:8px; display:flex; flex-direction:column; gap:6px; }
+.photo-seat.bad-seat { box-shadow:inset 3px 0 0 var(--bad, #d33); padding-left:8px; }
+.photo-seat.picking { background:var(--soft); border-radius:8px; padding:8px; }
+.ps-head { display:flex; align-items:center; gap:6px; }
+.ps-head .dealer { font-size:11px; border:1px solid var(--accent); color:var(--accent); border-radius:5px; padding:0 5px; }
+.ps-row { display:flex; gap:8px; align-items:flex-start; }
+.ps-lab { flex:none; width:3.6em; font-size:12px; color:var(--ink2); padding-top:6px; }
+.ps-tiles { display:flex; flex-wrap:wrap; gap:3px; align-items:center; }
+.ps-tiles button.tbtn, .photo-palette button.tbtn { position:relative; padding:2px; border-radius:5px; border:1.5px solid transparent; background:none; line-height:0; }
+.ps-tiles button.tbtn.on { border-color:var(--accent); background:var(--soft); }
+.ps-tiles button.tbtn.pick { border-color:var(--accent); border-style:dashed; }
+.ps-tiles button.tbtn.end { line-height:1.2; font-size:11px; padding:4px 6px; color:var(--accent); }
+.ps-tiles button.add { padding:2px 8px; font-size:14px; line-height:1.4; }
+.after-mark { position:absolute; top:-7px; right:-5px; font-style:normal; font-size:9px; line-height:1; padding:2px 3px; border-radius:4px; background:var(--accent); color:var(--on-accent); }
+.meld-row { display:flex; flex-direction:column; gap:4px; padding:6px; border:1px solid var(--line); border-radius:8px; }
+.meld-row select { padding:3px 6px; font-size:12px; }
+.after-row b.bad { color:var(--bad, #d33); }
+.pick-panel { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.ps-issues { margin:0; padding-left:1.2em; color:var(--bad, #d33); }
+.photo-palette { position:sticky; bottom:0; z-index:5; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:8px; box-shadow:0 -6px 18px -10px rgba(0,0,0,.35); }
+.photo-palette .pal-row { display:flex; flex-wrap:wrap; gap:2px; }
+.photo-result .seg { display:flex; gap:4px; flex-wrap:wrap; }

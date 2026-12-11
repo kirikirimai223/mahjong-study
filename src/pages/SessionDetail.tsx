@@ -187,11 +187,11 @@ function GameCard({ game, index, rounds, filter, reviewed, talked, onChanged, fl
     if (error) return flash(errorText(error));
     onChanged();
   }
-  async function addRound() {
+  async function addRound(photo = false) {
     // 最後の局の続きはその局の「保存して次の局へ」から作る。ここは空の東一局を足す
     try {
       const rid = await createRound(game.id, firstRoundData(game.player_names, game.rule));
-      nav(`/rounds/${rid}`);
+      nav(`/rounds/${rid}`, photo ? { state: { photo: true } } : undefined);
     } catch (e) { flash(errorText(e)); }
   }
 
@@ -231,7 +231,8 @@ function GameCard({ game, index, rounds, filter, reviewed, talked, onChanged, fl
       </ol>
       <div className="row wrap">
         <button onClick={() => setShowOut((v) => !v)} disabled={!rounds.some((r) => r.tenhou_json)}>半荘をまとめて出力</button>
-        <button onClick={addRound}>空の局を足す</button>
+        <button onClick={() => addRound()}>空の局を足す</button>
+        <button onClick={() => addRound(true)}>終局図の写真から局を足す</button>
         <button onClick={() => setShowNaga((v) => !v)} disabled={!rounds.length}>AI解析（NAGA・極雀・Miai・epsilon）を取り込む</button>
         <button className="danger" onClick={delGame}>{isArmed('game') ? '局ごと本当に削除' : '半荘を削除'}</button>
       </div>
