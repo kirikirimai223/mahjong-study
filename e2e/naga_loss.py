@@ -31,7 +31,9 @@ async def main():
         rid = r['id']
         await pg.goto(f'http://localhost:5173/rounds/{rid}/review?p=3-4'); await pg.wait_for_selector('.naga')
         t = await pg.inner_text('.naga .naga-rows')
-        out['panel'] = '損失悪手' in t and '−2.7' in t and '−2.1' in t and await pg.locator('.naga .loss-bad').count() == 1
+        out['panel'] = '悪手' in t and '−2.7' in t and '−2.1' in t and await pg.locator('.naga .mark.bad').count() == 1
+        hs = await pg.eval_on_selector_all('.naga .naga-rows .naga-row', 'els => els.map(e => e.getBoundingClientRect().height)')
+        out['one_line_bad'] = len(hs) == 3 and max(hs) < 30
         await pg.select_option('.naga select', '2'); await pg.wait_for_timeout(100)
         out['mark_red'] = await pg.locator('.rv-marks .mk[style*="225, 29, 72"]').count() >= 1
         st = await pg.inner_text('.ai-stats')
@@ -45,6 +47,22 @@ async def main():
         out['one_line'] = len(hs) == 3 and max(hs) < 30
         await pg.evaluate("() => document.querySelector('.naga').scrollIntoView()"); await pg.wait_for_timeout(100)
         await pg.screenshot(path='/tmp/naga_loss_first.png')
+        # AIの並び替え：ウロボロスを一番上へ。並びは保存され、読み直しても残る
+        await pg.click('.naga .sort-btn')
+        await pg.click('.ai-order li:nth-child(3) button[aria-label="上へ"]'); await pg.click('.ai-order li:nth-child(2) button[aria-label="上へ"]')
+        await pg.screenshot(path='/tmp/naga_sort.png')
+        await pg.click('.naga .sort-btn')
+        first = await pg.inner_text('.naga .naga-rows .naga-row:first-child .nm')
+        await pg.reload(); await pg.wait_for_selector('.naga .naga-row')
+        first2 = await pg.inner_text('.naga .naga-rows .naga-row:first-child .nm')
+        st_first = await pg.inner_text('.ai-stats tbody tr:first-child th')
+        out['sort'] = first == 'ウロボロス' and first2 == 'ウロボロス' and st_first == 'ウロボロス'
+        # 河：立直宣言牌（横向き）がある段も6枚ずつ並ぶ
+        await pg.goto(f'http://localhost:5173/rounds/{rid}/review?p=end'); await pg.wait_for_selector('.r-river .tile.yoko')
+        rows = await pg.eval_on_selector_all('.r-river .r-row', '''els => els.map(e => { const ts = [...e.querySelectorAll('.tile')]; return { n: ts.length, yoko: ts.some(t => t.classList.contains('yoko')), top: new Set(ts.map(t => Math.round(t.getBoundingClientRect().bottom))).size } })''')
+        yr = [r for r in rows if r['yoko']]
+        out['river'] = len(yr) == 1 and yr[0]['n'] == 6 and all(r['n'] <= 6 for r in rows)
+        await pg.locator('.rtable').screenshot(path='/tmp/river.png')
         out['errors'] = errs
         await b.close()
     print(json.dumps({'ok': all(v is True for k, v in out.items() if k != 'errors') and not out['errors'], **out}, ensure_ascii=False))

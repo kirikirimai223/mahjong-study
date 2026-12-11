@@ -81,6 +81,9 @@ export function ReviewPage() {
   const [err, setErr] = useState('');
   const [seatFilter, setSeatFilter] = useState<number | 'all'>('all');
   const [nagaType, setNagaType] = useState(0);
+  // AI（タイプ）の並び順（名前の並び）。選んだ順は保存して、ほかの局・半荘でも使う
+  const [typeOrder, setTypeOrder] = useState<string[]>(() => loadPrefs().order ?? []);
+  const chooseOrder = (o: string[]) => { setTypeOrder(o); savePrefs({ order: o }); };
   // 手前に置く家：null＝自家（入力した人の席）、'follow'＝打牌した家に合わせて毎回回す
   const [viewSeat, setViewSeat] = useState<number | 'follow' | null>(null);
   const [nagaMsg, setNagaMsg] = useState('');
@@ -281,7 +284,7 @@ export function ReviewPage() {
           {naga ? (
             <NagaPanel head={titleNode} naga={naga} frame={cur} decision={seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} type={nagaType} setType={chooseType}
               showHand={viewOf(cur) !== cur.seat} calls={(callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter)}
-              names={names} />
+              names={names} order={typeOrder} setOrder={chooseOrder} />
           ) : <div className="card rv-top">{titleNode}</div>}
           </div>
           {!naga && (
@@ -292,7 +295,7 @@ export function ReviewPage() {
             </details>
           )}
           {data && Object.values(data.ai).some(Boolean) && (
-            <AiStats types={allTypes(data)} round={naga ? matchStats([naga], seatFilter) : []}
+            <AiStats types={sortTypes(allTypes(data), typeOrder)} round={naga ? matchStats([naga], seatFilter) : []}
               game={matchStats(Object.values(data.ai).filter((x): x is StoredNaga => !!x), seatFilter)}
               who={seatFilter === 'all' ? '全員' : names[seatFilter]} />
           )}
@@ -330,13 +333,20 @@ const markP = (p: number | null | undefined, loss: NagaLoss | null | undefined, 
 /** 予測損失の書き方（狭い画面で行が折り返さないよう短く）。0.05 未満は損がほぼ無いので出さない */
 const lossText = (pt: number) => (pt < 0.05 ? null : `−${pt.toFixed(1)}`);
 /** 実際の手の評価：補正推奨度と、損失の見積もりがあれば予測損失と損失悪手の札 */
-function RealP({ p, ok, loss, unit }: { p: number | null | undefined; ok: boolean; loss?: NagaLoss | null; unit?: string | null }) {
+/** 実際の手が候補に並んでいないときだけ、その評価を右端に出す（並んでいれば候補の枠で分かるので、行を短くする） */
+function RealP({ p, ok, loss, unit, shown }: { p: number | null | undefined; ok: boolean; loss?: NagaLoss | null; unit?: string | null; shown: boolean }) {
+  if (shown) return <span />;
   if (!loss) return <span className="rp" style={{ color: ok ? undefined : sevColor(p) }}>実際{pct(p)}</span>;
   return (
     <span className="rp" style={{ color: ok ? undefined : loss.bad ? sevColor(0) : sevColor(Math.max(p ?? 0, 0.05)) }} title={`予測損失（${unit ?? 'pt'}）`}>
-      実際{pct(p)}{!ok && lossText(loss.pt) && <small className="loss">{lossText(loss.pt)}</small>}{loss.bad && <b className="loss-bad">損失悪手</b>}
+      実際{pct(p)}{!ok && lossText(loss.pt) && <small className="loss">{lossText(loss.pt)}</small>}
     </span>
   );
+}
+/** 一致・違う・悪手（損失悪手）の札 */
+function Verdict({ ok, bad, label }: { ok: boolean; bad?: boolean; label: string }) {
+  if (bad) return <span className="mark bad" title="損失悪手">悪手</span>;
+  return <span className={`mark ${ok ? 'ok' : 'ng'}`} title={label}>{ok ? '一致' : label}</span>;
 }
 function MTile({ p, cls = 'sm' }: { p: string | null; cls?: string }) {
   const t = p ? mjaiTile(p) : null;
@@ -344,11 +354,23 @@ function MTile({ p, cls = 'sm' }: { p: string | null; cls?: string }) {
 }
 
 /** NAGAの推奨と実際の打牌を並べる（卓と一緒に1画面に収まるよう、タイプごとに1行）。違う打牌の局面へも飛べる */
-function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls, names }: {
+function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls, names, order, setOrder }: {
   head: ReactNode;
   naga: StoredNaga; frame: ReplayFrame; decision: NagaDecision | undefined; type: number; setType: (n: number) => void; showHand: boolean;
-  calls: NagaCall[]; names: string[];
+  calls: NagaCall[]; names: string[]; order: string[]; setOrder: (o: string[]) => void;
 }) {
+  // タイプを、選んだ並び順で上から並べる（ti はレポートの中の番号のまま）
+  const idx = orderIdx(naga.types, order);
+  const rowsOf = <T,>(f: (t: string, ti: number) => T) => idx.map((ti) => f(naga.types[ti], ti));
+  const [sorting, setSorting] = useState(false);
+  const move = (pos: number, d: -1 | 1) => {
+    const cur = idx.map((ti) => naga.types[ti]);
+    const to = pos + d;
+    if (to < 0 || to >= cur.length) return;
+    [cur[pos], cur[to]] = [cur[to], cur[pos]];
+    // この局に無いタイプの順も残す（後ろに付ける）
+    setOrder([...cur, ...order.filter((n) => !cur.includes(n))]);
+  };
   const callsRef = useRef<HTMLDivElement>(null);
   // 局面が変わったら評価欄を一番上から
   const bodyKey = `${frame.seat}-${frame.discardIndex}-${!!frame.end}`;
@@ -363,14 +385,26 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
         {head}
         {decision && calls.length > 0 && <button className="to-calls" onClick={() => callsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>鳴き判断↓</button>}
         <select value={type} onChange={(e) => setType(Number(e.target.value))} aria-label="基準のタイプ">
-          {naga.types.map((t, i) => <option key={i} value={i}>基準：{t}</option>)}
+          {rowsOf((t, i) => <option key={i} value={i}>基準：{t}</option>)}
         </select>
+        {naga.types.length > 1 && <button className={`sort-btn ${sorting ? 'on' : ''}`} onClick={() => setSorting(!sorting)} aria-label="AIの並び替え">{sorting ? '完了' : '並び替え'}</button>}
       </div>
       <div className="naga-body" ref={bodyRef} style={{ ['--types' as string]: naga.types.length }}>
+      {sorting && (
+        <ol className="ai-order">
+          {idx.map((ti, pos) => (
+            <li key={naga.types[ti]}>
+              <span>{naga.types[ti]}</span>
+              <button onClick={() => move(pos, -1)} disabled={pos === 0} aria-label="上へ">▲</button>
+              <button onClick={() => move(pos, 1)} disabled={pos === idx.length - 1} aria-label="下へ">▼</button>
+            </li>
+          ))}
+        </ol>
+      )}
       {decision && !frame.end && showHand && <NagaHand s={frame.seats[frame.seat]} naga={decision} nagaType={type} cutTile={frame.tile} />}
       {decision ? (
         <div className="naga-rows">
-          {naga.types.map((t, ti) => {
+          {rowsOf((t, ti) => {
             const miss = decisionMisses(decision, ti);
             const ok = miss.length === 0;
             if (decision.pred[ti] == null && decision.top[ti].length === 0 && decision.riichi[ti] == null) {
@@ -379,7 +413,7 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
             return (
               <div key={ti} className={`naga-row ${ok ? 'ok' : 'ng'} ${ti === type ? 'base' : ''}`} onClick={() => setType(ti)}>
                 <span className="nm">{shortType(t)}</span>
-                <span className={`mark ${ok ? 'ok' : 'ng'}`} title={miss.join('・')}>{ok ? '一致' : miss.length === 1 && miss[0] !== '打牌' ? `${miss[0]}違う` : '違う'}</span>
+                <Verdict ok={ok} bad={decision.loss?.[ti]?.bad} label={miss.length === 1 && miss[0] !== '打牌' ? `${miss[0]}違う` : '違う'} />
                 <span className="cands">
                   {decision.top[ti].map((c, ci) => {
                     const l = ci > 0 ? decision.lossDist?.[ti]?.[c.tile.replace(/r$/, '')] : undefined;
@@ -387,17 +421,17 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
                   })}
                   {decision.top[ti].length === 0 && <span className="quiet">―</span>}
                 </span>
-                <RealP p={decision.realP[ti]} ok={ok} loss={decision.loss?.[ti]} unit={naga.kyoku.lossUnit?.[ti]} />
+                <RealP p={decision.realP[ti]} ok={ok} loss={decision.loss?.[ti]} unit={naga.kyoku.lossUnit?.[ti]} shown={decision.top[ti].some((c) => c.tile.replace(/r$/, '') === decision.real.replace(/r$/, ''))} />
               </div>
             );
           })}
-          {decision.loss?.some(Boolean) && <small className="quiet loss-note">−の数字は予測損失（第一候補より損をする見込み）</small>}
+          {decision.loss?.some(Boolean) && <small className="quiet loss-note">−の数字は予測損失（第一候補より損をする見込み）。悪手＝損失悪手</small>}
         </div>
       ) : calls.length > 0 ? null : <p className="quiet small">{frame.end ? '局の終わりです' : 'この打牌にはAIの評価がありません（解析していない家か、打牌が1つしか選べない局面など）'}</p>}
       {decision && hasRiichi && (
         <div className="naga-sub">
           <div className="sub-head"><b>立直判断</b><span>実際：{decision.realRiichi ? '立直した' : '立直しない'}</span></div>
-          {naga.types.map((t, ti) => {
+          {rowsOf((t, ti) => {
             const r = decision.riichi[ti];
             if (r == null) return null;
             const ok = (r >= 0.5) === !!decision.realRiichi;
@@ -408,7 +442,7 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
       {decision && hasKan && (
         <div className="naga-sub">
           <div className="sub-head"><b>槓の判断</b><span>実際：{ACTION_NAME[decision.realKan ?? 'skip']}</span></div>
-          {naga.types.map((t, ti) => {
+          {rowsOf((t, ti) => {
             const k = decision.kan?.[ti];
             if (!k) return null;
             const ok = bestOf(k) === (decision.realKan ?? 'skip');
@@ -419,12 +453,12 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
       {calls.map((c, ci) => (
         <div key={c.seat} className="naga-sub" ref={ci === 0 ? callsRef : undefined}>
           <div className="sub-head"><b>{names[c.seat]}の鳴き判断</b><span>（この<MTile p={c.tile} />に）実際：{ACTION_NAME[c.real] ?? c.real}</span></div>
-          {naga.types.map((t, ti) => {
+          {rowsOf((t, ti) => {
             const o = c.opts[ti];
             if (!o) return null;
             const ok = !callMiss(c, ti);
             const l = c.loss?.[ti];
-            return <div key={ti} className={`naga-row sub ${ti === type ? 'base' : ''}`} onClick={() => setType(ti)}><span className="nm">{shortType(t)}</span><span className={`mark ${ok ? 'ok' : 'ng'}`}>{ok ? '一致' : '違う'}</span><span>{opts(o).map(([a, p]) => `${ACTION_NAME[a] ?? a} ${pct(p)}`).join('・')}</span>{l && !ok ? <span className="rp" title={`予測損失（${naga.kyoku.lossUnit?.[ti] ?? 'pt'}）`}>{lossText(l.pt) && <small className="loss">{lossText(l.pt)}</small>}{l.bad && <b className="loss-bad">損失悪手</b>}</span> : <span />}</div>;
+            return <div key={ti} className={`naga-row sub ${ti === type ? 'base' : ''}`} onClick={() => setType(ti)}><span className="nm">{shortType(t)}</span><Verdict ok={ok} bad={l?.bad} label="違う" /><span>{opts(o).map(([a, p]) => `${ACTION_NAME[a] ?? a} ${pct(p)}`).join('・')}</span>{l && !ok && lossText(l.pt) ? <span className="rp" title={`予測損失（${naga.kyoku.lossUnit?.[ti] ?? 'pt'}）`}><small className="loss">{lossText(l.pt)}</small></span> : <span />}</div>;
           })}
         </div>
       ))}
@@ -596,7 +630,13 @@ function PositionNotes({ roundId, seat, discardIndex, position, comments, member
 }
 
 /** 振り返りの選び方（席は名前で覚える） */
-type Prefs = { seat?: string; view?: string; type?: string };
+type Prefs = { seat?: string; view?: string; type?: string; order?: string[] };
+/** タイプの番号を、名前の並び順（order）に並べる。order に無いタイプは元の順で後ろに */
+function orderIdx(types: string[], order: string[]): number[] {
+  const rank = (t: string) => { const i = order.indexOf(t); return i < 0 ? order.length : i; };
+  return types.map((_, i) => i).sort((a, b) => rank(types[a]) - rank(types[b]) || a - b);
+}
+const sortTypes = (types: string[], order: string[]) => orderIdx(types, order).map((i) => types[i]);
 const PREFS = 'review:prefs';
 function loadPrefs(): Prefs {
   try { return JSON.parse(localStorage.getItem(PREFS) ?? '{}') as Prefs; } catch { return {}; }

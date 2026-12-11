@@ -170,7 +170,8 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rtable .r-label .d.p { color:var(--pos); } .rtable .r-label .d.m { color:var(--neg); }
 .rtable .r-label .guess { margin-left:.8cqw; padding:0 .8cqw; border:1px solid #fff; border-radius:1cqw; }
 .rtable .acting .r-label { color:#fff; font-weight:700; text-shadow:0 0 6px var(--glow); }
-.rtable .r-river { position:absolute; left:33.5%; top:67.5%; width:calc(var(--rw) * 6.5); display:flex; flex-wrap:wrap; align-content:flex-start; gap:.25cqw; }
+.rtable .r-river { position:absolute; left:33.5%; top:67.5%; width:calc(var(--rw) * 6.5); display:flex; flex-direction:column; gap:.25cqw; }
+.rtable .r-river .r-row { display:flex; align-items:flex-end; gap:.25cqw; white-space:nowrap; }
 .rtable .r-river .tile { --tw: var(--rw); }
 .rtable .r-river .tile.ron { outline:2px solid var(--neg); outline-offset:1px; }
 .rtable .r-hand { position:absolute; left:50%; bottom:1.2%; transform:translateX(-50%); display:flex; align-items:flex-end; gap:.15cqw; white-space:nowrap; }
@@ -223,14 +224,14 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .naga-row .mark { font-size:10px; padding:0 3px; border-radius:4px; text-align:center; }
 .naga-row .mark.ok { background:var(--soft); color:var(--accent); }
 .naga-row .mark.ng { background:var(--neg-soft); color:var(--neg); }
-.naga-row .cands { display:flex; flex-wrap:wrap; gap:6px; }
+.naga-row .cands { display:flex; flex-wrap:nowrap; gap:4px; min-width:0; overflow:hidden; }
 .naga-row .cand { display:inline-flex; align-items:center; gap:2px; white-space:nowrap; }
 .naga-row .cand .tile { --tw: 15px; }
 .naga-row .cand.is-real { font-weight:700; }
 .naga-row .cand.is-real .tile { outline:1.5px solid var(--neg); outline-offset:1px; }
 .naga-row .rp { font-size:11px; color:var(--ink2); white-space:nowrap; }
 .naga-row .loss { margin-left:1px; font-size:10px; color:var(--neg); opacity:.8; font-weight:400; }
-.naga-row .loss-bad { margin-left:4px; font-size:10px; padding:0 4px; border-radius:4px; background:var(--neg-soft); color:var(--neg); }
+.naga-row .mark.bad { background:var(--neg); color:#fff; font-weight:700; }
 .naga-rows .loss-note { display:block; font-size:10px; padding-top:2px; }
 .ai-stats .loss-avg { display:block; margin-top:4px; }
 .naga.compact .chips { gap:4px; }
@@ -273,6 +274,12 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .naga-head .rv-title b { font-size:13px; }
 .naga-head .rv-title small { font-size:11px; }
 .naga-head .to-calls { flex:none; font-size:11px; padding:2px 6px; }
+.naga-head .sort-btn { flex:none; font-size:11px; padding:2px 6px; }
+.naga-head .sort-btn.on { background:var(--accent); color:#fff; }
+.ai-order { list-style:none; margin:0 0 6px; padding:0; display:flex; flex-direction:column; gap:4px; }
+.ai-order li { display:flex; align-items:center; gap:6px; font-size:12px; padding:3px 6px; border-radius:6px; background:var(--soft); }
+.ai-order li span { flex:1; }
+.ai-order button { padding:2px 10px; font-size:12px; }
 /* 評価欄の高さは局面で変えない（ページの長さが変わらないように）。入りきらない分は欄の中でスクロール */
 .naga-body { height:calc(max(var(--types, 3), 3) * 26px + 8px); overflow-y:auto; overscroll-behavior:contain; }
 .naga-body > p { margin:4px 0; }
