@@ -31,7 +31,7 @@ async def main():
         rid = r['id']
         await pg.goto(f'http://localhost:5173/rounds/{rid}/review?p=3-4'); await pg.wait_for_selector('.naga')
         t = await pg.inner_text('.naga .naga-rows')
-        out['panel'] = '損失悪手' in t and '損2.7' in t and '損2.1' in t and await pg.locator('.naga .loss-bad').count() == 1
+        out['panel'] = '損失悪手' in t and '−2.7' in t and '−2.1' in t and await pg.locator('.naga .loss-bad').count() == 1
         await pg.select_option('.naga select', '2'); await pg.wait_for_timeout(100)
         out['mark_red'] = await pg.locator('.rv-marks .mk[style*="225, 29, 72"]').count() >= 1
         st = await pg.inner_text('.ai-stats')
@@ -39,6 +39,12 @@ async def main():
         await pg.evaluate("() => document.querySelector('.naga').scrollIntoView()"); await pg.wait_for_timeout(100)
         await pg.screenshot(path='/tmp/naga_loss.png', full_page=False)
         await pg.locator('.ai-stats').screenshot(path='/tmp/naga_loss_stats.png')
+        # 狭い画面でも、タイプごとの行が折り返さない（最初の打牌：候補が3つ並ぶ局面）
+        await pg.goto(f'http://localhost:5173/rounds/{rid}/review?p=2-0'); await pg.wait_for_selector('.naga .naga-row')
+        hs = await pg.eval_on_selector_all('.naga .naga-rows .naga-row', 'els => els.map(e => e.getBoundingClientRect().height)')
+        out['one_line'] = len(hs) == 3 and max(hs) < 30
+        await pg.evaluate("() => document.querySelector('.naga').scrollIntoView()"); await pg.wait_for_timeout(100)
+        await pg.screenshot(path='/tmp/naga_loss_first.png')
         out['errors'] = errs
         await b.close()
     print(json.dumps({'ok': all(v is True for k, v in out.items() if k != 'errors') and not out['errors'], **out}, ensure_ascii=False))
