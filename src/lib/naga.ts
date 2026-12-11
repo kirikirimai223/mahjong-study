@@ -45,7 +45,16 @@ export type NagaDecision = {
   kan?: (Record<string, number> | null)[];
   /** 実際の槓（しなければ skip） */
   realKan?: string;
+  /** タイプごとの、実際の行動の予測損失と損失悪手か（NAGAの損失の見積もりがあるタイプだけ。2026年12月の更新から） */
+  loss?: (NagaLoss | null)[];
+  /** タイプごとの、牌ごとの予測損失（pt）。損失の見積もりがあるタイプだけ */
+  lossDist?: (Record<string, number> | null)[];
 };
+/**
+ * NAGAの損失の見積もり（予測損失・損失悪手）。pt は表示の単位（アナンタ・ニシキは段位pt、ウロボロスはその配分の pt）。
+ * 損失の見積もりがあるタイプでは、dist・top・realP は補正推奨度（予測損失で補正した推奨度）になる
+ */
+export type NagaLoss = { pt: number; bad: boolean };
 /** 打牌に対する、ほかの家の鳴きの判断 */
 export type NagaCall = {
   /** 鳴ける家 */
@@ -58,8 +67,11 @@ export type NagaCall = {
   opts: (Record<string, number> | null)[];
   /** 実際にしたこと */
   real: string;
+  /** タイプごとの、実際の行動の予測損失と損失悪手か（損失の見積もりがあるタイプだけ） */
+  loss?: (NagaLoss | null)[];
 };
-export type NagaKyoku = { kyoku: number; honba: number; decisions: NagaDecision[]; calls?: NagaCall[] };
+/** lossUnit：タイプごとの予測損失の単位（損失の見積もりの無いタイプは null） */
+export type NagaKyoku = { kyoku: number; honba: number; decisions: NagaDecision[]; calls?: NagaCall[]; lossUnit?: (string | null)[] };
 
 /** 鳴き・槓の判断の名前 */
 export const ACTION_NAME: Record<string, string> = { hora: 'ロン', skip: 'スルー', chi_low: 'チー（下）', chi_mid: 'チー（嵌）', chi_high: 'チー（上）', pon: 'ポン', daiminkan: '明槓', ankan: '暗槓', kakan: '加槓' };
@@ -84,8 +96,61 @@ type Entry = {
   dahai_pred?: (number[] | null)[];
   dahai_detail?: (number[][] | null)[];
   reach?: (number | null)[];
+  // 損失の見積もり（2026年12月の更新から）。値の並びは [補正推奨度, 第一候補以上である確率, 悪手確信度, 予測損失]（scale 倍の整数）
+  dahai_adj?: (((number | null)[][]) | null)[];
+  dahai_loss?: (((number | null)[][]) | null)[];
+  eval_real?: (number[] | null)[];
+  huro_real?: Record<string, (number[] | null)[]>;
 };
-type Report = { naga_types: Record<string, string>; pred: Entry[][] };
+type EvalType = { bad_rule?: { loss_ge?: number; conf_ge?: number; adj_lt?: number }; pt_mult?: number; rank_pt?: number[]; pt_label?: string };
+type Report = { naga_types: Record<string, string>; pred: Entry[][]; eval_info?: { scale?: number; types?: Record<string, EvalType> } };
+
+/** 37 牌の並び（34 種の後に赤五）→ 牌の名前（赤五は普通の五） */
+const kind37 = (i: number) => (i < 34 ? ORDER[i] : ['5m', '5p', '5s'][i - 34]);
+/** 予測損失の単位。天鳳七段の配分なら段位pt、ほかはその配分を書く */
+function lossUnit(t: EvalType): string {
+  if (t.pt_label) return t.pt_label;
+  const r = t.rank_pt;
+  if (!r || r.join() === '3,1.5,0,-4.5') return '段位pt';
+  const m = t.pt_mult ?? 30;
+  return `pt（${r.map((v) => { const n = Math.round(v * m); return `${n >= 0 ? '+' : ''}${n}`; }).join('/')}）`;
+}
+/** タイプごとの、損失の見積もりの読み方（値の無いタイプは null） */
+function evalReader(report: Report, keys: string[]) {
+  const scale = report.eval_info?.scale ?? 10000;
+  return keys.map((k) => {
+    const t = report.eval_info?.types?.[k];
+    if (!t) return null;
+    const mult = t.pt_mult ?? 30;
+    const rule = t.bad_rule ?? {};
+    const pt = (raw: number) => Math.round(Math.max(0, raw / scale) * mult * 100) / 100;
+    const loss = (v: number[] | null | undefined): NagaLoss | null => {
+      if (!v || v.length < 4) return null;
+      const [adj, , conf, l] = v.map((x) => x / scale);
+      // 損失悪手：予測損失が下限以上で、その予測が確か（確信度が線以上）。補正推奨度で決める形のタイプは、補正推奨度が線未満
+      const bad = rule.loss_ge != null && rule.conf_ge != null ? l >= rule.loss_ge && conf >= rule.conf_ge : rule.adj_lt != null ? adj < rule.adj_lt && l > 0 : false;
+      return { pt: pt(v[3]), bad };
+    };
+    /** 打牌の補正推奨度（赤五・立直の分を牌ごとに足す）と、牌ごとの予測損失（その牌の打ち方のうち補正推奨度がいちばん高いもの） */
+    const dahai = (e: Entry, ti: number) => {
+      const adj = e.dahai_adj?.[ti];
+      if (!adj) return null;
+      const dist = new Map<string, number>();
+      const best = new Map<string, [number, number]>();
+      adj.forEach((row, r) => row.forEach((v, i) => {
+        if (v == null) return;
+        const k = kind37(i);
+        dist.set(k, (dist.get(k) ?? 0) + v / scale);
+        const l = e.dahai_loss?.[ti]?.[r]?.[i];
+        if (l != null && (!best.has(k) || v > best.get(k)![0])) best.set(k, [v, l]);
+      }));
+      return { dist, loss: Object.fromEntries([...best].map(([k, [, l]]) => [k, pt(l)])) };
+    };
+    return { unit: lossUnit(t), loss, dahai };
+  });
+}
+/** 同じ判断に2つの見積もりがあるとき（槓のあとの打牌など）、悪い方を残す */
+const worse = (a: NagaLoss | null | undefined, b: NagaLoss | null | undefined) => (!a ? b ?? null : !b ? a : a.bad !== b.bad ? (a.bad ? a : b) : a.pt >= b.pt ? a : b);
 
 /** 評価の配列 → 牌ごとの確率（赤五は普通の五にまとめる） */
 function distribution(e: Entry, ti: number): Map<string, number> | null {
@@ -119,16 +184,19 @@ function riichiP(e: Entry, ti: number): number | null {
 export function extractNaga(report: Report, reportId: string): NagaSummary {
   const keys = Object.keys(report.naga_types).sort((a, b) => Number(a) - Number(b));
   const types = keys.map((k) => report.naga_types[k]);
+  const ev = evalReader(report, keys);
+  const hasEval = ev.some(Boolean);
   const kyokus: NagaKyoku[] = [];
   for (const entries of report.pred) {
     const start = entries[0]?.info.msg;
     if (!start || start.type !== 'start_kyoku') continue;
     const ba = ['E', 'S', 'W', 'N'].indexOf(start.bakaze ?? 'E');
     const kyoku: NagaKyoku = { kyoku: ba * 4 + ((start.kyoku ?? 1) - 1), honba: start.honba ?? 0, decisions: [], calls: [] };
+    if (hasEval) kyoku.lossUnit = ev.map((x) => x?.unit ?? null);
     const count = [0, 0, 0, 0];
     const pending: (NagaDecision | null)[] = [null, null, null, null];
     // 槓をした局面の判断は、嶺上牌をツモった後の打牌の判断に付けて残す
-    const carry: ({ kan: (Record<string, number> | null)[]; realKan: string } | null)[] = [null, null, null, null];
+    const carry: ({ kan: (Record<string, number> | null)[]; realKan: string; loss?: (NagaLoss | null)[] } | null)[] = [null, null, null, null];
     let calls: NagaCall[] = []; // 直前の打牌に対する鳴きの判断（次の出来事で、したかどうかが決まる）
     const closeCalls = (m: Entry['info']['msg']) => {
       for (const c of calls) {
@@ -143,12 +211,14 @@ export function extractNaga(report: Report, reportId: string): NagaSummary {
       if (calls.length && m.type !== 'reach_accepted' && m.type !== 'dora') closeCalls(m);
       if (m.type === 'reach' && pending[actor]) pending[actor]!.realRiichi = true;
       if ((m.type === 'ankan' || m.type === 'kakan') && pending[actor]) {
-        carry[actor] = { kan: pending[actor]!.kan ?? [], realKan: m.type };
+        carry[actor] = { kan: pending[actor]!.kan ?? [], realKan: m.type, loss: pending[actor]!.loss };
         pending[actor] = null;
       }
       if ((m.type === 'tsumo' || m.type === 'chi' || m.type === 'pon') && (e.dahai_pred || e.dahai_detail)) {
         const pred = keys.map((_, ti) => m.pred_dahai?.[ti] ?? null);
-        const dists = keys.map((_, ti) => distribution(e, ti));
+        // 損失の見積もりがあるタイプは、推奨度を補正推奨度に入れ替える（NAGAの画面と同じ。第一候補は変わらない）
+        const adj = keys.map((_, ti) => ev[ti]?.dahai(e, ti) ?? null);
+        const dists = keys.map((_, ti) => adj[ti]?.dist ?? distribution(e, ti));
         pending[actor] = {
           seat: actor, discardIndex: count[actor], real: m.real_dahai ?? '', pred,
           realP: [], // 実際の打牌が分かってから埋める
@@ -159,7 +229,17 @@ export function extractNaga(report: Report, reportId: string): NagaSummary {
         // 評価の分布は実際の打牌の評価を出すのにだけ使う
         (pending[actor] as NagaDecision & { _d?: (Map<string, number> | null)[] })._d = dists;
         if (e.kan) { pending[actor]!.kan = e.kan.map((o) => toOpts(o, KAN_KEY)); pending[actor]!.realKan = 'skip'; }
-        if (carry[actor]) { pending[actor]!.kan = carry[actor]!.kan; pending[actor]!.realKan = carry[actor]!.realKan; carry[actor] = null; }
+        if (hasEval) {
+          const loss = keys.map((_, ti) => ev[ti]?.loss(e.eval_real?.[ti]) ?? null);
+          if (loss.some(Boolean)) pending[actor]!.loss = loss;
+          if (adj.some(Boolean)) pending[actor]!.lossDist = adj.map((a) => a?.loss ?? null);
+        }
+        if (carry[actor]) {
+          const c = carry[actor]!;
+          pending[actor]!.kan = c.kan; pending[actor]!.realKan = c.realKan;
+          if (c.loss) pending[actor]!.loss = keys.map((_, ti) => worse(c.loss![ti], pending[actor]!.loss?.[ti]));
+          carry[actor] = null;
+        }
       } else if (m.type === 'dahai' && actor >= 0) {
         const d = pending[actor] as (NagaDecision & { _d?: (Map<string, number> | null)[] }) | null;
         if (d) {
@@ -171,7 +251,12 @@ export function extractNaga(report: Report, reportId: string): NagaSummary {
         pending[actor] = null;
         // この打牌に対する、ほかの家の鳴きの判断
         for (const [seat, per] of Object.entries(e.huro ?? {})) {
-          calls.push({ seat: Number(seat), from: actor, discardIndex: count[actor], tile: m.pai ?? '', opts: keys.map((_, ti) => toOpts(per[ti], HURO_KEY)), real: 'skip' });
+          const c: NagaCall = { seat: Number(seat), from: actor, discardIndex: count[actor], tile: m.pai ?? '', opts: keys.map((_, ti) => toOpts(per[ti], HURO_KEY)), real: 'skip' };
+          if (hasEval) {
+            const loss = keys.map((_, ti) => ev[ti]?.loss(e.huro_real?.[seat]?.[ti]) ?? null);
+            if (loss.some(Boolean)) c.loss = loss;
+          }
+          calls.push(c);
         }
         count[actor]++;
       }
@@ -184,6 +269,8 @@ export function extractNaga(report: Report, reportId: string): NagaSummary {
 
 /** 実際の打牌が、そのタイプの推奨と同じか（赤五は区別しない） */
 export const agrees = (d: NagaDecision, ti: number) => d.pred[ti] != null && kindKey(d.pred[ti]!) === kindKey(d.real);
+/** そのタイプに損失の見積もり（予測損失・損失悪手）があるか */
+export const hasLoss = (x: { loss?: (NagaLoss | null)[] }, ti: number) => !!x.loss?.[ti];
 
 /** アプリのサーバー経由でレポートを読む */
 export async function fetchNagaReport(reportId: string): Promise<Report> {
@@ -287,6 +374,8 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       base.riichi = pad(d.riichi, null, off, len, cur ? base.riichi : undefined);
       base.dist = pad(d.dist, {}, off, len, cur ? base.dist : undefined);
       base.kan = pad(d.kan, null, off, len, cur ? base.kan : undefined);
+      if (d.loss || base.loss) base.loss = pad(d.loss, null, off, len, cur ? base.loss : undefined);
+      if (d.lossDist || base.lossDist) base.lossDist = pad(d.lossDist, null, off, len, cur ? base.lossDist : undefined);
       if (d.realRiichi) base.realRiichi = true;
       if (d.realKan && d.realKan !== 'skip') base.realKan = d.realKan; else base.realKan ??= d.realKan;
       decisions.set(key, base);
@@ -296,6 +385,7 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       const cur = calls.get(key);
       const base: NagaCall = cur ?? { ...c, opts: [] };
       base.opts = pad(c.opts, null, off, len, cur ? base.opts : undefined);
+      if (c.loss || base.loss) base.loss = pad(c.loss, null, off, len, cur ? base.loss : undefined);
       if (c.real !== 'skip') base.real = c.real;
       calls.set(key, base);
     }
@@ -303,20 +393,54 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
   }
   // 足りない分（後から足したタイプにしか無い局面）を埋める
   for (const d of decisions.values()) {
-    for (let i = 0; i < n; i++) { d.pred[i] ??= null; d.realP[i] ??= null; d.top[i] ??= []; d.riichi[i] ??= null; d.dist![i] ??= {}; d.kan![i] ??= null; }
+    for (let i = 0; i < n; i++) {
+      d.pred[i] ??= null; d.realP[i] ??= null; d.top[i] ??= []; d.riichi[i] ??= null; d.dist![i] ??= {}; d.kan![i] ??= null;
+      if (d.loss) d.loss[i] ??= null;
+      if (d.lossDist) d.lossDist[i] ??= null;
+    }
     if (!d.kan!.some(Boolean)) delete d.kan;
   }
-  for (const c of calls.values()) for (let i = 0; i < n; i++) c.opts[i] ??= null;
+  for (const c of calls.values()) for (let i = 0; i < n; i++) { c.opts[i] ??= null; if (c.loss) c.loss[i] ??= null; }
   const first = list[0];
-  return { ...first, reportId: list.map((x) => x.reportId).join('+'), types, kyoku: { ...first.kyoku, decisions: [...decisions.values()].sort((a, b) => a.discardIndex - b.discardIndex || a.seat - b.seat), calls: [...calls.values()] } };
+  const lossUnit = list.some((x) => x.kyoku.lossUnit) ? list.flatMap((x) => x.types.map((_, i) => x.kyoku.lossUnit?.[i] ?? null)) : undefined;
+  return { ...first, reportId: list.map((x) => x.reportId).join('+'), types, kyoku: { ...first.kyoku, lossUnit, decisions: [...decisions.values()].sort((a, b) => a.discardIndex - b.discardIndex || a.seat - b.seat), calls: [...calls.values()] } };
 }
 
 /** 悪手とみなす、実際の選択をAIが選ぶ割合（これ未満なら悪手） */
 export const BAD_P = 0.05;
-export type MatchStat = { type: string; n: number; match: number; bad: number };
+/**
+ * lossN・lossPt：損失の見積もりがあった判断の数と、予測損失の合計（平均予測損失のもと）。unit はその単位
+ */
+export type MatchStat = { type: string; n: number; match: number; bad: number; lossN?: number; lossPt?: number; unit?: string };
+/** 打牌（立直・槓を含む）が悪手か。損失の見積もりがあれば損失悪手、無ければ実際の選択をAIが選ぶ割合が BAD_P 未満 */
+export function decisionBad(d: NagaDecision, ti: number): boolean {
+  const l = d.loss?.[ti];
+  if (l) return l.bad;
+  const miss = decisionMisses(d, ti);
+  if (!miss.length) return false;
+  const r = d.riichi[ti];
+  const k = d.kan?.[ti];
+  const ps: number[] = [];
+  if (miss.includes('打牌')) ps.push(d.realP[ti] ?? 0);
+  if (miss.includes('立直') && r != null) ps.push(d.realRiichi ? r : 1 - r);
+  if (miss.includes('槓') && k) ps.push(k[d.realKan ?? 'skip'] ?? 0);
+  return Math.min(...ps) < BAD_P;
+}
+/** 鳴きの判断が悪手か（決め方は decisionBad と同じ） */
+export function callBad(c: NagaCall, ti: number): boolean {
+  const l = c.loss?.[ti];
+  if (l) return l.bad;
+  return callMiss(c, ti) && (c.opts[ti]?.[c.real] ?? 0) < BAD_P;
+}
+/** 打牌が悪手か（何切る問題・速報用）。打牌の牌がAIの1番手と違うものだけ */
+export function discardBad(d: NagaDecision, ti: number): boolean {
+  if (d.pred[ti] == null || agrees(d, ti)) return false;
+  const l = d.loss?.[ti];
+  return l ? l.bad : d.realP[ti] != null && d.realP[ti]! < BAD_P;
+}
 /**
  * タイプ（AI）ごとの一致率・悪手率のもと。打牌（立直・槓の判断を含む）と鳴きの判断を1つずつ数える。
- * 一致＝AIのいちばん高い選択と同じ。悪手＝違っていて、実際の選択をAIが選ぶ割合が BAD_P 未満。
+ * 一致＝AIのいちばん高い選択と同じ。悪手＝NAGAの損失の見積もりがあれば損失悪手、無ければ違っていて、実際の選択をAIが選ぶ割合が BAD_P 未満。
  * 局ごとにタイプの並びが違ってもよい（名前でまとめる）
  */
 export function matchStats(list: { types: string[]; kyoku: NagaKyoku }[], seat: number | 'all'): MatchStat[] {
@@ -331,23 +455,27 @@ export function matchStats(list: { types: string[]; kyoku: NagaKyoku }[], seat: 
         const k = d.kan?.[ti];
         if (d.pred[ti] == null && r == null && !k) continue;
         s.n++;
-        const miss = decisionMisses(d, ti);
-        if (!miss.length) { s.match++; continue; }
-        const ps: number[] = [];
-        if (miss.includes('打牌')) ps.push(d.realP[ti] ?? 0);
-        if (miss.includes('立直') && r != null) ps.push(d.realRiichi ? r : 1 - r);
-        if (miss.includes('槓') && k) ps.push(k[d.realKan ?? 'skip'] ?? 0);
-        if (Math.min(...ps) < BAD_P) s.bad++;
+        addLoss(s, d.loss?.[ti], x.kyoku.lossUnit?.[ti]);
+        if (!decisionMisses(d, ti).length) s.match++;
+        if (decisionBad(d, ti)) s.bad++;
       }
       for (const c of x.kyoku.calls ?? []) {
         if (seat !== 'all' && c.seat !== seat) continue;
         const o = c.opts[ti];
         if (!o) continue;
         s.n++;
+        addLoss(s, c.loss?.[ti], x.kyoku.lossUnit?.[ti]);
         if (!callMiss(c, ti)) s.match++;
-        else if ((o[c.real] ?? 0) < BAD_P) s.bad++;
+        if (callBad(c, ti)) s.bad++;
       }
     });
   }
   return [...by.values()];
+}
+
+function addLoss(s: MatchStat, l: NagaLoss | null | undefined, unit: string | null | undefined) {
+  if (!l) return;
+  s.lossN = (s.lossN ?? 0) + 1;
+  s.lossPt = Math.round(((s.lossPt ?? 0) + l.pt) * 100) / 100;
+  if (unit) s.unit = unit;
 }

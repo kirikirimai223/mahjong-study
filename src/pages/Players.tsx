@@ -176,7 +176,7 @@ function AiTable({ rows, discards }: { rows: AiRow[]; discards: number }) {
       </table>
       <p className="quiet small">
         一致率：打牌・立直・槓・鳴きの判断のうち、AIがいちばん高く評価した手と同じだった割合。
-        悪手率：AIと違い、しかも実際の手をAIが選ぶ割合が{Math.round(BAD_P * 100)}%未満だった割合。
+        悪手率：NAGAの損失の見積もりがある判断は「損失悪手」（予測損失が大きく、その予測が確かな手）だった割合。ほかは、AIと違い、しかも実際の手をAIが選ぶ割合が{Math.round(BAD_P * 100)}%未満だった割合。
         判定率：対象の局でのこの人の打牌（{num(discards)}打）のうち、そのモデルが評価を出した打牌の割合（解析していない局・家、評価の無い打牌の分だけ下がる）。
       </p>
     </>

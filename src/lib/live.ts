@@ -2,7 +2,7 @@
 import { parseTenhou, type TenhouJson } from '../core/tenhou';
 import { replayFrames } from '../core/replay';
 import { tileName, type Tile } from '../core/types';
-import { BAD_P, mjaiTile, type NagaKyoku } from './naga';
+import { discardBad, mjaiTile, type NagaKyoku } from './naga';
 
 export type LiveFlag = { seat: number; turn: number; real: string; best: string; p: number };
 export type LiveRound = {
@@ -38,7 +38,7 @@ export function liveRound(json: TenhouJson): LiveRound | null {
 export function liveFlags(k: NagaKyoku | null | undefined, limit = 4): LiveFlag[] {
   if (!k) return [];
   return k.decisions
-    .filter((d) => d.realP[0] != null && d.pred[0] != null && kindKey(d.pred[0]!) !== kindKey(d.real) && d.realP[0]! < BAD_P)
+    .filter((d) => d.realP[0] != null && d.pred[0] != null && kindKey(d.pred[0]!) !== kindKey(d.real) && discardBad(d, 0))
     .sort((a, b) => a.realP[0]! - b.realP[0]!)
     .slice(0, limit)
     .map((d) => ({ seat: d.seat, turn: d.discardIndex + 1, real: name(kindKey(d.real)), best: name(kindKey(d.pred[0]!)), p: d.realP[0]! }));
