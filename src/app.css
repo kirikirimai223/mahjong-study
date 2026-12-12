@@ -174,6 +174,7 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rtable .r-river .r-row { display:flex; align-items:flex-end; gap:.25cqw; white-space:nowrap; }
 .rtable .r-river .tile { --tw: var(--rw); }
 .rtable .r-river .tile.ron { outline:2px solid var(--neg); outline-offset:1px; }
+.rtable .r-river .tile.just-cut { outline:2px solid var(--neg); outline-offset:1px; z-index:1; }
 .rtable .r-hand { position:absolute; left:50%; bottom:1.2%; transform:translateX(-50%); display:flex; align-items:flex-end; gap:.15cqw; white-space:nowrap; }
 .rtable .r-hand .tile { --tw: var(--htw); }
 .rtable .r-hand.big { --htw: 5cqw; bottom:1.5%; }
