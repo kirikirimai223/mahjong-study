@@ -63,6 +63,16 @@ async def main():
         yr = [r for r in rows if r['yoko']]
         out['river'] = len(yr) == 1 and yr[0]['n'] == 6 and all(r['n'] <= 6 for r in rows)
         await pg.locator('.rtable').screenshot(path='/tmp/river.png')
+        # 鳴きの判断：Aさんを自分にして、Cさんの南（Aさんがポンできる）の局面。切った牌は河に置いた後で描く
+        await pg.goto(f'http://localhost:5173/rounds/{rid}/review?p=2-0'); await pg.wait_for_selector('.rtable')
+        await pg.select_option('.rv-opts select >> nth=0', '0'); await pg.wait_for_timeout(200)
+        title = await pg.inner_text('.rv-title')
+        cut_hand = await pg.locator('.rtable .r-hand .tile.cut').count()
+        jc = await pg.locator('.rtable .r-river .tile.just-cut').count()
+        await pg.select_option('.rv-opts select >> nth=0', 'all'); await pg.wait_for_timeout(200)
+        out['call_view'] = '鳴き判断' in title and cut_hand == 0 and jc == 1 and await pg.locator('.rtable .r-river .tile.just-cut').count() == 0 and await pg.locator('.rtable .r-hand .tile.cut').count() == 1
+        await pg.select_option('.rv-opts select >> nth=0', '0'); await pg.wait_for_timeout(200)
+        await pg.locator('.rtable').screenshot(path='/tmp/call_view.png')
         out['errors'] = errs
         await b.close()
     print(json.dumps({'ok': all(v is True for k, v in out.items() if k != 'errors') and not out['errors'], **out}, ensure_ascii=False))

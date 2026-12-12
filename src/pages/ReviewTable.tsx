@@ -1,6 +1,7 @@
 // 振り返りの卓：NAGAの解析画面のように、4人の河を中央の周りに、手牌を卓の縁に並べる。
 // 選んだ視点の家を手前（下）にし、ほかの家は下家＝右・対面＝上・上家＝左に回して置く。
 import type { ReplayFrame, ReplaySeat } from '../core/replay';
+import { kindOf } from '../core/types';
 import { Tile } from '../lib/tiles';
 import { probOf, type NagaDecision } from '../lib/naga';
 
@@ -10,9 +11,21 @@ const ROT = [0, -90, 180, 90]; // 手前・下家・対面・上家
 
 export type TableSetup = { kyoku: number; honba: number; kyotaku: number; scores: number[]; doraIndicators: number[] };
 
-export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaType }: {
+/** 打牌した直後の家：切った牌を手牌から河へ移す（鳴きの判断は、牌が河に置かれた後の局面で見る） */
+function afterCut(s: ReplaySeat, f: ReplayFrame): ReplaySeat {
+  const all = [...s.hand, ...(s.drawn !== undefined ? [s.drawn] : [])];
+  let i = f.tsumogiri && s.drawn !== undefined ? all.length - 1 : all.indexOf(f.tile);
+  if (i < 0) i = all.findIndex((t) => kindOf(t) === kindOf(f.tile));
+  const hand = i >= 0 ? all.filter((_, j) => j !== i) : all;
+  hand.sort((x, y) => kindOf(x) - kindOf(y) || x - y);
+  return { ...s, hand, drawn: undefined, river: [...s.river, { tile: f.tile, tsumogiri: f.tsumogiri, riichi: f.riichi, called: false }] };
+}
+
+export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaType, afterDiscard = false }: {
   frame: ReplayFrame; names: string[]; setup: TableSetup; view: number; randomized: number[];
   naga?: NagaDecision; nagaType: number;
+  /** 打牌した後の局面で描く（鳴きの判断を見るとき）。切った牌は河の最後に置いて強調する */
+  afterDiscard?: boolean;
 }) {
   const dealer = setup.kyoku % 4;
   const end = frame.end;
@@ -28,8 +41,9 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
       </div>
       {[0, 1, 2, 3].map((seat) => {
         const rel = (seat - view + 4) % 4;
-        const s = frame.seats[seat];
         const acting = seat === frame.seat && !end;
+        const cutInRiver = acting && afterDiscard;
+        const s = cutInRiver ? afterCut(frame.seats[seat], frame) : frame.seats[seat];
         const winner = end && end.winner === seat;
         const ronFrom = end && end.kind === 'ron' && end.from === seat && end.from !== end.winner;
         return (
@@ -42,10 +56,10 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
                 {randomized.includes(seat) && <span className="guess">仮</span>}
               </span>
             </div>
-            <River s={s} ronTile={ronFrom ? s.river.length - 1 : -1} />
-            <Hand s={s} big={rel === 0} cutTile={acting ? frame.tile : undefined}
+            <River s={s} ronTile={ronFrom ? s.river.length - 1 : -1} cutTile={cutInRiver ? s.river.length - 1 : -1} />
+            <Hand s={s} big={rel === 0} cutTile={acting && !cutInRiver ? frame.tile : undefined}
               winTile={winner ? end!.tile : undefined} tsumo={!!winner && end!.kind === 'tsumo'}
-              naga={acting ? naga : undefined} nagaType={nagaType} />
+              naga={acting && !cutInRiver ? naga : undefined} nagaType={nagaType} />
           </div>
         );
       })}
@@ -53,7 +67,7 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
   );
 }
 
-function River({ s, ronTile }: { s: ReplaySeat; ronTile: number }) {
+function River({ s, ronTile, cutTile = -1 }: { s: ReplaySeat; ronTile: number; cutTile?: number }) {
   // 6枚ずつの段に分けて並べる（立直宣言牌は横向きで幅が広いので、折り返しに任せると段が5枚になる）
   const rows = Array.from({ length: Math.ceil(s.river.length / 6) }, (_, r) => s.river.slice(r * 6, r * 6 + 6));
   return (
@@ -62,7 +76,7 @@ function River({ s, ronTile }: { s: ReplaySeat; ronTile: number }) {
         <div key={ri} className="r-row">
           {row.map((x, j) => {
             const i = ri * 6 + j;
-            return <Tile key={i} t={x.tile} cls={`${x.riichi ? 'yoko' : ''} ${x.tsumogiri ? 'tg' : ''} ${x.called ? 'called' : ''} ${i === ronTile ? 'ron' : ''}`} />;
+            return <Tile key={i} t={x.tile} cls={`${x.riichi ? 'yoko' : ''} ${x.tsumogiri ? 'tg' : ''} ${x.called ? 'called' : ''} ${i === ronTile ? 'ron' : ''} ${i === cutTile ? 'just-cut' : ''}`} />;
           })}
         </div>
       ))}

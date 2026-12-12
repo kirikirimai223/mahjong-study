@@ -278,7 +278,8 @@ export function ReviewPage() {
           {/* 上から 卓 → 局面の切り替え → AIの評価（卓とボタンは局面・局で動かない） */}
           <div className={`rv-stage ${loading ? 'loading' : ''}`} ref={stageRef} aria-busy={loading}>
           <ReviewTable frame={cur} names={names} setup={replay.log!.setup} randomized={round!.randomized_seats}
-            view={viewOf(cur)} naga={nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType} />
+            view={viewOf(cur)} naga={nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
+            afterDiscard={seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter)} />
           <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)}
             rounds={ordered} roundId={id!} toRound={toRound}>{optsNode}</ReviewNav>
           {naga ? (
