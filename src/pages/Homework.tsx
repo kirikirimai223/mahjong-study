@@ -1,13 +1,16 @@
 // 宿題リスト（Things 3 風）：次の勉強会までにやること。済みは人ごと
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE } from '../components/motion';
 import { useMember } from '../lib/auth';
-import { addHomework, deleteHomework, dueText, loadHomework, setDone, targetSession, type Homework as Hw, type HomeworkData } from '../lib/homework';
+import { deleteHomework, dueText, loadHomework, setDone, targetSession, type Homework as Hw, type HomeworkData } from '../lib/homework';
 import { errorText } from '../lib/supabase';
 import { useConfirm } from '../lib/useConfirm';
 import { fmtDate } from './Sessions';
+
+// シートは開いたときだけ読み込む（Base UI の Drawer を最初の読み込みに入れない）
+const AddSheet = lazy(() => import('../components/AddHomeworkSheet'));
 
 const CONFETTI = Array.from({ length: 12 }, (_, i) => ({ a: (i / 12) * Math.PI * 2, d: 40 + (i % 3) * 18 }));
 
@@ -16,6 +19,8 @@ export function Homework() {
   const [data, setData] = useState<HomeworkData | null>(null);
   const [err, setErr] = useState('');
   const [adding, setAdding] = useState(false);
+  // 一度開いたら置いたままにして、閉じるアニメーションを最後まで見せる
+  const [sheetLoaded, setSheetLoaded] = useState(false);
   const { confirm, isArmed } = useConfirm();
   const reload = () => loadHomework(me.id).then(setData, (e) => setErr(errorText(e)));
   useEffect(() => { reload(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -109,44 +114,8 @@ export function Homework() {
           </ul>
         </section>
       ))}
-      <AnimatePresence>
-        {adding && data && <AddSheet sessions={data.sessions} defaultSession={target?.id ?? ''} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />}
-      </AnimatePresence>
-      {!adding && <button className="fab" aria-label="宿題を足す" onClick={() => setAdding(true)}>＋</button>}
+      {data && sheetLoaded && <Suspense fallback={null}><AddSheet open={adding} onOpenChange={setAdding} sessions={data.sessions} defaultSession={target?.id ?? ''} onSaved={() => { setAdding(false); reload(); }} /></Suspense>}
+      {!adding && <button className="fab" aria-label="宿題を足す" onClick={() => { setSheetLoaded(true); setAdding(true); }}>＋</button>}
     </main>
-  );
-}
-
-const TAGS = ['押し引き', '手組み', '鳴き判断', '立直判断', '守備', '読むもの', 'その他'];
-
-function AddSheet({ sessions, defaultSession, onClose, onSaved }: { sessions: HomeworkData['sessions']; defaultSession: string; onClose: () => void; onSaved: () => void }) {
-  const [title, setTitle] = useState('');
-  const [tag, setTag] = useState('');
-  const [due, setDue] = useState('');
-  const [sid, setSid] = useState(defaultSession);
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!title.trim()) return;
-    setBusy(true);
-    try { await addHomework({ title: title.trim(), tag, due_on: due || null, session_id: sid || null, round_id: null, position_key: null }); onSaved(); }
-    catch (e2) { setErr(errorText(e2)); setBusy(false); }
-  }
-  return (
-    <>
-      <motion.div className="sheet-dim" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
-      <motion.form className="sheet card stack" onSubmit={submit} initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} transition={{ duration: 0.3, ease: EASE }}>
-        <b>宿題を足す</b>
-        <label>やること<input autoFocus required value={title} placeholder="例：東2局の押し引きを自分で考えてくる" onChange={(e) => setTitle(e.target.value)} /></label>
-        <div className="chips">{TAGS.map((t) => <button type="button" key={t} className={`chip ${tag === t ? 'on' : ''}`} onClick={() => setTag(tag === t ? '' : t)}>{t}</button>)}</div>
-        <div className="grid4">
-          <label>勉強会<select value={sid} onChange={(e) => setSid(e.target.value)}><option value="">決めない</option>{sessions.map((s) => <option key={s.id} value={s.id}>{fmtDate(s.held_on)} {s.title}</option>)}</select></label>
-          <label>期限<input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
-        </div>
-        <div className="row between"><button type="button" onClick={onClose}>やめる</button><button className="primary" disabled={busy || !title.trim()}>{busy ? '保存中…' : '足す'}</button></div>
-        {err && <p className="bad small">{err}</p>}
-      </motion.form>
-    </>
   );
 }
