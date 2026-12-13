@@ -15,6 +15,7 @@ import { Quiz } from './pages/Quiz';
 import { Live } from './pages/Live';
 import { Logo } from './components/Logo';
 import { MotionRoot } from './components/motion';
+import { ToastHost } from './components/ui';
 
 /** ⌘K（Ctrl+K）でどこからでも「まとめて探す」を開く */
 function useSearchShortcut(on: boolean) {
@@ -71,11 +72,13 @@ function Shell() {
 export default function App() {
   return (
     <MotionRoot>
-      <AuthProvider>
-        <BrowserRouter>
-          <Shell />
-        </BrowserRouter>
-      </AuthProvider>
+      <ToastHost>
+        <AuthProvider>
+          <BrowserRouter>
+            <Shell />
+          </BrowserRouter>
+        </AuthProvider>
+      </ToastHost>
     </MotionRoot>
   );
 }
