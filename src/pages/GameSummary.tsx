@@ -115,6 +115,7 @@ function PlayerCard({ seat, me, name, result, s }: { seat: number; me: number; n
   const g = result?.seats[seat];
   const uo = result?.umaoka[seat];
   const u = ptUnit(s?.unit);
+  const ev = s?.lossBadRate != null;
   return (
     <div className="gs-card">
       <div className="gs-who">
@@ -128,12 +129,19 @@ function PlayerCard({ seat, me, name, result, s }: { seat: number; me: number; n
         <div className="gs-badge"><small>類似度</small><b className="num">{fmt(s?.similarity)}</b></div>
         <dl className="gs-stats">
           <div><dt>一致率</dt><dd className="num">{fmt(s?.accuracy, '%')}</dd></div>
-          <div><dt>損失悪手率</dt><dd className="num">{fmt(s?.lossBadRate, '%')}</dd></div>
-          <div><dt>平均悪手確信度</dt><dd className="num">{fmt(s?.meanBadConf, '%')}</dd></div>
-          <div><dt>累計予測損失</dt><dd className="num">{fmt(s?.totalLoss, u)}</dd></div>
-          <div><dt>予測損失／判断</dt><dd className="num">{fmt(s?.lossPerDecision, u, 2)}</dd></div>
-          <div className="dim"><dt>類似度（素）</dt><dd className="num">{fmt(s?.similarityRaw)}</dd></div>
-          <div className="dim"><dt>打牌推奨度悪手率</dt><dd className="num">{fmt(s?.recBadRate, '%')}</dd></div>
+          {ev ? (
+            <>
+              <div><dt>損失悪手率</dt><dd className="num">{fmt(s?.lossBadRate, '%')}</dd></div>
+              <div><dt>平均悪手確信度</dt><dd className="num">{fmt(s?.meanBadConf, '%')}</dd></div>
+              <div><dt>累計予測損失</dt><dd className="num">{fmt(s?.totalLoss, u)}</dd></div>
+              <div><dt>予測損失／判断</dt><dd className="num">{fmt(s?.lossPerDecision, u, 2)}</dd></div>
+              <div className="dim"><dt>類似度（素）</dt><dd className="num">{fmt(s?.similarityRaw)}</dd></div>
+              <div className="dim"><dt>打牌推奨度悪手率</dt><dd className="num">{fmt(s?.recBadRate, '%')}</dd></div>
+            </>
+          ) : (
+            // 損失の見積もりの無いAI（Miai・極雀・epsilon、前の版のNAGA）：悪手は「実際の打牌の評価が5%未満」
+            <div><dt>悪手率</dt><dd className="num">{fmt(s?.recBadRate, '%')}</dd></div>
+          )}
         </dl>
       </div>
       {g && (
@@ -152,11 +160,13 @@ function PlayerCard({ seat, me, name, result, s }: { seat: number; me: number; n
 
 function Compare({ result, me, nameOf, statOf }: { result: GameResult | null; me: number; nameOf: (s: number) => string; statOf: (s: number) => AiSummary | undefined }) {
   const seats = [0, 1, 2, 3].sort((a, b) => (result ? result.rank[a] - result.rank[b] : a - b));
+  // 損失の見積もりの無いAIでは、損失の列を出さず「悪手率」だけにする
+  const ev = seats.some((s) => statOf(s)?.lossBadRate != null);
   return (
     <div className="gs-compare">
       <table>
         <thead>
-          <tr><th className="pl">プレイヤー</th><th>順位</th><th>ウマオカ込</th><th className="hi">類似度</th><th>一致率</th><th>損失悪手率</th><th>累計予測損失</th><th>平均悪手確信度</th><th>類似度（素）</th><th>打牌推奨度悪手率</th></tr>
+          <tr><th className="pl">プレイヤー</th><th>順位</th><th>ウマオカ込</th><th className="hi">類似度</th><th>一致率</th>{ev ? <><th>損失悪手率</th><th>累計予測損失</th><th>平均悪手確信度</th><th>類似度（素）</th><th>打牌推奨度悪手率</th></> : <th>悪手率</th>}</tr>
         </thead>
         <tbody>
           {seats.map((s) => {
@@ -170,11 +180,15 @@ function Compare({ result, me, nameOf, statOf }: { result: GameResult | null; me
                 <td className={`num ${uo != null && uo < 0 ? 'bad' : 'good'}`}>{signed(uo)}</td>
                 <td className="num hi">{has ? fmt(x!.similarity) : '―'}</td>
                 <td className="num">{has ? fmt(x!.accuracy, '%') : '―'}</td>
-                <td className="num">{has ? fmt(x!.lossBadRate, '%') : '―'}</td>
-                <td className="num">{has ? fmt(x!.totalLoss, ptUnit(x!.unit)) : '―'}</td>
-                <td className="num">{has ? fmt(x!.meanBadConf, '%') : '―'}</td>
-                <td className="num dim">{has ? fmt(x!.similarityRaw) : '―'}</td>
-                <td className="num dim">{has ? fmt(x!.recBadRate, '%') : '―'}</td>
+                {ev ? (
+                  <>
+                    <td className="num">{has ? fmt(x!.lossBadRate, '%') : '―'}</td>
+                    <td className="num">{has ? fmt(x!.totalLoss, ptUnit(x!.unit)) : '―'}</td>
+                    <td className="num">{has ? fmt(x!.meanBadConf, '%') : '―'}</td>
+                    <td className="num dim">{has ? fmt(x!.similarityRaw) : '―'}</td>
+                    <td className="num dim">{has ? fmt(x!.recBadRate, '%') : '―'}</td>
+                  </>
+                ) : <td className="num">{has ? fmt(x!.recBadRate, '%') : '―'}</td>}
               </tr>
             );
           })}

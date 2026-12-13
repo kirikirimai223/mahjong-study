@@ -17,7 +17,7 @@ export type GameResult = {
   seats: SeatGame[];
   /** 点数の推移：各局の始まりと、終わり */
   timeline: { label: string; scores: number[] }[];
-  /** 南四局（またはそれより後）まで入っているか */
+  /** 南四局（またはそれより後）まで入っているか、だれかが飛んだか */
   finished: boolean;
 };
 
@@ -82,7 +82,7 @@ export function gameResult(jsons: TenhouJson[]): GameResult | null {
   const umaoka = final.map((p, s) => (four ? Math.round(((p - 30000) / 1000 + UMA[rank[s] - 1]) * 10) / 10 : null));
   timeline.push({ label: '終局', scores: final });
   const last = logs[logs.length - 1].setup.kyoku;
-  return { names: [...logs[0].meta.names], final, rank, umaoka, seats, timeline, finished: last >= 7 };
+  return { names: [...logs[0].meta.names], final, rank, umaoka, seats, timeline, finished: last >= 7 || final.some((p) => p < 0) };
 }
 /** 持ち点の高い順（同点は起家に近い方が上） */
 const order = (scores: number[]) => [0, 1, 2, 3].sort((a, b) => scores[b] - scores[a] || a - b);

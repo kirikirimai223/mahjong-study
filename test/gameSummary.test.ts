@@ -59,3 +59,25 @@ describe('対局のまとめ（順位・和了など）', () => {
     expect(g.final[3]).toBe(19500 + 9000 - 1000);
   });
 });
+
+describe('対局のまとめ（Miai・極雀・epsilon）', async () => {
+  const { extractMiai } = await import('../src/lib/miai');
+  const { extractGokujan } = await import('../src/lib/gokujan');
+  const { extractEpsilon } = await import('../src/lib/epsilon');
+  const { miai, toEpsilon } = await import('./epsilonFixture');
+  const gk = JSON.parse(gunzipSync(readFileSync(new URL('./gokujan-review.json.gz', import.meta.url))).toString());
+  const cases = [['Miai', extractMiai(miai)], ['極雀', extractGokujan(gk, 'x')], ['epsilon', extractEpsilon(toEpsilon(miai))]] as const;
+  for (const [name, sum] of cases) {
+    it(`${name}：類似度・一致率・打牌推奨度悪手率を出し、損失の値は無し`, () => {
+      const list = sum.kyokus.map((kyoku) => ({ types: sum.types, kyoku }));
+      const seat = analyzedSeats(list, sum.types[0])[0];
+      expect(seat).toBeDefined();
+      const s = aiSummary(list, seat)[0];
+      expect(s.n).toBeGreaterThan(0);
+      expect(s.similarity!).toBeGreaterThanOrEqual(s.accuracy!);
+      expect(s.similarityRaw).toBe(s.similarity);
+      expect(s.recBadRate).not.toBeNull();
+      expect([s.lossBadRate, s.meanBadConf, s.totalLoss]).toEqual([null, null, null]);
+    });
+  }
+});
