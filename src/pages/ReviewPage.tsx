@@ -13,6 +13,7 @@ import { ACTION_NAME, BAD_P, bestOf, callBad, callMiss, decisionBad, decisionMis
 import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
 import { NagaImport } from './SessionDetail';
+import { GameSummary } from './GameSummary';
 
 type Position = { id: string; seat: number; discard_index: number; conclusion: string; conclusion_by: string | null; updated_at: string };
 type Comment = { id: string; position_id: string | null; author_id: string; speaker: string; body: string; tags: string[]; created_at: string };
@@ -242,6 +243,34 @@ export function ReviewPage() {
     return c ? [{ i, kind: '鳴', p: markP(c.opts[nagaType]?.[c.real] ?? 0, c.loss?.[nagaType], callBad(c, nagaType)) }] : [];
   }) : [];
   const toRound = (r: { id: string }, end = false) => navigate(`/rounds/${r.id}/review${end ? '?p=end' : ''}`);
+  // 対局のまとめ（半荘の結果発表）。?sum=1 で開く（最後の局の「次局」と、上の「結果へ」から）
+  const showSummary = params.get('sum') === '1';
+  const openSummary = () => setParams((q) => { const n = new URLSearchParams(q); n.set('sum', '1'); return n; });
+  const closeSummary = useCallback(() => setParams((q) => { const n = new URLSearchParams(q); n.delete('sum'); return n; }, { replace: true }), [setParams]);
+  const hasAi = !!data && Object.values(data.ai).some(Boolean);
+  /** 指摘を復習する：その家・そのAIの最初の悪手（無ければAIと違った判断）へ。自分をその家、基準をそのAIにする */
+  const reviewFrom = (seat: number, type: string) => {
+    if (!data) return;
+    chooseSeat(seat);
+    savePrefs({ type });
+    if (naga) { const i = naga.types.indexOf(type); if (i >= 0) setNagaType(i); }
+    const pick = (bad: boolean) => {
+      for (const r of ordered) {
+        const n = data.ai[r.id];
+        const ti = n?.types.indexOf(type) ?? -1;
+        if (!n || ti < 0) continue;
+        const hits = [
+          ...n.kyoku.decisions.filter((d) => d.seat === seat && (bad ? decisionBad(d, ti) : decisionMisses(d, ti).length > 0)).map((d) => ({ s: d.seat, i: d.discardIndex })),
+          ...(n.kyoku.calls ?? []).filter((c) => c.seat === seat && (bad ? callBad(c, ti) : callMiss(c, ti))).map((c) => ({ s: c.from, i: c.discardIndex })),
+        ];
+        if (hits.length) return { r, h: hits[0] };
+      }
+      return null;
+    };
+    const f = pick(true) ?? pick(false);
+    if (f) navigate(`/rounds/${f.r.id}/review?p=${posKey(f.h.s, f.h.i)}`);
+    else closeSummary();
+  };
   const back = data?.sessionId ? `/sessions/${data.sessionId}` : '/';
   const setup = replay && 'log' in replay ? replay.log!.setup : null;
   const titleNode = cur && setup ? (
@@ -265,7 +294,7 @@ export function ReviewPage() {
 
   return (
     <main className="review">
-      <p className="row between"><Link to={back}>← 勉強会</Link><Link to={`/rounds/${rid ?? id}`}>この局の入力へ</Link></p>
+      <p className="row between"><Link to={back}>← 勉強会</Link><span className="row">{hasAi && <button className="link" onClick={openSummary}>対局のまとめ</button>}<Link to={`/rounds/${rid ?? id}`}>この局の入力へ</Link></span></p>
       {err && <p className="bad">{err}</p>}
       {round && <h2>{label}の振り返り <small className="quiet">{round.summary}</small></h2>}
       {round && !round.tenhou_json && (
@@ -281,13 +310,16 @@ export function ReviewPage() {
             view={viewOf(cur)} naga={nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
             afterDiscard={seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter)} />
           <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)}
-            rounds={ordered} roundId={id!} toRound={toRound}>{optsNode}</ReviewNav>
+            rounds={ordered} roundId={id!} toRound={toRound} onSummary={hasAi ? openSummary : undefined}>{optsNode}</ReviewNav>
           {naga ? (
             <NagaPanel head={titleNode} naga={naga} frame={cur} decision={seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} type={nagaType} setType={chooseType}
               showHand={viewOf(cur) !== cur.seat} calls={(callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter)}
               names={names} order={typeOrder} setOrder={chooseOrder} />
           ) : <div className="card rv-top">{titleNode}</div>}
           </div>
+          {cur.end && hasAi && ordered[ordered.length - 1]?.id === rid && (
+            <button className="primary wide gs-open" onClick={openSummary}>対局のまとめを見る</button>
+          )}
           {!naga && (
             <details className="card naga-none" open={!!nagaMsg}>
               <summary><b>AIの評価</b> <small className="quiet">この局にはまだ取り込まれていません（開いてNAGA・極雀・MiaiのURLを貼る）</small></summary>
@@ -323,6 +355,11 @@ export function ReviewPage() {
       {round && (
         <PositionNotes key={rid} roundId={rid!} seat={null} discardIndex={null} position={undefined} comments={comments} members={members}
           meId={me.id} meName={me.display_name} onChanged={loadNotes} title="この局全体" />
+      )}
+      {showSummary && data && hasAi && (
+        <GameSummary rounds={ordered} ai={data.ai} me={round?.editor.me ?? 0} types={sortTypes(allTypes(data), typeOrder)}
+          initialType={naga?.types[nagaType] ?? loadPrefs().type} initialSeat={seatFilter === 'all' ? null : seatFilter}
+          onClose={closeSummary} onStart={() => ordered[0] && navigate(`/rounds/${ordered[0].id}/review`)} onReview={reviewFrom} />
       )}
     </main>
   );
