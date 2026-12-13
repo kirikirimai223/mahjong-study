@@ -49,12 +49,15 @@ export type NagaDecision = {
   loss?: (NagaLoss | null)[];
   /** タイプごとの、牌ごとの予測損失（pt）。損失の見積もりがあるタイプだけ */
   lossDist?: (Record<string, number> | null)[];
+  /** タイプごとの、素の推奨度（補正前）での [実際の打牌, 推奨打牌] の評価。損失の見積もりがあるタイプだけ（類似度（素）・打牌推奨度悪手率のもと） */
+  rawP?: ([number, number] | null)[];
 };
 /**
  * NAGAの損失の見積もり（予測損失・損失悪手）。pt は表示の単位（アナンタ・ニシキは段位pt、ウロボロスはその配分の pt）。
  * 損失の見積もりがあるタイプでは、dist・top・realP は補正推奨度（予測損失で補正した推奨度）になる
  */
-export type NagaLoss = { pt: number; bad: boolean };
+/** conf：悪手確信度（0〜1。この版より前に取り込んだものには無い） */
+export type NagaLoss = { pt: number; bad: boolean; conf?: number };
 /** 打牌に対する、ほかの家の鳴きの判断 */
 export type NagaCall = {
   /** 鳴ける家 */
@@ -129,7 +132,7 @@ function evalReader(report: Report, keys: string[]) {
       const [adj, , conf, l] = v.map((x) => x / scale);
       // 損失悪手：予測損失が下限以上で、その予測が確か（確信度が線以上）。補正推奨度で決める形のタイプは、補正推奨度が線未満
       const bad = rule.loss_ge != null && rule.conf_ge != null ? l >= rule.loss_ge && conf >= rule.conf_ge : rule.adj_lt != null ? adj < rule.adj_lt && l > 0 : false;
-      return { pt: pt(v[3]), bad };
+      return { pt: pt(v[3]), bad, conf: Math.round(conf * 1000) / 1000 };
     };
     /** 打牌の補正推奨度（赤五・立直の分を牌ごとに足す）と、牌ごとの予測損失（その牌の打ち方のうち補正推奨度がいちばん高いもの） */
     const dahai = (e: Entry, ti: number) => {
@@ -228,6 +231,8 @@ export function extractNaga(report: Report, reportId: string): NagaSummary {
         };
         // 評価の分布は実際の打牌の評価を出すのにだけ使う
         (pending[actor] as NagaDecision & { _d?: (Map<string, number> | null)[] })._d = dists;
+        // 損失の見積もりがあるタイプは、素の推奨度も実際の打牌が分かるまで持っておく
+        if (adj.some(Boolean)) (pending[actor] as NagaDecision & { _raw?: (Map<string, number> | null)[] })._raw = keys.map((_, ti) => (adj[ti] ? distribution(e, ti) : null));
         if (e.kan) { pending[actor]!.kan = e.kan.map((o) => toOpts(o, KAN_KEY)); pending[actor]!.realKan = 'skip'; }
         if (hasEval) {
           const loss = keys.map((_, ti) => ev[ti]?.loss(e.eval_real?.[ti]) ?? null);
@@ -241,11 +246,13 @@ export function extractNaga(report: Report, reportId: string): NagaSummary {
           carry[actor] = null;
         }
       } else if (m.type === 'dahai' && actor >= 0) {
-        const d = pending[actor] as (NagaDecision & { _d?: (Map<string, number> | null)[] }) | null;
+        const d = pending[actor] as (NagaDecision & { _d?: (Map<string, number> | null)[]; _raw?: (Map<string, number> | null)[] }) | null;
         if (d) {
           if (!d.real) d.real = m.pai ?? '';
-          d.realP = (d._d ?? []).map((dist) => (dist ? Math.round((dist.get(kindKey(d.real)) ?? 0) * 1000) / 1000 : null));
-          delete d._d;
+          const r3 = (v: number | undefined) => Math.round((v ?? 0) * 1000) / 1000;
+          d.realP = (d._d ?? []).map((dist) => (dist ? r3(dist.get(kindKey(d.real))) : null));
+          if (d._raw) d.rawP = d._raw.map((raw, ti) => (raw ? [r3(raw.get(kindKey(d.real))), r3(d.pred[ti] ? raw.get(kindKey(d.pred[ti]!)) : undefined)] : null));
+          delete d._d; delete d._raw;
           kyoku.decisions.push(d);
         }
         pending[actor] = null;
@@ -388,6 +395,7 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       base.kan = pad(d.kan, null, off, len, cur ? base.kan : undefined);
       if (d.loss || base.loss) base.loss = pad(d.loss, null, off, len, cur ? base.loss : undefined);
       if (d.lossDist || base.lossDist) base.lossDist = pad(d.lossDist, null, off, len, cur ? base.lossDist : undefined);
+      if (d.rawP || base.rawP) base.rawP = pad(d.rawP, null, off, len, cur ? base.rawP : undefined);
       if (d.realRiichi) base.realRiichi = true;
       if (d.realKan && d.realKan !== 'skip') base.realKan = d.realKan; else base.realKan ??= d.realKan;
       decisions.set(key, base);
@@ -409,6 +417,7 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       d.pred[i] ??= null; d.realP[i] ??= null; d.top[i] ??= []; d.riichi[i] ??= null; d.dist![i] ??= {}; d.kan![i] ??= null;
       if (d.loss) d.loss[i] ??= null;
       if (d.lossDist) d.lossDist[i] ??= null;
+      if (d.rawP) d.rawP[i] ??= null;
     }
     if (!d.kan!.some(Boolean)) delete d.kan;
   }

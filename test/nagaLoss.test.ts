@@ -8,6 +8,8 @@ import { callBad, decisionBad, discardBad, extractNaga, matchStats, mergeNaga } 
 const report = JSON.parse(gunzipSync(readFileSync(new URL('./naga-eval-report.json.gz', import.meta.url))).toString());
 const s = extractNaga(report, 'x');
 const k = s.kyokus[0];
+/** 悪手確信度（conf）を除いた、予測損失と損失悪手だけ */
+const pb = (l: (import('../src/lib/naga').NagaLoss | null)[] | undefined) => l?.map((x) => x && { pt: x.pt, bad: x.bad });
 
 describe('NAGAの損失の見積もり（損失悪手・予測損失・補正推奨度）', () => {
   it('タイプごとの予測損失の単位を読む。ウロボロスは自分の配分の pt', () => {
@@ -21,7 +23,7 @@ describe('NAGAの損失の見積もり（損失悪手・予測損失・補正推
     // 素の推奨度ではほぼ南の一択だが、補正後は損の小さい北・9萬にも分かれる
     expect(d0.top[1].map((c) => c.tile)).toEqual(['S', 'N', '9m']);
     expect(d0.realP[1]).toBe(0.396);
-    expect(d0.loss).toEqual([{ pt: 0, bad: false }, { pt: 0, bad: false }, { pt: 0, bad: false }]);
+    expect(pb(d0.loss)).toEqual([{ pt: 0, bad: false }, { pt: 0, bad: false }, { pt: 0, bad: false }]);
     // 牌ごとの予測損失（段位pt）
     expect(d0.lossDist![1]!.N).toBe(0.02);
     expect(d0.lossDist![1]!['5m']).toBe(1.28);
@@ -30,7 +32,8 @@ describe('NAGAの損失の見積もり（損失悪手・予測損失・補正推
     // 北家の立直宣言の7索：アナンタは2.66段位pt損と見るが確かではない、ウロボロスは損失悪手
     const d = k.decisions.find((x) => x.seat === 3 && x.discardIndex === 4)!;
     expect(d.realRiichi).toBe(true);
-    expect(d.loss).toEqual([null, { pt: 2.66, bad: false }, { pt: 2.07, bad: true }]);
+    expect(pb(d.loss)).toEqual([null, { pt: 2.66, bad: false }, { pt: 2.07, bad: true }]);
+    expect(d.loss![2]!.conf).toBeGreaterThanOrEqual(0.95);
     expect([decisionBad(d, 1), decisionBad(d, 2)]).toEqual([false, true]);
     expect(discardBad(d, 2)).toBe(true);
     // ニシキ（v2.2）は立直しない打牌にだけ損失の見積もりがあるので、ここは推奨度5%未満の決め方のまま
@@ -39,7 +42,7 @@ describe('NAGAの損失の見積もり（損失悪手・予測損失・補正推
   });
   it('鳴きの判断にも損失の見積もりが付く', () => {
     expect(k.calls!.length).toBe(12);
-    expect(k.calls![0].loss).toEqual([null, { pt: 0, bad: false }, { pt: 0, bad: false }]);
+    expect(pb(k.calls![0].loss)).toEqual([null, { pt: 0, bad: false }, { pt: 0, bad: false }]);
     expect(k.calls!.every((c) => !callBad(c, 1))).toBe(true);
   });
   it('一致率・悪手率は損失悪手で数え、平均予測損失のもとも足す', () => {
@@ -53,7 +56,7 @@ describe('NAGAの損失の見積もり（損失悪手・予測損失・補正推
     expect(m.types).toEqual(['極雀', 'ニシキ', 'アナンタ', 'ウロボロス']);
     expect(m.kyoku.lossUnit).toEqual([null, '段位pt', '段位pt', 'pt（+90/+10/-30/-70）']);
     const d = m.kyoku.decisions.find((x) => x.seat === 3 && x.discardIndex === 4)!;
-    expect(d.loss).toEqual([null, null, { pt: 2.66, bad: false }, { pt: 2.07, bad: true }]);
+    expect(pb(d.loss)).toEqual([null, null, { pt: 2.66, bad: false }, { pt: 2.07, bad: true }]);
   });
 });
 

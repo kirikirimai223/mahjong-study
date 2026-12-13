@@ -15,9 +15,11 @@ export function sevColor(p: number | null | undefined) {
   return '#84cc16';
 }
 
-export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, toRound, children }: {
+export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, toRound, onSummary, children }: {
   children?: ReactNode; count: number; curIndex: number; go: (i: number) => void;
   marks: Mark[]; own: number[]; rounds: R[]; roundId: string; toRound: (r: R, end?: boolean) => void;
+  /** 最後の局で「次局」の代わりに出す、対局のまとめを開く */
+  onSummary?: () => void;
 }) {
   const here = rounds.findIndex((r) => r.id === roundId);
   const prevR = here > 0 ? rounds[here - 1] : undefined;
@@ -59,7 +61,7 @@ export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, to
         {btn('›', '1手', '次', curIndex < last ? () => go(curIndex + 1) : null, 's')}
         {btn('›|', '自分', '次の自分の判断', nextOwn != null ? () => go(nextOwn) : null, 'o')}
         {btn('◆›', '違う', '次のAIと違う局面', nextMiss != null ? () => go(nextMiss) : null, 'm')}
-        {btn('»', '次局', '次の局', nextR ? () => toRound(nextR) : null, 'r')}
+        {nextR || !onSummary || here < 0 ? btn('»', '次局', '次の局', nextR ? () => toRound(nextR) : null, 'r') : btn('»', '結果', '対局のまとめ', onSummary, 'r gs')}
       </div>
       {children}
     </div>
