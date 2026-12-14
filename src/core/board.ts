@@ -393,18 +393,16 @@ function shuffle<T>(a: T[], random: () => number): T[] {
  * 配牌と倒した手牌（終局の手牌）の両方がある家：ツモの中身 = 倒した手牌 + 手から出した牌 − 配牌。
  * 配牌の牌が、河・副露・倒した手牌のどこにもなければ組めないので、その牌を名指しした BoardError を投げる。
  */
-export function finalHandPool(board: BoardSnapshot, s: Seat, steps: Step[], names?: readonly string[]): Map<Tile, number> {
+export function finalHandPool(board: BoardSnapshot, s: Seat, names?: readonly string[]): Map<Tile, number> {
   const b = board.seats[s];
   const nm = names ? names[s] : `席${s}`;
   const r = board.result;
   const tsumoWinner = r.kind === 'agari' && r.winner === s && r.from === s;
   const out = [...b.hand, ...(tsumoWinner && board.winTile !== undefined ? [board.winTile] : [])];
-  for (const st of steps) {
-    if (st.seat !== s) continue;
-    if (st.kind === 'discard') out.push(b.river[st.river].tile);
-    else if (st.kind === 'call') out.push(...st.meld.own);
-    else if (st.kind === 'kan') out.push(...(st.meld.kind === 'ankan' ? st.meld.tiles : [st.meld.added]));
-  }
+  // 手番の流れ（steps）ではなく河・副露を全部数える。入力チェックでは手番が途中で合わなくなっていることがあり、
+  // そこで止まった steps で数えると、その先の河や副露の牌を「どこにもない」と誤って知らせてしまう
+  out.push(...b.river.map((r) => r.tile));
+  for (const m of b.melds) out.push(...(m.kind === 'ankan' ? m.tiles : m.kind === 'kakan' ? [m.added] : m.own));
   const pool = multiset(out);
   const missing: Tile[] = [];
   for (const t of b.haipai ?? []) if (!takeFrom(pool, t)) missing.push(t);
@@ -437,7 +435,7 @@ export function reconstruct(board: BoardSnapshot, opts: ReconstructOptions = {},
     const nm = names ? names[s] : `席${s}`;
     if (hasTiles(b.haipai)) {
       if (b.haipai!.length !== 13) throw new BoardError(s, `${nm}の手牌（開始時）が${b.haipai!.length}枚（13枚のはず）`);
-      const pool = hasTiles(b.hand) ? finalHandPool(board, s, steps, names) : undefined;
+      const pool = hasTiles(b.hand) ? finalHandPool(board, s, names) : undefined;
       return forwardPlan(board, s, steps, pool, random, names);
     }
     if (hasTiles(b.hand) || (s === tsumoWinner && b.melds.length === 4)) return backwardPlan(board, s, steps, random);

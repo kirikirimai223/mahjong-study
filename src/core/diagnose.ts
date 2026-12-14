@@ -130,13 +130,17 @@ export function diagnose(board: BoardSnapshot, names: readonly string[], opts: D
   // 5b. 配牌から順に追って、手出しした牌が手の中にない所
   if (meldOk) {
     const steps = replayTurns(board, false);
+    let turnsOk = true;
+    try { replayTurns(board, true); } catch { turnsOk = false; }
     SEATS.forEach((s) => {
       const b = board.seats[s];
       if (!b.haipai || b.haipai.length !== 13) return;
       // 終局の手牌もある家（写真から入れた局など）は、ツモの中身がその差で決まる。合わない牌はここで名指しする
       if (b.hand.length > 0) {
         try {
-          forwardPlan(board, s, steps, finalHandPool(board, s, steps, names), seededRandom(1), names);
+          const pool = finalHandPool(board, s, names);
+          // 手番が途中で合わないときは、組み立ての確認はしない（その先の牌が余って、別のエラーに見えるので）
+          if (turnsOk) forwardPlan(board, s, steps, pool, seededRandom(1), names);
         } catch (e) {
           if (!(e instanceof BoardError)) throw e;
           const ri = (e as BoardError & { riverIndex?: number }).riverIndex;
