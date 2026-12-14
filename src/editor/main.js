@@ -191,7 +191,7 @@ function fillFinalHand(t) {
 function tapPalette(t) {
   if (state.ui.fillFinal != null) return fillFinalHand(t);
   const c = usedCounts();
-  if ((fillingDraw() ? drawSlotRemaining(t) : fillingHaipai() ? haipaiSlotRemaining(t) : remaining(t, c)) <= 0) return flash(`${tileName(t)}はもう残っていません`);
+  if ((fillingDraw() ? drawSlotRemaining(t) : fillingHaipai() ? haipaiSlotRemaining(t) : fillingRiver() ? riverSlotRemaining(t) : remaining(t, c)) <= 0) return flash(`${tileName(t)}はもう残っていません`);
   const { seat, mode } = state.ui;
   if (mode === 'hand' && !state.ui.selectedHand) {
     const target = state.ui.handTarget;
@@ -1017,6 +1017,19 @@ function haipaiSlotRemaining(t) {
   if (selectedHand && selectedHand.seat === seat) arr[selectedHand.idx] = t; else arr.push(t);
   return remaining(t, usedCounts(board)) + 1;
 }
+/**
+ * 河に置くときの残り枚数。開始時の手牌にある牌を、その家の河に置いても卓の牌は増えない
+ * （例：配牌の西を切った打牌を入れ忘れていた）。その牌もパレットで選べるように、置いたと仮定して数える。
+ */
+function riverSlotRemaining(t) {
+  const { seat, selected: sel, riverInsert } = state.ui;
+  const board = structuredClone(buildBoard());
+  const river = board.seats[seat].river;
+  if (sel && sel.seat === seat && riverInsert === 'replace' && river[sel.idx]) river[sel.idx] = { ...river[sel.idx], tile: t };
+  else if (sel && sel.seat === seat && riverInsert === 'before') river.splice(sel.idx, 0, { tile: t });
+  else river.push({ tile: t });
+  return remaining(t, usedCounts(board)) + 1;
+}
 /** その家の河にもう1枚置くと、この局で切れる枚数を超えるなら、その知らせ */
 function riverFullError(seat) {
   const board = buildBoard();
@@ -1030,14 +1043,19 @@ function riverFullError(seat) {
 /** 大きいパレットから卓へドラッグして河を作る入力（河の入力中だけ） */
 const dragOn = () => !!state.ui.dragMode && state.ui.mode === 'river';
 const fillingHaipai = () => state.ui.mode === 'hand' && state.ui.handTarget === 'haipai';
+/** パレットで河に置く（最後に足す・この前に入れる・差し替え）。ツモを入れながら切る入力（手牌から切る）は除く */
+const fillingRiver = () => state.ui.mode === 'river' && !state.ui.riverMove
+  && ((state.ui.riverInsert === 'before' || state.ui.riverInsert === 'replace') && state.ui.selected?.seat === state.ui.seat
+    || (!state.ui.riverInsert && !cutMode(state.ui.seat)));
 const fillingDraw = () => state.ui.mode === 'river' && state.ui.riverInsert === 'draw' && state.ui.selected;
 function paletteHTML() {
   const c = usedCounts();
   const drawSlot = fillingDraw();
   const haipaiSlot = !drawSlot && fillingHaipai();
+  const riverSlot = !drawSlot && !haipaiSlot && fillingRiver();
   const big = dragOn();
   return `<div class="palette ${big ? 'big' : ''}">${PALETTE.map((row) => `<div class="prow">${row.filter((t) => akaOn() || !isRed(t)).map((t) => {
-    const n = state.ui.fillFinal != null ? finalSlotRemaining(t) : drawSlot ? drawSlotRemaining(t) : haipaiSlot ? haipaiSlotRemaining(t) : remaining(t, c);
+    const n = state.ui.fillFinal != null ? finalSlotRemaining(t) : drawSlot ? drawSlotRemaining(t) : haipaiSlot ? haipaiSlotRemaining(t) : riverSlot ? riverSlotRemaining(t) : remaining(t, c);
     return `<button class="pt ${n <= 0 ? 'none-left' : ''}" data-act="pal" data-t="${t}" ${n <= 0 ? 'disabled' : ''}>${tileHTML(t)}<i>${n}</i></button>`;
   }).join('')}</div>`).join('')}</div>`;
 }
