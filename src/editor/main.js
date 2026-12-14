@@ -93,7 +93,9 @@ const changed = () => { if (!destroyed) opts.onChange?.(toData(state)); };
 function commit(fn) {
   history.push(JSON.stringify(state));
   if (history.length > 200) history.shift();
+  const meldBefore = state.seats.map((b) => (usesFinalHand(b) ? meldHandTiles(b) : null));
   fn(state);
+  syncFinalHandMelds(meldBefore);
   state.ui.output = null;
   if (!state.ui.keepClean) state.ui.dirty = true;
   delete state.ui.keepClean;
@@ -162,7 +164,32 @@ function meldKind(called, own, from, seat) {
 }
 
 // ---------- 操作 ----------
+/**
+ * 写真から入れた家の手牌の「?」（終局の手牌が足りない分）を、パレットで選んだ牌で埋める。
+ * 副露を消す前の版で、消した副露の牌が手牌に戻らなかったデータもこれで直せる。
+ */
+/** 終局の手牌の「?」に入れるときの残り枚数（開始時の手牌にある牌は、手牌に残していても卓の牌は増えない） */
+function finalSlotRemaining(t) {
+  const board = structuredClone(buildBoard());
+  board.seats[state.ui.fillFinal].hand.push(t);
+  return remaining(t, usedCounts(board)) + 1;
+}
+function fillFinalHand(t) {
+  const seat = state.ui.fillFinal;
+  const b = state.seats[seat];
+  if (!usesFinalHand(b) || b.hand.length >= handLimit(seat)) { state.ui.fillFinal = null; return render(); }
+  if (finalSlotRemaining(t) <= 0) return flash(`${tileName(t)}はもう残っていません`);
+  commit((st) => {
+    const sb = st.seats[seat];
+    sb.hand = sortTiles([...sb.hand, t]);
+    const left = handLimit(seat) - sb.hand.length;
+    if (left <= 0) st.ui.fillFinal = null;
+    st.ui.flashAfter = left > 0 ? `${st.names[seat]}の手牌に${tileName(t)}を入れました。あと${left}枚` : `${st.names[seat]}の手牌の「?」はすべて埋まりました`;
+  });
+}
+
 function tapPalette(t) {
+  if (state.ui.fillFinal != null) return fillFinalHand(t);
   const c = usedCounts();
   if ((fillingDraw() ? drawSlotRemaining(t) : fillingHaipai() ? haipaiSlotRemaining(t) : remaining(t, c)) <= 0) return flash(`${tileName(t)}はもう残っていません`);
   const { seat, mode } = state.ui;
@@ -354,7 +381,8 @@ function callFollowUp(st, by, meld) {
  */
 function removeCall(st, by, mi) {
   const m = st.seats[by].melds[mi];
-  const follow = (st.seats[by].haipai ?? []).length === 13 ? callFollowUp(st, by, m) : -1;
+  // 写真から入れた家の河は写真のとおりなので、鳴いた後の打牌も残す
+  const follow = (st.seats[by].haipai ?? []).length === 13 && !keepsFinal(st.seats[by]) ? callFollowUp(st, by, m) : -1;
   removeMeld(st, by, mi);
   if (follow >= 0) deleteRiver(st, by, follow);
 }
@@ -385,6 +413,25 @@ function usesFinalHand(b) {
 /** 開始時の手牌を消しても、副露と終局の手牌は残す家（写真から入れた手牌がある） */
 const keepsFinal = (b) => b.hand.length > 0 && !b.handGuessed;
 const finalHandOf = (b) => (b.handGuessed && (b.haipai ?? []).length > 0 ? [] : b.hand);
+/** 副露に手牌から出した牌（チー・ポン・明槓の自分の牌、暗槓の4枚、加槓の1枚） */
+function meldHandTiles(b) {
+  return b.melds.flatMap((m) => (m.kind === 'ankan' ? m.tiles : m.kind === 'kakan' ? [m.added] : m.own));
+}
+/**
+ * 終局の手牌がある家で副露を消した・入れたとき：消した副露の牌は手牌に戻し、入れた副露の牌は手牌から抜く。
+ * 終局の手牌は写真に写っていた「副露していない牌」なので、副露を直しても手牌と副露を合わせた牌は変わらない。
+ */
+function syncFinalHandMelds(before) {
+  state.seats.forEach((b, s) => {
+    if (!before[s] || !usesFinalHand(b)) return;
+    const after = meldHandTiles(b);
+    const added = [...after];
+    const removed = [];
+    for (const t of before[s]) { const i = added.indexOf(t); if (i >= 0) added.splice(i, 1); else removed.push(t); }
+    if (!added.length && !removed.length) return;
+    moveFinalHand(b, removed, added);
+  });
+}
 /** 終局の手牌がある家で、さらに手番を進めたとき（ツモ gain・切った牌や鳴きに使った牌 lose）、終局の手牌も同じだけ動かす */
 function moveFinalHand(b, gain, lose) {
   if (!usesFinalHand(b)) return;
@@ -407,6 +454,7 @@ function handLimit(seat) {
 function focus(seat, mode, extra = {}) {
   state.ui.seat = seat;
   state.ui.mode = mode;
+  state.ui.fillFinal = null;
   state.ui.pendingOwn = [];
   state.ui.ankanNext = false;
   state.ui.riverInsert = null;
@@ -989,7 +1037,7 @@ function paletteHTML() {
   const haipaiSlot = !drawSlot && fillingHaipai();
   const big = dragOn();
   return `<div class="palette ${big ? 'big' : ''}">${PALETTE.map((row) => `<div class="prow">${row.filter((t) => akaOn() || !isRed(t)).map((t) => {
-    const n = drawSlot ? drawSlotRemaining(t) : haipaiSlot ? haipaiSlotRemaining(t) : remaining(t, c);
+    const n = state.ui.fillFinal != null ? finalSlotRemaining(t) : drawSlot ? drawSlotRemaining(t) : haipaiSlot ? haipaiSlotRemaining(t) : remaining(t, c);
     return `<button class="pt ${n <= 0 ? 'none-left' : ''}" data-act="pal" data-t="${t}" ${n <= 0 ? 'disabled' : ''}>${tileHTML(t)}<i>${n}</i></button>`;
   }).join('')}</div>`).join('')}</div>`;
 }
@@ -1519,7 +1567,11 @@ root.addEventListener('click', (ev) => {
     case 'unk': {
       // 手牌の「?」：ツモ牌が入っていない巡を順に選んで、パレットで埋めてもらう
       ev.stopPropagation();
-      if (usesFinalHand(state.seats[seat])) return flash(`${state.names[seat]}の終局の手牌（写真から入れた手牌）が${handLimit(seat) - state.seats[seat].hand.length}枚足りません。写真から読み込み直すか、入力チェックのエラーを確認してください`);
+      if (usesFinalHand(state.seats[seat])) {
+        Object.assign(state.ui, { seat, mode: 'river', fillFinal: seat, selected: null, riverInsert: null, pendingDraw: null, meldPending: null, meldTarget: null, pick: null });
+        render();
+        return flash(`${state.names[seat]}の手牌が${handLimit(seat) - state.seats[seat].hand.length}枚足りません。副露を消したばかりなら、鳴き直すと元に戻ります（鳴いた牌の分）。終局のときに手の中にあった牌が足りないなら、パレットで選んでください`);
+      }
       const turns = missingDrawTurns(buildBoard(), undefined, true)[seat];
       if (!turns.river.length) {
         return flash(turns.kan ? '槓の前のツモ牌が入っていません。副露の槓をタップして「槓の前のツモ」を入れてください'
@@ -1554,7 +1606,7 @@ root.addEventListener('click', (ev) => {
         b.melds = b.melds.filter((m) => !(m.from === o.from && m.riverIndex === o.idx));
         b.melds.push({ kind: o.kind, from: o.from, riverIndex: o.idx, called: r.tile, own: [...o.own] });
         b.river.push({ tile, tsumogiri: false }); // 鳴いた直後はツモがないので手出し
-        moveFinalHand(b, [], [...o.own, tile]);
+        moveFinalHand(b, [], [tile]); // 鳴きに使った牌は commit が副露の差で手牌から抜く
         if (st.ui.pendingDraw && st.ui.pendingDraw.seat === o.seat) st.ui.flashAfter = `鳴いたので、選んでいたツモ（${tileName(st.ui.pendingDraw.tile)}）は取り消しました`;
         st.ui.meldPending = null; st.ui.meldTarget = null; st.ui.pick = null; st.ui.pendingOwn = [];
         st.ui.pendingDraw = null; st.ui.mode = 'river'; st.ui.selected = null;

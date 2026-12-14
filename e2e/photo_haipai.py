@@ -83,6 +83,44 @@ async def main():
         toast = await pg.evaluate(f'() => {SR}.textContent')
         out['guessed_fill'] = '打目の前にツモった牌' in toast
         await shot(pg, 'haipai-guessed')
+
+        # 副露のある家（Cさん）に配牌を入れてから、その副露を消す：鳴きに使った牌は手牌に戻り、河の牌も消えない
+        await pg.evaluate(f'(t) => {{ {H}.state().seats[2].haipai = t; }}', log[4 + 3 * 2])
+        await pg.click('[data-act=pickseat][data-v="2"]'); await pg.click('[data-act=mode][data-v="river"]')
+        st = await pg.evaluate(f'{H}.state()')
+        c = st['seats'][2]; meld = c['melds'][0]; river_n = len(c['river'])
+        await pg.evaluate(f'() => {SR}.querySelector(\'.meld[data-seat="2"][data-idx="0"]\').click()')
+        await pg.evaluate(f'() => {SR}.querySelector(\'[data-act=delmeld]\').click()')
+        st = await pg.evaluate(f'{H}.state()')
+        c2 = st['seats'][2]
+        out['unmeld_hand'] = len(c2['melds']) == 0 and sorted(c2['hand']) == sorted(c['hand'] + meld['own'])
+        out['unmeld_river'] = len(c2['river']) == river_n
+        await pg.click('[data-act=pickseat][data-v="2"]'); await pg.click('[data-act=mode][data-v="river"]')
+        z = await pg.evaluate(f'() => {SR}.querySelectorAll(\'.hand-zone[data-seat="2"] .unknown\').length')
+        # 鳴いた牌（相手の河の牌）の分だけ1枚足りない。鳴き直せば埋まる
+        out['unmeld_unknown'] = z == 1
+        await shot(pg, 'haipai-unmeld')
+        # 鳴き直す：鳴かれた牌をタップ → 手牌から使う牌を選ぶ →「チーで確定」→ 鳴いた後に切った牌（そのまま）
+        await pg.click('[data-act=mode][data-v="meld"]')
+        await pg.dispatch_event(f'[data-act=river][data-seat="{meld["from"]}"][data-idx="{meld["riverIndex"]}"]', 'click')
+        for t in meld['own']:
+            await pg.evaluate(f'(t) => {{ const z = {SR}.querySelector(\'.hand-zone[data-seat="2"]\'); [...z.querySelectorAll(\'[data-act=mpick]:not(.picked)\')].find((e) => Number(e.dataset.t) === t).click(); }}', t)
+        await pg.click('[data-act=meldconfirm]')
+        st = await pg.evaluate(f'{H}.state()')
+        c3 = st['seats'][2]
+        out['remeld'] = len(c3['melds']) == 1 and sorted(c3['hand']) == sorted(c['hand'])
+        issues = await pg.evaluate(f'() => {SR}.querySelector(".issues")?.innerText ?? ""')
+        out['remeld_clean'] = '要確認' not in issues or issues
+
+        # 前の版で副露を消して、手牌が足りなくなったデータ：「?」をタップしてパレットで埋められる
+        lost = sorted(c['hand'])[:3]
+        await pg.evaluate(f'(n) => {{ const b = {H}.state().seats[2]; b.hand = b.hand.slice().sort((a, z) => a - z).slice(n); }}', 3)
+        await pg.click('[data-act=pickseat][data-v="2"]'); await pg.click('[data-act=mode][data-v="river"]')
+        await pg.evaluate(f'() => {SR}.querySelector(\'.hand-zone[data-seat="2"] .unknown\').click()')
+        for t in lost:
+            await pg.click(f'[data-act=pal][data-t="{t}"]'); await pg.wait_for_timeout(100)
+        st = await pg.evaluate(f'{H}.state()')
+        out['refill'] = sorted(st['seats'][2]['hand']) == sorted(c['hand'])
         out['errs'] = errs
         await b.close()
     print(json.dumps(out, ensure_ascii=False))
