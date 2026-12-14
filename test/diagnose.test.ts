@@ -4,6 +4,7 @@ import { logToBoard } from '../src/core/board';
 import { diagnose, expectedRiverCounts, riverLimits, seatCounts } from '../src/core/diagnose';
 import { replayTurns } from '../src/core/board';
 import { SAMPLE_URL, KAN_URL, RINSHAN_URL, CHANKAN_URL } from './fixtures';
+import type { BoardSnapshot } from '../src/core/types';
 
 const load = (u: string) => { const l = parseTenhou(u); return { board: logToBoard(l), names: l.meta.names }; };
 
@@ -311,5 +312,23 @@ describe('河の枚数の上限', () => {
     board.seats[west].river = Array.from({ length: 18 }, () => ({ tile: 41, tsumogiri: true }));
     const issue = diagnose(board, names, { resultEntered: false }).find((i) => i.area === 'river' && i.seat === west && i.message.includes('17枚まで'));
     expect(issue).toMatchObject({ seat: west, area: 'river', index: 17 });
+  });
+});
+
+describe('写真から入れた局（終局の手牌あり）で、手番が途中で合わないとき', () => {
+  // 実際の局（2回のポンで南家が飛ばされ、東家の白でロン）。東家の河に白が2枚・1筒のポンが仮の位置のままで、手番が合っていない
+  const seats = [{"haipai": [15, 16, 17, 18, 32, 34, 36, 38, 39, 41, 44, 45, 45], "river": [{"tile": 39}, {"tile": 43, "calledBy": 2}, {"tile": 29}, {"tile": 44}, {"tile": 32}, {"tile": 41}, {"tile": 27}, {"tile": 45}, {"tile": 21, "calledBy": 2}, {"draw": 45, "tile": 45, "tsumogiri": true}], "melds": [], "hand": [15, 15, 16, 17, 18, 19, 25, 26, 34, 35, 36, 37, 38]}, {"haipai": [14, 22, 23, 24, 24, 24, 33, 34, 35, 36, 38, 42, 42], "river": [{"tile": 29}, {"tile": 11}, {"tile": 19}, {"tile": 46}, {"tile": 46}, {"tile": 26}], "melds": [], "hand": [14, 22, 23, 24, 24, 24, 33, 34, 35, 36, 38, 42, 42]}, {"haipai": [16, 17, 18, 21, 21, 22, 32, 34, 38, 42, 42, 43, 43], "river": [{"tile": 11}, {"tile": 31, "tsumogiri": false}, {"tile": 26}, {"tile": 25}, {"tile": 41}, {"tile": 38, "tsumogiri": false}, {"tile": 29, "calledBy": 3}, {"tile": 22, "tsumogiri": false}], "melds": [{"own": [43, 43], "from": 0, "kind": "pon", "called": 43, "riverIndex": 1}, {"own": [21, 21], "from": 0, "kind": "pon", "called": 21, "riverIndex": 8}], "hand": [16, 17, 18, 32, 34, 42, 42]}, {"haipai": [11, 14, 15, 25, 34, 35, 39, 43, 44, 44, 44, 47, 47], "river": [{"tile": 11}, {"tile": 39}, {"tile": 14}, {"tile": 34}, {"tile": 35}, {"tile": 15}, {"tile": 25}], "melds": [{"own": [27, 28], "from": 2, "kind": "chi", "called": 29, "riverIndex": 6}], "hand": [44, 44, 44, 21, 22, 23, 45, 47, 47, 47]}];
+  const board = {
+    meta: { title: ['', ''], names: ['a', 'b', 'c', 'd'], rule: { disp: '般南喰', aka: 0 } },
+    setup: { kyoku: 0, honba: 0, kyotaku: 0, scores: [25000, 25000, 25000, 25000], doraIndicators: [15], uraIndicators: [] },
+    seats, result: { raw: [], kind: 'agari', winner: 3, from: 0 }, winTile: undefined,
+  } as unknown as BoardSnapshot;
+  it('手番のずれの先にある河・副露の牌を「開始時の手牌の牌がどこにもない」と誤って知らせない', () => {
+    const issues = diagnose(board, ['a', 'b', 'c', 'd']);
+    expect(issues.some((i) => /bの7打目がない/.test(i.message))).toBe(true);
+    // c は 1筒2枚を2回目のポンに使い、2筒を河の8打目に切っている（手番のずれより先）
+    expect(issues.some((i) => i.seat === 2 && /開始時の手牌の/.test(i.message))).toBe(false);
+    // d の配牌の西は本当にどこにもない
+    expect(issues.some((i) => i.seat === 3 && /開始時の手牌の西が/.test(i.message))).toBe(true);
   });
 });
