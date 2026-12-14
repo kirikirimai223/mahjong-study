@@ -6,6 +6,7 @@ import { gokujanTenhou } from '../src/lib/gokujan';
 import { miaiTenhou } from '../src/lib/miai';
 import { photoOf, strip } from './photoFixture';
 import { logToBoard, reconstruct, seededRandom } from '../src/core/board';
+import { diagnose } from '../src/core/diagnose';
 import { kindOf, type BoardSnapshot, type Seat } from '../src/core/types';
 import {
   codeOf, draftFromRead, editorAsIs, editorFromDraft, fromOfSideways, PhotoError, removeMeld, rotateDraft, seatOfPos, solveCalls, tileOf,
@@ -187,5 +188,26 @@ describe('写真のとおりに入れる（鳴いた時期はあとでエディ�
     const { data, randomHands } = editorAsIs(d, base, seededRandom(2));
     expect(randomHands).toEqual([s]);
     expect((data.seats[s] as { hand: number[] }).hand.length).toBe(13 - 3 * d.seats[s].melds.length);
+    // ランダムで補った手牌には印を付ける（開始時の手牌を入れたら、エディタはこの手牌を使わない）
+    expect((data.seats[s] as { handGuessed?: boolean }).handGuessed).toBe(true);
+    expect(data.seats.filter((x) => (x as { handGuessed?: boolean }).handGuessed).length).toBe(1);
+  });
+  it('あとで開始時の手牌を入れると、ツモは写真の手牌との差で決まる。合わない配牌は、その牌を名指しで知らせる', () => {
+    const d = photoOf(board);
+    const { data } = editorAsIs(d, base, seededRandom(1));
+    const r = data.result as { kind: string; winner: number; from: number; winTile: number | null };
+    const snap = (haipai0: number[]): BoardSnapshot => ({
+      meta: { title: ['', ''], names: log.meta.names, rule: log.meta.rule }, setup: { ...board.setup, ...data.setup } as BoardSnapshot['setup'],
+      seats: (data.seats as BoardSnapshot['seats']).map((x, k) => (k === 0 ? { ...x, haipai: haipai0 } : x)),
+      result: r.kind === 'agari' ? { raw: [], kind: 'agari', winner: r.winner as Seat, from: r.from as Seat } : { raw: [], kind: 'ryukyoku' },
+      winTile: r.kind === 'agari' && r.winner === r.from ? r.winTile ?? undefined : undefined,
+    });
+    const haipai = [...log.seats[0].haipai];
+    expect(diagnose(snap(haipai), log.meta.names).filter((i) => i.level !== 'warn')).toEqual([]);
+    expect(reconstruct(snap(haipai), { random: seededRandom(5) }).seats[0].haipai).toEqual([...haipai].sort((a, z) => kindOf(a) - kindOf(z) || a - z));
+    const bad = [...haipai];
+    bad[0] = bad[0] === 47 ? 46 : 47;
+    const issues = diagnose(snap(bad), log.meta.names).filter((i) => i.level !== 'warn');
+    expect(issues.some((i) => i.seat === 0 && /開始時の手牌の.+が、河にも副露にも終局の手牌にもない/.test(i.message))).toBe(true);
   });
 });
