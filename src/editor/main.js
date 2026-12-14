@@ -375,6 +375,23 @@ function handArr(seat) {
   const b = state.seats[seat];
   return (state.ui.handTarget === 'haipai' ? b.haipai : b.hand) ?? [];
 }
+/**
+ * 開始時の手牌と、終局の手牌（写真から入れた手牌）の両方がある家。写真に写っていなくてランダムで補った手牌は、
+ * 開始時の手牌を入れ始めたら使わない（入れた配牌と食い違って、牌が足りなくなるので）
+ */
+function usesFinalHand(b) {
+  return (b.haipai ?? []).length === 13 && b.hand.length > 0 && !b.handGuessed;
+}
+/** 開始時の手牌を消しても、副露と終局の手牌は残す家（写真から入れた手牌がある） */
+const keepsFinal = (b) => b.hand.length > 0 && !b.handGuessed;
+const finalHandOf = (b) => (b.handGuessed && (b.haipai ?? []).length > 0 ? [] : b.hand);
+/** 終局の手牌がある家で、さらに手番を進めたとき（ツモ gain・切った牌や鳴きに使った牌 lose）、終局の手牌も同じだけ動かす */
+function moveFinalHand(b, gain, lose) {
+  if (!usesFinalHand(b)) return;
+  const h = [...b.hand, ...gain];
+  for (const t of lose) { const i = h.indexOf(t); if (i >= 0) h.splice(i, 1); }
+  b.hand = sortTiles(h);
+}
 /** 手の中にない牌を切った分だけ、手牌が多く残っている枚数（開始時の手牌がある家だけ） */
 function handOver(seat) {
   if (!hasStartHand(seat)) return 0;
@@ -430,7 +447,7 @@ function buildBoard() {
     return {
       meta: { title: ['', ''], names: state.names, rule: state.rule ?? { disp: '般南喰赤', aka: 1 } },
       setup: { ...state.setup, kyoku: Number(state.setup.kyoku), honba: Number(state.setup.honba), kyotaku: Number(state.setup.kyotaku), scores: state.setup.scores.map(Number) },
-      seats: state.seats.map((b) => ({ haipai: b.haipai ?? [], river: b.river, melds: b.melds, hand: b.hand })),
+      seats: state.seats.map((b) => ({ haipai: b.haipai ?? [], river: b.river, melds: b.melds, hand: finalHandOf(b) })),
       result: { raw: [], kind: 'ryukyoku' },
       winTile: undefined,
     };
@@ -438,7 +455,7 @@ function buildBoard() {
   return {
     meta: { title: ['', ''], names: state.names, rule: state.rule ?? { disp: '般南喰赤', aka: 1 } },
     setup: { ...state.setup, kyoku: Number(state.setup.kyoku), honba: Number(state.setup.honba), kyotaku: Number(state.setup.kyotaku), scores: state.setup.scores.map(Number) },
-    seats: state.seats.map((b) => ({ haipai: b.haipai ?? [], river: b.river, melds: b.melds, hand: b.hand })),
+    seats: state.seats.map((b) => ({ haipai: b.haipai ?? [], river: b.river, melds: b.melds, hand: finalHandOf(b) })),
     result: r.kind === 'agari'
       ? { raw, kind: 'agari', winner: Number(r.winner), from: Number(r.from) }
       : { raw, kind: 'ryukyoku' },
@@ -591,6 +608,8 @@ function meldTiles(m, s, idx) {
  */
 function currentHand(seat) {
   const b = state.seats[seat];
+  // 写真から入れた局：終局の手牌が分かっているので、ツモが入っていなくても今の手牌はそれ（ツモの中身は計算で決まる）
+  if (usesFinalHand(b)) return { tiles: sortTiles([...b.hand]), unknown: Math.max(0, handLimit(seat) - b.hand.length) };
   const hand = [...(b.haipai ?? [])];
   let unknown = 0;
   const gain = [];
@@ -1030,7 +1049,7 @@ function contextHTML() {
       ${sh && arr[sh.idx] !== undefined ? `選択中 ${tileHTML(arr[sh.idx], 'mini')} <button data-act="delhand">削除</button><small>パレットで選ぶと差し替え</small>`
         : `<small>${arr.length >= 13 ? '13枚そろいました。牌をタップすると差し替え・削除できます' : 'パレットで13枚選ぶ。牌をタップすると差し替え・削除'}</small>`}</div>
       ${arr.length > 0 ? (state.ui.confirmClearHaipai === seat
-        ? `<div class="seg"><small>${state.names[seat]}の開始時の手牌${arr.length}枚${b.melds.length ? `と副露${b.melds.length}つ` : ''}をすべて消します（河はそのまま）</small><button class="danger" data-act="clearhaipai" data-v="yes">すべて消す</button><button data-act="clearhaipai" data-v="no">やめる</button></div>`
+        ? `<div class="seg"><small>${state.names[seat]}の開始時の手牌${arr.length}枚${b.melds.length && !keepsFinal(b) ? `と副露${b.melds.length}つ` : ''}をすべて消します（河${keepsFinal(b) ? '・副露・写真の手牌' : ''}はそのまま）</small><button class="danger" data-act="clearhaipai" data-v="yes">すべて消す</button><button data-act="clearhaipai" data-v="no">やめる</button></div>`
         : `<div class="seg"><button data-act="clearhaipai">この家の手牌をすべて消す</button></div>`) : ''}
       ${arr.length >= 13 ? '<div class="seg"><button class="primary" data-act="mode" data-v="river">ツモ・打牌の入力へ</button></div>' : ''}</div>`;
   }
@@ -1437,9 +1456,14 @@ root.addEventListener('click', (ev) => {
       return commit((st) => {
         // 副露に使った牌も開始時の手牌から出ているので、副露もまとめて消す（鳴かれた牌は相手の河に普通の牌として残す）
         const b = st.seats[seat];
-        const nMeld = b.melds.length;
-        b.haipai = []; b.hand = []; b.melds = [];
-        for (const sb of st.seats) for (const r of sb.river) if (r.calledBy === seat) delete r.calledBy;
+        // 写真から入れた家：副露と終局の手牌は写真のとおりなので残し、開始時の手牌だけ消す
+        const keep = keepsFinal(b);
+        const nMeld = keep ? 0 : b.melds.length;
+        b.haipai = [];
+        if (!keep) {
+          b.hand = []; b.melds = [];
+          for (const sb of st.seats) for (const r of sb.river) if (r.calledBy === seat) delete r.calledBy;
+        }
         st.ui.selectedHand = null; st.ui.selectedMeld = null; st.ui.confirmClearHaipai = null; st.ui.pendingDraw = null;
         st.ui.pick = null; st.ui.pendingOwn = []; st.ui.meldTarget = null; st.ui.meldPending = null; st.ui.callWindow = null;
         st.ui.mode = 'hand'; st.ui.handTarget = 'haipai';
@@ -1485,6 +1509,7 @@ root.addEventListener('click', (ev) => {
         if (pd !== undefined) rt.draw = pd;
         if (riichi && !afterRiichi) rt.riichi = true;
         b.river.push(rt);
+        moveFinalHand(b, pd !== undefined ? [pd] : [], [tile]);
         st.ui.selected = null; // 手牌から切る入力では、切った牌を選択状態にしない（操作欄を短く保つ）
         // 切った直後は鳴きを受け付ける。手番どおりに進めるなら、卓は下家に回す
         st.ui.callWindow = { from: seat, idx: b.river.length - 1 };
@@ -1494,7 +1519,8 @@ root.addEventListener('click', (ev) => {
     case 'unk': {
       // 手牌の「?」：ツモ牌が入っていない巡を順に選んで、パレットで埋めてもらう
       ev.stopPropagation();
-      const turns = missingDrawTurns(buildBoard())[seat];
+      if (usesFinalHand(state.seats[seat])) return flash(`${state.names[seat]}の終局の手牌（写真から入れた手牌）が${handLimit(seat) - state.seats[seat].hand.length}枚足りません。写真から読み込み直すか、入力チェックのエラーを確認してください`);
+      const turns = missingDrawTurns(buildBoard(), undefined, true)[seat];
       if (!turns.river.length) {
         return flash(turns.kan ? '槓の前のツモ牌が入っていません。副露の槓をタップして「槓の前のツモ」を入れてください'
           : 'この「?」はツモの抜けではなく、鳴き・槓に使った牌が手牌にないために出ています。入力チェックのエラーを確認してください');
@@ -1528,6 +1554,7 @@ root.addEventListener('click', (ev) => {
         b.melds = b.melds.filter((m) => !(m.from === o.from && m.riverIndex === o.idx));
         b.melds.push({ kind: o.kind, from: o.from, riverIndex: o.idx, called: r.tile, own: [...o.own] });
         b.river.push({ tile, tsumogiri: false }); // 鳴いた直後はツモがないので手出し
+        moveFinalHand(b, [], [...o.own, tile]);
         if (st.ui.pendingDraw && st.ui.pendingDraw.seat === o.seat) st.ui.flashAfter = `鳴いたので、選んでいたツモ（${tileName(st.ui.pendingDraw.tile)}）は取り消しました`;
         st.ui.meldPending = null; st.ui.meldTarget = null; st.ui.pick = null; st.ui.pendingOwn = [];
         st.ui.pendingDraw = null; st.ui.mode = 'river'; st.ui.selected = null;

@@ -314,7 +314,7 @@ export function forwardPlan(board: BoardSnapshot, s: Seat, steps: Step[], pool: 
   if (pool) {
     // 倒した手牌も入力済み：残りのツモは計算で決まる牌を順不同に割り当てる
     const rest = expand(pool);
-    if (rest.length !== open.length) throw new BoardError(s, `${nm}：配牌・河・倒した手牌の枚数が合わない`);
+    if (rest.length !== open.length) throw new BoardError(s, `${nm}：開始時の手牌・河・副露・終局の手牌の枚数が合わない`);
     shuffle(rest, random).forEach((t, k) => { open[k].tile = t; });
     const final = sortTiles(hand.map((h) => ('tile' in h ? h.tile : h.slot.tile!)));
     const expected = sortTiles([...b.hand, ...(tsumoWinner && board.winTile !== undefined ? [board.winTile] : [])]);
@@ -390,6 +390,31 @@ function shuffle<T>(a: T[], random: () => number): T[] {
 }
 
 /**
+ * 配牌と倒した手牌（終局の手牌）の両方がある家：ツモの中身 = 倒した手牌 + 手から出した牌 − 配牌。
+ * 配牌の牌が、河・副露・倒した手牌のどこにもなければ組めないので、その牌を名指しした BoardError を投げる。
+ */
+export function finalHandPool(board: BoardSnapshot, s: Seat, steps: Step[], names?: readonly string[]): Map<Tile, number> {
+  const b = board.seats[s];
+  const nm = names ? names[s] : `席${s}`;
+  const r = board.result;
+  const tsumoWinner = r.kind === 'agari' && r.winner === s && r.from === s;
+  const out = [...b.hand, ...(tsumoWinner && board.winTile !== undefined ? [board.winTile] : [])];
+  for (const st of steps) {
+    if (st.seat !== s) continue;
+    if (st.kind === 'discard') out.push(b.river[st.river].tile);
+    else if (st.kind === 'call') out.push(...st.meld.own);
+    else if (st.kind === 'kan') out.push(...(st.meld.kind === 'ankan' ? st.meld.tiles : [st.meld.added]));
+  }
+  const pool = multiset(out);
+  const missing: Tile[] = [];
+  for (const t of b.haipai ?? []) if (!takeFrom(pool, t)) missing.push(t);
+  if (missing.length) {
+    throw new BoardError(s, `${nm}：開始時の手牌の${missing.map((t) => tileName(t)).join('・')}が、河にも副露にも終局の手牌にもない（開始時の手牌か、河・終局の手牌のどちらかが違う）`);
+  }
+  return pool;
+}
+
+/**
  * 終局図から配牌とツモを組む。入力されている情報（配牌・倒した手牌・手出し/ツモ切り）は
  * そのまま使い、決まらない部分だけをランダムにする。家ごとに、
  *   配牌と倒した手牌の両方 … ツモの中身は計算で決まる。ランダムなのは引いた順番だけ
@@ -412,21 +437,7 @@ export function reconstruct(board: BoardSnapshot, opts: ReconstructOptions = {},
     const nm = names ? names[s] : `席${s}`;
     if (hasTiles(b.haipai)) {
       if (b.haipai!.length !== 13) throw new BoardError(s, `${nm}の手牌（開始時）が${b.haipai!.length}枚（13枚のはず）`);
-      let pool: Map<Tile, number> | undefined;
-      if (hasTiles(b.hand)) {
-        // ツモの中身 = 倒した手牌 + 手から出した牌 − 配牌
-        const out = [...b.hand, ...(s === tsumoWinner ? [board.winTile!] : [])];
-        for (const st of steps) {
-          if (st.seat !== s) continue;
-          if (st.kind === 'discard') out.push(b.river[st.river].tile);
-          else if (st.kind === 'call') out.push(...st.meld.own);
-          else if (st.kind === 'kan') out.push(...(st.meld.kind === 'ankan' ? st.meld.tiles : [st.meld.added]));
-        }
-        pool = multiset(out);
-        for (const t of b.haipai!) {
-          if (!takeFrom(pool, t)) throw new BoardError(s, `${nm}：配牌の${tileName(t)}が、河にも副露にも倒した手牌にもない`);
-        }
-      }
+      const pool = hasTiles(b.hand) ? finalHandPool(board, s, steps, names) : undefined;
       return forwardPlan(board, s, steps, pool, random, names);
     }
     if (hasTiles(b.hand) || (s === tsumoWinner && b.melds.length === 4)) return backwardPlan(board, s, steps, random);

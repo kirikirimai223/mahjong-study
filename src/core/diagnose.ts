@@ -1,5 +1,5 @@
 import { BoardSnapshot, Seat, SEATS, dealerOf, kindOf, shimochaOf, tileName } from './types';
-import { BoardError, effectiveTsumogiri, forwardPlan, knownTiles, replayTurns, seededRandom } from './board';
+import { BoardError, effectiveTsumogiri, finalHandPool, forwardPlan, knownTiles, replayTurns, seededRandom } from './board';
 
 /**
  * 入力中の終局図のどこがおかしいかを、家と位置つきで返す。
@@ -133,6 +133,17 @@ export function diagnose(board: BoardSnapshot, names: readonly string[], opts: D
     SEATS.forEach((s) => {
       const b = board.seats[s];
       if (!b.haipai || b.haipai.length !== 13) return;
+      // 終局の手牌もある家（写真から入れた局など）は、ツモの中身がその差で決まる。合わない牌はここで名指しする
+      if (b.hand.length > 0) {
+        try {
+          forwardPlan(board, s, steps, finalHandPool(board, s, steps, names), seededRandom(1), names);
+        } catch (e) {
+          if (!(e instanceof BoardError)) throw e;
+          const ri = (e as BoardError & { riverIndex?: number }).riverIndex;
+          issues.push({ seat: s, area: ri !== undefined ? 'river' : 'haipai', index: ri, message: e.message });
+        }
+        return;
+      }
       try {
         forwardPlan(board, s, steps, undefined, seededRandom(1), names);
       } catch (e) {
@@ -327,11 +338,12 @@ function countDraws(board: BoardSnapshot): number {
  * 抜けていても牌譜は組める（その巡のツモはランダムで補う）ので注意にとどめるが、実際と違う牌譜になる。
  * 鳴いた直後の打牌にはツモがないので数えない。ツモ牌を1つも入れていない家（河だけの入力）も対象外。
  */
-export function missingDrawTurns(board: BoardSnapshot, steps: ReturnType<typeof replayTurns> = safeSteps(board)): { river: number[]; kan: boolean }[] {
+export function missingDrawTurns(board: BoardSnapshot, steps: ReturnType<typeof replayTurns> = safeSteps(board), all = false): { river: number[]; kan: boolean }[] {
   return SEATS.map((s) => {
     const b = board.seats[s];
     const res = { river: [] as number[], kan: false };
-    if ((b.haipai ?? []).length !== 13 || !b.river.some((r) => r.draw !== undefined)) return res;
+    // ツモを1つも入れていない家は、ツモを入れない入力のしかたなので知らせない（all なら、手牌の「?」を埋めるために全部返す）
+    if ((b.haipai ?? []).length !== 13 || (!all && !b.river.some((r) => r.draw !== undefined))) return res;
     let drew = false;
     for (const st of steps) {
       if (st.seat !== s) continue;

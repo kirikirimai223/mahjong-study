@@ -479,7 +479,8 @@ function toEditor(d: Draft, base: EditorData, solved: { rivers: RiverTile[][]; m
     names: [...base.names],
     rule: { ...base.rule },
     setup: { ...base.setup, doraIndicators: [...d.dora], uraIndicators: [...d.ura] },
-    seats: [0, 1, 2, 3].map((s) => ({ haipai: [], river: solved.rivers[s], melds: solved.melds[s], hand: hands[s] })),
+    // handGuessed：写真に写っていなくてランダムで補った手牌（開始時の手牌を入れたら、エディタはこれを使わない）
+    seats: [0, 1, 2, 3].map((s) => ({ haipai: [], river: solved.rivers[s], melds: solved.melds[s], hand: hands[s], ...(randomHands.includes(s as Seat) ? { handGuessed: true } : {}) })),
     result,
   };
   return { data, randomHands };
