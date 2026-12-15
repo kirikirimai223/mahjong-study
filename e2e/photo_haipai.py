@@ -135,8 +135,35 @@ async def main():
         await pg.click('[data-act=pal][data-t="43"]')
         st = await pg.evaluate(f'{H}.state()')
         out['river_insert'] = st['seats'][3]['river'][5]['tile'] == 43
+
+        # 写真の手牌（終局の手牌）の牌を削除・差し替え・追加できる（実際の局：配牌12枚・写真の手牌13枚）
+        case2 = json.loads(json.dumps(case)); case2[0]['haipai'] = case2[0]['haipai'][:12]
+        case2[0]['hand'] = [15, 15, 16, 17, 18, 25, 26, 34, 35, 36, 37, 38, 45]
+        await pg.evaluate(f'(s) => {{ const st = {H}.state(); st.seats = s; }}', case2)
+        await pg.click('[data-act=pickseat][data-v="0"]'); await pg.click('[data-act=mode][data-v="hand"]')
+        await pg.click('[data-act=htarget][data-v="hand"]')
+        await pg.dispatch_event('[data-act=hand][data-seat="0"][data-idx="12"]', 'click')
+        await shot(pg, 'final-hand-selected')
+        await pg.click('[data-act=delhand]')
+        st = await pg.evaluate(f'{H}.state()')
+        out['final_delete'] = st['seats'][0]['hand'] == case2[0]['hand'][:12] and len(st['seats'][0]['haipai']) == 12
+        await pg.dispatch_event('[data-act=hand][data-seat="0"][data-idx="0"]', 'click')
+        await pg.click('[data-act=pal][data-t="19"]')
+        st = await pg.evaluate(f'{H}.state()')
+        out['final_replace'] = sorted(st['seats'][0]['hand']) == sorted([19] + case2[0]['hand'][1:12]) or st['seats'][0]['hand']
+        await pg.click('[data-act=pal][data-t="45"]')
+        st = await pg.evaluate(f'{H}.state()')
+        out['final_add'] = len(st['seats'][0]['hand']) == 13 and 45 in st['seats'][0]['hand']
+        # 開始時の手牌に戻すと配牌を直せる
+        await pg.click('[data-act=htarget][data-v="haipai"]')
+        await pg.dispatch_event('[data-act=hand][data-seat="0"][data-idx="0"]', 'click')
+        await pg.click('[data-act=delhand]')
+        st = await pg.evaluate(f'{H}.state()')
+        out['haipai_delete'] = len(st['seats'][0]['haipai']) == 11 and len(st['seats'][0]['hand']) == 13
+        await shot(pg, 'final-hand-edit')
         # 操作を続けても、エディタの作りの約束（副露と河の対応・5枚目がない など）は崩れていない
-        out['invariants'] = (await pg.evaluate(f'{H}.invariants()')) == []
+        inv = await pg.evaluate(f'{H}.invariants()')
+        out['invariants'] = inv == [] or inv
         out['errs'] = errs
         await b.close()
     print(json.dumps(out, ensure_ascii=False))
