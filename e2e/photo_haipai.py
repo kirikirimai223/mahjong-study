@@ -135,6 +135,8 @@ async def main():
         await pg.click('[data-act=pal][data-t="43"]')
         st = await pg.evaluate(f'{H}.state()')
         out['river_insert'] = st['seats'][3]['river'][5]['tile'] == 43
+        # 操作を続けても、エディタの作りの約束（副露と河の対応・5枚目がない など）は崩れていない
+        out['invariants'] = (await pg.evaluate(f'{H}.invariants()')) == []
         out['errs'] = errs
         await b.close()
     print(json.dumps(out, ensure_ascii=False))
