@@ -59,7 +59,7 @@ export type Place =
   | { kind: 'river'; seat: Seat; mode: 'append' | 'before' | 'replace'; idx?: number }
   | { kind: 'draw'; seat: Seat; idx: number }      // 河の idx 打目の前のツモ
   | { kind: 'haipai'; seat: Seat; idx?: number }   // 開始時の手牌（idx があれば差し替え）
-  | { kind: 'hand'; seat: Seat }                   // 終局の手牌に足す
+  | { kind: 'hand'; seat: Seat; idx?: number }     // 終局の手牌（idx があれば差し替え）
   | { kind: 'loose' };                             // 卓のどこにも置かない（ドラ表示・副露の牌・ツモ牌の選択など）
 
 /** 盤面の写しに、牌を置いたことにする */
@@ -77,6 +77,8 @@ export function placeTile(board: BoardSnapshot, t: Tile, place: Place): BoardSna
   } else if (place.kind === 'haipai') {
     const arr = (sb.haipai ??= []);
     if (place.idx !== undefined && arr[place.idx] !== undefined) arr[place.idx] = t; else arr.push(t);
+  } else if (place.idx !== undefined && sb.hand[place.idx] !== undefined) {
+    sb.hand[place.idx] = t;
   } else {
     sb.hand.push(t);
   }

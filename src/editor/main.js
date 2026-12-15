@@ -183,12 +183,12 @@ function tapPalette(t) {
   if (paletteRemaining(t) <= 0) return flash(`${tileName(t)}はもう残っていません`);
   const { seat, mode } = state.ui;
   if (mode === 'hand' && !state.ui.selectedHand) {
-    const target = state.ui.handTarget;
+    const target = editsFinal(seat) ? 'hand' : 'haipai';
     const limit = target === 'haipai' ? 13 : handLimit(seat);
     if (handArr(seat).length >= limit) {
       const n = state.seats[seat].melds.filter((m) => m.kind !== 'kakan').length;
       return flash(target === 'haipai' ? '手牌（開始時）は13枚までです。差し替えるときは牌をタップしてから選んでください'
-        : `倒した手牌は${limit}枚までです${n ? `（副露${n}つ）` : ''}。差し替えるときは牌をタップしてから選んでください`);
+        : `終局の手牌は${limit}枚までです${n ? `（副露${n}つ）` : ''}。差し替えるときは牌をタップしてから選んでください`);
     }
   }
   if (mode === 'river' && state.ui.riverInsert !== 'replace' && state.ui.riverInsert !== 'draw' && !cutMode(seat)) {
@@ -247,7 +247,7 @@ function tapPalette(t) {
       st.ui.pendingDraw = null;
       st.ui.selected = { seat, idx: b.river.length - 1 };
     } else if (mode === 'hand') {
-      const key = 'haipai';
+      const key = editsFinal(seat) ? 'hand' : 'haipai';
       const arr = b[key] ?? [];
       const sh = st.ui.selectedHand;
       if (sh && sh.seat === seat && arr[sh.idx] !== undefined) {
@@ -324,14 +324,16 @@ function clearStaleUi(st) {
   Object.assign(st.ui, { selected: null, selectedMeld: null, callWindow: null, meldPending: null, meldTarget: null, pick: null, pendingOwn: [], riverInsert: null, afterPick: null, extFrom: null, riverMove: null });
 }
 
+/** 手牌の欄で編集するもの：開始時の手牌か、終局の手牌（写真から入れた家だけ選べる） */
+const editsFinal = (seat) => state.ui.handTarget === 'hand' && keepsFinal(state.seats[seat]);
 function handArrOf(st, seat) {
   const b = st.seats[seat];
-  if (st.ui.handTarget === 'haipai') { b.haipai ??= []; return b.haipai; }
-  return b.hand;
+  if (st.ui.handTarget === 'hand' && keepsFinal(b)) return b.hand;
+  b.haipai ??= []; return b.haipai;
 }
 function handArr(seat) {
   const b = state.seats[seat];
-  return (state.ui.handTarget === 'haipai' ? b.haipai : b.hand) ?? [];
+  return (editsFinal(seat) ? b.hand : b.haipai) ?? [];
 }
 /** 手の中にない牌を切った分だけ、手牌が多く残っている枚数（開始時の手牌がある家だけ） */
 function handOver(seat) {
@@ -347,6 +349,7 @@ function focus(seat, mode, extra = {}) {
   state.ui.seat = seat;
   state.ui.mode = mode;
   state.ui.fillFinal = null;
+  if (!keepsFinal(state.seats[seat])) state.ui.handTarget = 'haipai';
   state.ui.pendingOwn = [];
   state.ui.ankanNext = false;
   state.ui.riverInsert = null;
@@ -745,7 +748,7 @@ const cutMode = (s) => state.ui.withDraw && state.ui.mode === 'river' && state.u
 function shownHand(s) {
   const b = state.seats[s];
   const editing = state.ui.seat === s && state.ui.mode === 'hand';
-  if (editing) return { kind: 'haipai', tiles: b.haipai ?? [] };
+  if (editing) return editsFinal(s) ? { kind: 'final', tiles: b.hand } : { kind: 'haipai', tiles: b.haipai ?? [] };
   const mp = state.ui.meldPending;
   if (mp && mp.seat === s) {
     const tiles = [...currentHand(s).tiles];
@@ -847,6 +850,7 @@ function palettePlace() {
   const { seat, selected: sel, riverInsert, selectedHand } = state.ui;
   if (state.ui.fillFinal != null) return { kind: 'hand', seat: state.ui.fillFinal };
   if (fillingDraw()) return { kind: 'draw', seat: sel.seat, idx: sel.idx };
+  if (state.ui.mode === 'hand' && editsFinal(seat)) return { kind: 'hand', seat, idx: selectedHand && selectedHand.seat === seat ? selectedHand.idx : undefined };
   if (fillingHaipai()) return { kind: 'haipai', seat, idx: selectedHand && selectedHand.seat === seat ? selectedHand.idx : undefined };
   if (fillingRiver()) return { kind: 'river', seat, mode: riverInsert === 'replace' || riverInsert === 'before' ? riverInsert : 'append', idx: sel?.idx };
   return { kind: 'loose' };
@@ -930,8 +934,19 @@ function contextHTML() {
   }
   if (mode === 'hand') {
     const sh = state.ui.selectedHand;
+    // 写真から入れた家は、開始時の手牌と終局の手牌（写真の手牌）を切り替えて直せる
+    const tabs = keepsFinal(b)
+      ? `<div class="seg"><button data-act="htarget" data-v="haipai" class="${editsFinal(seat) ? '' : 'on'}">開始時の手牌</button><button data-act="htarget" data-v="hand" class="${editsFinal(seat) ? 'on' : ''}">終局の手牌（写真）</button></div>` : '';
+    if (editsFinal(seat)) {
+      const arr = b.hand;
+      const limit = handLimit(seat);
+      return `<div class="ctx">${tabs}
+      <div class="seg"><b>${state.names[seat]}の終局の手牌 ${arr.length}/${limit}</b>
+      ${sh && arr[sh.idx] !== undefined ? `選択中 ${tileHTML(arr[sh.idx], 'mini')} <button data-act="delhand">削除</button><small>パレットで選ぶと差し替え</small>`
+        : `<small>写真に写っていた手牌（副露を除く）。牌をタップすると差し替え・削除、パレットで足す</small>`}</div></div>`;
+    }
     const arr = b.haipai ?? [];
-    return `<div class="ctx">
+    return `<div class="ctx">${tabs}
       <div class="seg"><b>${state.names[seat]}の手牌（局の開始時） ${arr.length}/13</b>
       ${sh && arr[sh.idx] !== undefined ? `選択中 ${tileHTML(arr[sh.idx], 'mini')} <button data-act="delhand">削除</button><small>パレットで選ぶと差し替え</small>`
         : `<small>${arr.length >= 13 ? '13枚そろいました。牌をタップすると差し替え・削除できます' : 'パレットで13枚選ぶ。牌をタップすると差し替え・削除'}</small>`}</div>
@@ -1357,7 +1372,7 @@ root.addEventListener('click', (ev) => {
         st.ui.flashAfter = `${st.names[seat]}の開始時の手牌${nMeld ? `と副露${nMeld}つ` : ''}を消しました。パレットで13枚選び直してください（「戻す」で元に戻せます）`;
       });
     }
-    case 'delhand': return commit((st) => { const sh = st.ui.selectedHand; (st.ui.handTarget === 'haipai' ? st.seats[sh.seat].haipai : st.seats[sh.seat].hand).splice(sh.idx, 1); st.ui.selectedHand = null; });
+    case 'delhand': return commit((st) => { const sh = st.ui.selectedHand; handArrOf(st, sh.seat).splice(sh.idx, 1); st.ui.selectedHand = null; });
     case 'htarget': state.ui.handTarget = v; state.ui.selectedHand = null; return render();
     case 'mode': return focus(state.ui.seat, v, { selected: v === 'river' ? state.ui.selected : null });
     case 'nexttg': state.ui.nextFlag = v; return render();
