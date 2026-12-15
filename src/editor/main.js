@@ -2,11 +2,16 @@ import { parseTenhou, toTenhouJson, toTenhouUrl } from '../core/tenhou';
 import { nextRound, riichiSeats } from '../core/game';
 import tilesCss from './tiles.css?inline';
 import styleCss from './style.css?inline';
-import { BoardError, seededRandom, effectiveTsumogiri, knownTiles, logToBoard, reconstruct, replayTurns, sortTiles } from '../core/board';
+import { BoardError, seededRandom, effectiveTsumogiri, logToBoard, reconstruct, replayTurns, sortTiles } from '../core/board';
 import { kindOf, tileName } from '../core/types';
 import { agariScore, FU_STEPS, HAN_STEPS } from '../core/score';
 import { missingDrawTurns, diagnose, seatCounts, riverLimits } from '../core/diagnose';
 import { callOptions, kanOptions } from './calls.js';
+import { currentHand as handOf, handLimitOf, invariantErrors, remainingAt, remainingOf, tileCounts } from '../core/tiles';
+import {
+  addCall, afterEdit, beforeEdit, boardOf, callFollowUp, deleteRiver as deleteRiverOp, insertRiver, keepsFinal, moveFinalHand,
+  removeCall, removeMeld, replaceRiver, usesFinal,
+} from './ops.js';
 import { SAMPLE_URL, KAN_URL, RINSHAN_URL, CHANKAN_URL } from '../../test/fixtures';
 const SAMPLES = [['南三局（チー・立直）', SAMPLE_URL], ['四槓子（ポン・槓）', KAN_URL], ['嶺上開花', RINSHAN_URL], ['槍槓', CHANKAN_URL]];
 
@@ -93,9 +98,10 @@ const changed = () => { if (!destroyed) opts.onChange?.(toData(state)); };
 function commit(fn) {
   history.push(JSON.stringify(state));
   if (history.length > 200) history.shift();
-  const meldBefore = state.seats.map((b) => (usesFinalHand(b) ? meldHandTiles(b) : null));
+  const before = beforeEdit(state);
   fn(state);
-  syncFinalHandMelds(meldBefore);
+  afterEdit(state, before);
+  if (import.meta.env?.DEV) { const e = invariantErrors(buildBoard()); if (e.length) console.error('[editor invariant]', e.join(' / ')); }
   state.ui.output = null;
   if (!state.ui.keepClean) state.ui.dirty = true;
   delete state.ui.keepClean;
@@ -120,24 +126,13 @@ const REL_NAME = ['自家', '下家', '対面', '上家'];
 const seatLabel = (s) => `${state.names[s]}${s === dealer() ? '（親）' : ''}`;
 
 // ---------- 残り枚数 ----------
+/** 入力途中の牌（副露に選んだ牌・選んだツモ）。卓にはまだ置いていないが、残り枚数からは引く */
+const pendingTiles = () => [...state.ui.pendingOwn, ...(state.ui.pendingDraw ? [state.ui.pendingDraw.tile] : [])];
 function usedCounts(board = buildBoard()) {
-  const c = new Map();
-  const add = (t) => { c.set(kindOf(t), (c.get(kindOf(t)) ?? 0) + 1); if (isRed(t)) c.set(t, (c.get(t) ?? 0) + 1); };
-  // 配牌の牌は、河・副露・倒した手牌のどれかと同じ牌なので二重に数えない
-  knownTiles(board).forEach(add);
-  state.ui.pendingOwn.forEach(add);
-  if (state.ui.pendingDraw) add(state.ui.pendingDraw.tile);
-  return c;
+  return tileCounts(board, pendingTiles());
 }
 const akaOn = () => (state.rule?.aka ?? 1) !== 0;
-const RED_OF = { 15: 51, 25: 52, 35: 53 };
-// 残り枚数：赤ありなら各色の五は「赤1枚＋普通の五3枚」、赤なしなら普通の五4枚で赤は0枚
-function remaining(t, c) {
-  if (isRed(t)) return akaOn() ? 1 - (c.get(t) ?? 0) : 0;
-  const all = c.get(kindOf(t)) ?? 0;
-  if (RED_OF[t] && akaOn()) return 3 - (all - (c.get(RED_OF[t]) ?? 0));
-  return 4 - all;
-}
+const remaining = (t, c) => remainingOf(t, c, akaOn());
 
 // ---------- 副露の補助 ----------
 function pendingCall(seat) {
@@ -168,17 +163,11 @@ function meldKind(called, own, from, seat) {
  * 写真から入れた家の手牌の「?」（終局の手牌が足りない分）を、パレットで選んだ牌で埋める。
  * 副露を消す前の版で、消した副露の牌が手牌に戻らなかったデータもこれで直せる。
  */
-/** 終局の手牌の「?」に入れるときの残り枚数（開始時の手牌にある牌は、手牌に残していても卓の牌は増えない） */
-function finalSlotRemaining(t) {
-  const board = structuredClone(buildBoard());
-  board.seats[state.ui.fillFinal].hand.push(t);
-  return remaining(t, usedCounts(board)) + 1;
-}
 function fillFinalHand(t) {
   const seat = state.ui.fillFinal;
   const b = state.seats[seat];
-  if (!usesFinalHand(b) || b.hand.length >= handLimit(seat)) { state.ui.fillFinal = null; return render(); }
-  if (finalSlotRemaining(t) <= 0) return flash(`${tileName(t)}はもう残っていません`);
+  if (!usesFinal(b) || b.hand.length >= handLimit(seat)) { state.ui.fillFinal = null; return render(); }
+  if (paletteRemaining(t) <= 0) return flash(`${tileName(t)}はもう残っていません`);
   commit((st) => {
     const sb = st.seats[seat];
     sb.hand = sortTiles([...sb.hand, t]);
@@ -191,7 +180,7 @@ function fillFinalHand(t) {
 function tapPalette(t) {
   if (state.ui.fillFinal != null) return fillFinalHand(t);
   const c = usedCounts();
-  if ((fillingDraw() ? drawSlotRemaining(t) : fillingHaipai() ? haipaiSlotRemaining(t) : fillingRiver() ? riverSlotRemaining(t) : remaining(t, c)) <= 0) return flash(`${tileName(t)}はもう残っていません`);
+  if (paletteRemaining(t) <= 0) return flash(`${tileName(t)}はもう残っていません`);
   const { seat, mode } = state.ui;
   if (mode === 'hand' && !state.ui.selectedHand) {
     const target = state.ui.handTarget;
@@ -214,26 +203,8 @@ function tapPalette(t) {
     if (mode === 'river') {
       const sel = st.ui.selected;
       if ((st.ui.riverInsert === 'replace' || st.ui.riverInsert === 'before') && sel && sel.seat === seat) {
-        if (st.ui.riverInsert === 'replace') {
-          const r = b.river[sel.idx];
-          r.tile = t;
-          // 鳴かれた牌なら、鳴いた側の副露の牌も合わせる
-          if (r.calledBy !== undefined) {
-            const m = st.seats[r.calledBy].melds.find((x) => x.from === seat && x.riverIndex === sel.idx);
-            if (m) m.called = t;
-          }
-        } else {
-          const before = b.river[sel.idx];
-          b.river.splice(sel.idx, 0, { tile: t, tsumogiri: (st.ui.nextFlag === 'tsumogiri' ? true : st.ui.nextFlag === 'tedashi' ? false : undefined) });
-          for (const x of st.seats) for (const m of x.melds) {
-            if (m.from === seat && m.riverIndex >= sel.idx) m.riverIndex++;
-          }
-          // 自分の槓（何打目の後か）も、前に1枚入ったぶん後ろにずらす
-          for (const m of b.melds) {
-            if (m.afterOwnDiscard !== undefined && m.afterOwnDiscard > sel.idx) m.afterOwnDiscard++;
-          }
-          if (before && before.riichi === undefined && b.river.slice(0, sel.idx).some((r) => r.riichi)) b.river[sel.idx].tsumogiri = true;
-        }
+        if (st.ui.riverInsert === 'replace') replaceRiver(st, seat, sel.idx, t);
+        else insertRiver(st, seat, sel.idx, { tile: t, tsumogiri: (st.ui.nextFlag === 'tsumogiri' ? true : st.ui.nextFlag === 'tedashi' ? false : undefined) });
         st.ui.riverInsert = null;
         return;
       }
@@ -344,19 +315,7 @@ function expectsDraw(seat) {
  * 後ろの牌を指している副露・槓の位置もずらし、消した牌を指していた画面の状態も外す。
  */
 function deleteRiver(st, seat, idx) {
-  const r = st.seats[seat].river[idx];
-  if (!r) return;
-  if (r.calledBy !== undefined) {
-    const by = r.calledBy;
-    const mi = st.seats[by].melds.findIndex((m) => m.from === seat && m.riverIndex === idx && m.kind !== 'ankan' && m.kind !== 'kakan');
-    if (mi >= 0) removeCall(st, by, mi);
-  }
-  st.seats[seat].river.splice(idx, 1);
-  for (const b of st.seats) {
-    b.melds = b.melds.map((m) => (m.from === seat && m.riverIndex > idx ? { ...m, riverIndex: m.riverIndex - 1 } : m));
-  }
-  // 自分の槓は「自分の何打目の後か」で持っているので、それより前の牌を消したら1つ前にずらす
-  st.seats[seat].melds = st.seats[seat].melds.map((m) => (m.afterOwnDiscard !== undefined && m.afterOwnDiscard > idx ? { ...m, afterOwnDiscard: m.afterOwnDiscard - 1 } : m));
+  deleteRiverOp(st, seat, idx);
   clearStaleUi(st);
 }
 
@@ -365,35 +324,6 @@ function clearStaleUi(st) {
   Object.assign(st.ui, { selected: null, selectedMeld: null, callWindow: null, meldPending: null, meldTarget: null, pick: null, pendingOwn: [], riverInsert: null, afterPick: null, extFrom: null, riverMove: null });
 }
 
-/** 鳴きの直後に鳴いた家が切った牌の、河の位置（チー・ポンは鳴いた直後、明槓は嶺上牌の後）。分からなければ -1 */
-function callFollowUp(st, by, meld) {
-  let steps;
-  try { steps = replayTurns(buildBoard(), false); } catch { return -1; }
-  const i = steps.findIndex((x) => x.kind === 'call' && x.meld === meld);
-  if (i < 0) return -1;
-  const d = steps.slice(i + 1).find((x) => x.kind === 'discard');
-  return d && d.seat === by ? d.river : -1;
-}
-
-/**
- * チー・ポン・明槓を取り消す。配牌から入力している家は「鳴いて切る」を一度に入れているので、
- * 鳴いた直後に切った牌も河から外す（外さないと、ツモなしの打牌が残って手牌に「?」が出る）。
- */
-function removeCall(st, by, mi) {
-  const m = st.seats[by].melds[mi];
-  // 写真から入れた家の河は写真のとおりなので、鳴いた後の打牌も残す
-  const follow = (st.seats[by].haipai ?? []).length === 13 && !keepsFinal(st.seats[by]) ? callFollowUp(st, by, m) : -1;
-  removeMeld(st, by, mi);
-  if (follow >= 0) deleteRiver(st, by, follow);
-}
-/** 副露を消す（そのポンを元にした加槓も消し、相手の河の「鳴かれた」印も外す） */
-function removeMeld(st, seat, idx) {
-  const melds = st.seats[seat].melds;
-  const m = melds[idx];
-  if (m && m.from !== undefined) { const src = st.seats[m.from].river[m.riverIndex]; if (src && src.calledBy === seat) delete src.calledBy; }
-  st.seats[seat].melds = melds.filter((x, i) => i !== idx && !(x.kind === 'kakan' && x.ponIndex === idx))
-    .map((x) => (x.kind === 'kakan' && x.ponIndex > idx ? { ...x, ponIndex: x.ponIndex - 1 } : x));
-}
 function handArrOf(st, seat) {
   const b = st.seats[seat];
   if (st.ui.handTarget === 'haipai') { b.haipai ??= []; return b.haipai; }
@@ -403,42 +333,6 @@ function handArr(seat) {
   const b = state.seats[seat];
   return (state.ui.handTarget === 'haipai' ? b.haipai : b.hand) ?? [];
 }
-/**
- * 開始時の手牌と、終局の手牌（写真から入れた手牌）の両方がある家。写真に写っていなくてランダムで補った手牌は、
- * 開始時の手牌を入れ始めたら使わない（入れた配牌と食い違って、牌が足りなくなるので）
- */
-function usesFinalHand(b) {
-  return (b.haipai ?? []).length === 13 && b.hand.length > 0 && !b.handGuessed;
-}
-/** 開始時の手牌を消しても、副露と終局の手牌は残す家（写真から入れた手牌がある） */
-const keepsFinal = (b) => b.hand.length > 0 && !b.handGuessed;
-const finalHandOf = (b) => (b.handGuessed && (b.haipai ?? []).length > 0 ? [] : b.hand);
-/** 副露に手牌から出した牌（チー・ポン・明槓の自分の牌、暗槓の4枚、加槓の1枚） */
-function meldHandTiles(b) {
-  return b.melds.flatMap((m) => (m.kind === 'ankan' ? m.tiles : m.kind === 'kakan' ? [m.added] : m.own));
-}
-/**
- * 終局の手牌がある家で副露を消した・入れたとき：消した副露の牌は手牌に戻し、入れた副露の牌は手牌から抜く。
- * 終局の手牌は写真に写っていた「副露していない牌」なので、副露を直しても手牌と副露を合わせた牌は変わらない。
- */
-function syncFinalHandMelds(before) {
-  state.seats.forEach((b, s) => {
-    if (!before[s] || !usesFinalHand(b)) return;
-    const after = meldHandTiles(b);
-    const added = [...after];
-    const removed = [];
-    for (const t of before[s]) { const i = added.indexOf(t); if (i >= 0) added.splice(i, 1); else removed.push(t); }
-    if (!added.length && !removed.length) return;
-    moveFinalHand(b, removed, added);
-  });
-}
-/** 終局の手牌がある家で、さらに手番を進めたとき（ツモ gain・切った牌や鳴きに使った牌 lose）、終局の手牌も同じだけ動かす */
-function moveFinalHand(b, gain, lose) {
-  if (!usesFinalHand(b)) return;
-  const h = [...b.hand, ...gain];
-  for (const t of lose) { const i = h.indexOf(t); if (i >= 0) h.splice(i, 1); }
-  b.hand = sortTiles(h);
-}
 /** 手の中にない牌を切った分だけ、手牌が多く残っている枚数（開始時の手牌がある家だけ） */
 function handOver(seat) {
   if (!hasStartHand(seat)) return 0;
@@ -446,9 +340,7 @@ function handOver(seat) {
   if (sh.kind !== 'current') return 0;
   return Math.max(0, sh.tiles.length - handLimit(seat));
 }
-function handLimit(seat) {
-  return 13 - 3 * state.seats[seat].melds.filter((m) => m.kind !== 'kakan').length;
-}
+const handLimit = (seat) => handLimitOf(state.seats[seat]);
 
 /** その家に視点を移して、指定した場所の編集に入る（牌を消したりはしない） */
 function focus(seat, mode, extra = {}) {
@@ -485,31 +377,7 @@ function confirmMeld() {
 let flashMsg = '';
 function flash(msg) { flashMsg = msg; render(); setTimeout(() => { if (destroyed) return; flashMsg = ''; render(); }, 2600); }
 
-function buildBoard() {
-  const r = state.result;
-  const deltas = r.deltas.map(Number);
-  const raw = r.kind === 'agari'
-    ? ['和了', deltas, [Number(r.winner), Number(r.from), Number(r.winner), r.points, ...r.yaku.split('\n').map((s) => s.trim()).filter(Boolean)]]
-    : [r.reason || '流局', deltas];
-  if (r.kind === 'none') {
-    return {
-      meta: { title: ['', ''], names: state.names, rule: state.rule ?? { disp: '般南喰赤', aka: 1 } },
-      setup: { ...state.setup, kyoku: Number(state.setup.kyoku), honba: Number(state.setup.honba), kyotaku: Number(state.setup.kyotaku), scores: state.setup.scores.map(Number) },
-      seats: state.seats.map((b) => ({ haipai: b.haipai ?? [], river: b.river, melds: b.melds, hand: finalHandOf(b) })),
-      result: { raw: [], kind: 'ryukyoku' },
-      winTile: undefined,
-    };
-  }
-  return {
-    meta: { title: ['', ''], names: state.names, rule: state.rule ?? { disp: '般南喰赤', aka: 1 } },
-    setup: { ...state.setup, kyoku: Number(state.setup.kyoku), honba: Number(state.setup.honba), kyotaku: Number(state.setup.kyotaku), scores: state.setup.scores.map(Number) },
-    seats: state.seats.map((b) => ({ haipai: b.haipai ?? [], river: b.river, melds: b.melds, hand: finalHandOf(b) })),
-    result: r.kind === 'agari'
-      ? { raw, kind: 'agari', winner: Number(r.winner), from: Number(r.from) }
-      : { raw, kind: 'ryukyoku' },
-    winTile: r.kind === 'agari' && Number(r.winner) === Number(r.from) ? r.winTile ?? undefined : undefined,
-  };
-}
+const buildBoard = () => boardOf(state);
 
 /** 種を変えて2回組み、配牌かツモが変わる家＝ランダムで補った家 */
 function randomizedSeatsOf(board) {
@@ -650,33 +518,8 @@ function meldTiles(m, s, idx) {
   return own.join('');
 }
 
-/**
- * 今の手牌（配牌＋入れたツモ−捨てた牌−鳴き・槓に使った牌）。ツモ待ちの牌は含めない。
- * ツモを入れていない巡がある家は、手の中の分からない牌の数を unknown で返す。
- */
-function currentHand(seat) {
-  const b = state.seats[seat];
-  // 写真から入れた局：終局の手牌が分かっているので、ツモが入っていなくても今の手牌はそれ（ツモの中身は計算で決まる）
-  if (usesFinalHand(b)) return { tiles: sortTiles([...b.hand]), unknown: Math.max(0, handLimit(seat) - b.hand.length) };
-  const hand = [...(b.haipai ?? [])];
-  let unknown = 0;
-  const gain = [];
-  const lose = [];
-  for (const r of b.river) { if (r.draw !== undefined) gain.push(r.draw); lose.push(r.tile); }
-  for (const m of b.melds) {
-    if (m.kind === 'ankan') { lose.push(...m.tiles); if (m.draw !== undefined) gain.push(m.draw); }
-    else if (m.kind === 'kakan') { lose.push(m.added); if (m.draw !== undefined) gain.push(m.draw); }
-    else lose.push(...m.own);
-  }
-  hand.push(...gain);
-  for (const t of lose) {
-    const i = hand.indexOf(t);
-    if (i >= 0) hand.splice(i, 1); else unknown++; // ツモ未入力の巡で引いた牌
-  }
-  const expected = handLimit(seat);
-  unknown = Math.max(0, expected - hand.length);
-  return { tiles: sortTiles(hand), unknown };
-}
+/** 今の手牌（ツモ待ちの牌は含めない）と、分からない牌の数。数え方は core/tiles.ts の currentHand */
+const currentHand = (seat) => handOf(buildBoard().seats[seat]);
 let uiOptions = []; // 鳴き・槓ボタンの中身（描画のたびに作り直す）
 const KIND_NAME = { chi: 'チー', pon: 'ポン', daiminkan: '明槓', ankan: '暗槓', kakan: '加槓' };
 
@@ -997,39 +840,18 @@ function issuesHTML() {
 }
 
 /**
- * 河の牌に「その巡のツモ」を後から入れるときの残り枚数。後で切った・手に残った牌をツモに入れても
- * 卓の牌は増えないので、実際に入れた場合の数え方で残りを出す（「?」を埋めるときに必要）
+ * パレットで選んだ牌を、今どこに置くか。残り枚数は「そこに置いたとして5枚目にならないか」で数える（core/tiles.ts の remainingAt）。
+ * 置いても卓の牌が増えない場所（配牌にある牌をその家の河やツモに入れる、など）なら、4枚見えていても選べる。
  */
-function drawSlotRemaining(t) {
-  const sel = state.ui.selected;
-  const board = structuredClone(buildBoard());
-  board.seats[sel.seat].river[sel.idx].draw = t;
-  return remaining(t, usedCounts(board)) + 1;
+function palettePlace() {
+  const { seat, selected: sel, riverInsert, selectedHand } = state.ui;
+  if (state.ui.fillFinal != null) return { kind: 'hand', seat: state.ui.fillFinal };
+  if (fillingDraw()) return { kind: 'draw', seat: sel.seat, idx: sel.idx };
+  if (fillingHaipai()) return { kind: 'haipai', seat, idx: selectedHand && selectedHand.seat === seat ? selectedHand.idx : undefined };
+  if (fillingRiver()) return { kind: 'river', seat, mode: riverInsert === 'replace' || riverInsert === 'before' ? riverInsert : 'append', idx: sel?.idx };
+  return { kind: 'loose' };
 }
-/**
- * 開始時の手牌を入れ直しているとき：副露に使った牌や手出しした牌は、もともと手牌にあった牌なので、
- * 開始時の手牌に入れても全体の枚数は増えない。その牌もパレットで選べるように、入れたと仮定して数える。
- */
-function haipaiSlotRemaining(t) {
-  const { seat, selectedHand } = state.ui;
-  const board = structuredClone(buildBoard());
-  const arr = board.seats[seat].haipai ?? (board.seats[seat].haipai = []);
-  if (selectedHand && selectedHand.seat === seat) arr[selectedHand.idx] = t; else arr.push(t);
-  return remaining(t, usedCounts(board)) + 1;
-}
-/**
- * 河に置くときの残り枚数。開始時の手牌にある牌を、その家の河に置いても卓の牌は増えない
- * （例：配牌の西を切った打牌を入れ忘れていた）。その牌もパレットで選べるように、置いたと仮定して数える。
- */
-function riverSlotRemaining(t) {
-  const { seat, selected: sel, riverInsert } = state.ui;
-  const board = structuredClone(buildBoard());
-  const river = board.seats[seat].river;
-  if (sel && sel.seat === seat && riverInsert === 'replace' && river[sel.idx]) river[sel.idx] = { ...river[sel.idx], tile: t };
-  else if (sel && sel.seat === seat && riverInsert === 'before') river.splice(sel.idx, 0, { tile: t });
-  else river.push({ tile: t });
-  return remaining(t, usedCounts(board)) + 1;
-}
+const paletteRemaining = (t, place = palettePlace(), board = buildBoard()) => remainingAt(board, t, place, pendingTiles());
 /** その家の河にもう1枚置くと、この局で切れる枚数を超えるなら、その知らせ */
 function riverFullError(seat) {
   const board = buildBoard();
@@ -1050,12 +872,11 @@ const fillingRiver = () => state.ui.mode === 'river' && !state.ui.riverMove
 const fillingDraw = () => state.ui.mode === 'river' && state.ui.riverInsert === 'draw' && state.ui.selected;
 function paletteHTML() {
   const c = usedCounts();
-  const drawSlot = fillingDraw();
-  const haipaiSlot = !drawSlot && fillingHaipai();
-  const riverSlot = !drawSlot && !haipaiSlot && fillingRiver();
+  const place = palettePlace();
+  const board = buildBoard();
   const big = dragOn();
   return `<div class="palette ${big ? 'big' : ''}">${PALETTE.map((row) => `<div class="prow">${row.filter((t) => akaOn() || !isRed(t)).map((t) => {
-    const n = state.ui.fillFinal != null ? finalSlotRemaining(t) : drawSlot ? drawSlotRemaining(t) : haipaiSlot ? haipaiSlotRemaining(t) : riverSlot ? riverSlotRemaining(t) : remaining(t, c);
+    const n = place.kind === 'loose' ? remaining(t, c) : paletteRemaining(t, place, board);
     return `<button class="pt ${n <= 0 ? 'none-left' : ''}" data-act="pal" data-t="${t}" ${n <= 0 ? 'disabled' : ''}>${tileHTML(t)}<i>${n}</i></button>`;
   }).join('')}</div>`).join('')}</div>`;
 }
@@ -1585,7 +1406,7 @@ root.addEventListener('click', (ev) => {
     case 'unk': {
       // 手牌の「?」：ツモ牌が入っていない巡を順に選んで、パレットで埋めてもらう
       ev.stopPropagation();
-      if (usesFinalHand(state.seats[seat])) {
+      if (usesFinal(state.seats[seat])) {
         Object.assign(state.ui, { seat, mode: 'river', fillFinal: seat, selected: null, riverInsert: null, pendingDraw: null, meldPending: null, meldTarget: null, pick: null });
         render();
         return flash(`${state.names[seat]}の手牌が${handLimit(seat) - state.seats[seat].hand.length}枚足りません。副露を消したばかりなら、鳴き直すと元に戻ります（鳴いた牌の分）。終局のときに手の中にあった牌が足りないなら、パレットで選んでください`);
@@ -1618,11 +1439,8 @@ root.addEventListener('click', (ev) => {
       if (!o || seat !== o.seat) return;
       const tile = Number(el.dataset.t);
       return commit((st) => {
-        const r = st.seats[o.from].river[o.idx];
-        r.calledBy = o.seat;
+        addCall(st, o.seat, o.from, o.idx, o.kind, o.own);
         const b = st.seats[o.seat];
-        b.melds = b.melds.filter((m) => !(m.from === o.from && m.riverIndex === o.idx));
-        b.melds.push({ kind: o.kind, from: o.from, riverIndex: o.idx, called: r.tile, own: [...o.own] });
         b.river.push({ tile, tsumogiri: false }); // 鳴いた直後はツモがないので手出し
         moveFinalHand(b, [], [tile]); // 鳴きに使った牌は commit が副露の差で手牌から抜く
         if (st.ui.pendingDraw && st.ui.pendingDraw.seat === o.seat) st.ui.flashAfter = `鳴いたので、選んでいたツモ（${tileName(st.ui.pendingDraw.tile)}）は取り消しました`;
@@ -1690,10 +1508,7 @@ root.addEventListener('click', (ev) => {
         return render();
       }
       return commit((st) => {
-        const r = st.seats[o.from].river[o.idx];
-        r.calledBy = o.seat;
-        st.seats[o.seat].melds = st.seats[o.seat].melds.filter((m) => !(m.from === o.from && m.riverIndex === o.idx));
-        st.seats[o.seat].melds.push({ kind: o.kind, from: o.from, riverIndex: o.idx, called: r.tile, own: [...o.own] });
+        addCall(st, o.seat, o.from, o.idx, o.kind, o.own);
         st.ui.meldTarget = null; st.ui.pick = null; st.ui.pendingOwn = []; st.ui.callWindow = null; st.ui.pendingDraw = null;
         st.ui.seat = o.seat; st.ui.mode = 'river'; // 鳴いた家が手牌から切る
         st.ui.flashAfter = o.kind === 'daiminkan' ? '明槓しました。パレットで嶺上牌を選んでください' : `${KIND_NAME[o.kind]}しました。手牌から切る牌をタップしてください`;
@@ -1935,7 +1750,7 @@ root.addEventListener('change', (ev) => {
   });
 }, { signal: listeners.signal });
 
-host.__paifuEditor = { options: () => uiOptions, state: () => state }; // 自動テスト用
+host.__paifuEditor = { options: () => uiOptions, state: () => state, invariants: () => invariantErrors(buildBoard()) }; // 自動テスト用
 render();
 
 return {
