@@ -14,6 +14,7 @@ import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
 import { NagaImport } from './SessionDetail';
 import { GameSummary } from './GameSummary';
+import { ConsiderNote } from '../components/ConsiderNote';
 
 type Position = { id: string; seat: number; discard_index: number; conclusion: string; conclusion_by: string | null; updated_at: string };
 type Comment = { id: string; position_id: string | null; author_id: string; speaker: string; body: string; tags: string[]; created_at: string };
@@ -271,6 +272,20 @@ export function ReviewPage() {
     if (f) navigate(`/rounds/${f.r.id}/review?p=${posKey(f.h.s, f.h.i)}`);
     else closeSummary();
   };
+  /** 検討ノートを、その局面のコメントとして残す（局面の行が無ければ作る） */
+  const saveNote = async (seat: number, discardIndex: number, body: string) => {
+    if (!rid) return;
+    let pid = positions.find((x) => x.seat === seat && x.discard_index === discardIndex)?.id;
+    if (!pid) {
+      const { data: row, error } = await supabase.from('study_positions')
+        .upsert({ round_id: rid, seat, discard_index: discardIndex }, { onConflict: 'round_id,seat,discard_index' }).select('id').single();
+      if (error) throw new Error(errorText(error));
+      pid = row.id as string;
+    }
+    const { error } = await supabase.from('study_comments').insert({ round_id: rid, position_id: pid, speaker: me.display_name, body, tags: ['検討ノート'] });
+    if (error) throw new Error(errorText(error));
+    loadNotes();
+  };
   const back = data?.sessionId ? `/sessions/${data.sessionId}` : '/';
   const setup = replay && 'log' in replay ? replay.log!.setup : null;
   const titleNode = cur && setup ? (
@@ -317,6 +332,14 @@ export function ReviewPage() {
               names={names} order={typeOrder} setOrder={chooseOrder} />
           ) : <div className="card rv-top">{titleNode}</div>}
           </div>
+          {!cur.end && (
+            <details className="card consider-card" key={`cn-${rid}-${posKey(cur.seat, cur.discardIndex)}`} open={params.get('note') === '1'}>
+              <summary><b>検討ノート</b> <small className="quiet">迷った2つの打牌を比べる・考えを書いてAIに相談</small></summary>
+              <ConsiderNote frame={cur} setup={replay.log!.setup} names={names} decision={nagaOf.get(posKey(cur.seat, cur.discardIndex))}
+                types={naga?.types ?? []} lossUnit={naga?.kyoku.lossUnit} baseType={nagaType}
+                onSave={(body) => saveNote(cur.seat, cur.discardIndex, body)} />
+            </details>
+          )}
           {cur.end && hasAi && ordered[ordered.length - 1]?.id === rid && (
             <button className="primary wide gs-open" onClick={openSummary}>対局のまとめを見る</button>
           )}

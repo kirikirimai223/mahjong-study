@@ -4,6 +4,7 @@
 // → src/lib/photoBoard.ts の PhotoRead
 // Vercel の環境変数 ANTHROPIC_API_KEY が要る
 import Anthropic from '@anthropic-ai/sdk';
+import { member } from './_member';
 
 const MODEL = 'claude-opus-5-5';
 const MAX_BYTES = 4 * 1024 * 1024; // base64 を戻した画像の上限（Vercel の本文の上限 4.5MB に収める）
@@ -123,23 +124,6 @@ export async function POST(request: Request): Promise<Response> {
     if (e instanceof Anthropic.BadRequestError) return json({ error: `写真を送れませんでした（${e.message.slice(0, 200)}）` }, 400);
     if (e instanceof Anthropic.APIError) return json({ error: `読み取りでエラーが起きました（${e.status ?? '接続'}）` }, 502);
     return json({ error: '読み取りでエラーが起きました' }, 502);
-  }
-}
-
-/** 勉強会のメンバーか（Supabase の study_is_member をその人の権限で呼ぶ）。メンバーなら true、違えば理由 */
-async function member(auth: string): Promise<true | string> {
-  const url = process.env.VITE_SUPABASE_URL ?? process.env.SUPABASE_URL;
-  const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return 'サーバーの設定が足りません（Supabase のURL）';
-  if (!/^Bearer \S+$/.test(auth)) return 'ログインしてから使ってください';
-  try {
-    const r = await fetch(`${url}/rest/v1/rpc/study_is_member`, {
-      method: 'POST', headers: { apikey: key, authorization: auth, 'content-type': 'application/json' }, body: '{}',
-    });
-    if (!r.ok) return 'ログインし直してから使ってください';
-    return (await r.json()) === true ? true : '勉強会のメンバーだけが使えます';
-  } catch {
-    return 'ログインの確認ができませんでした';
   }
 }
 

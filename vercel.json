@@ -1,4 +1,16 @@
 {
-  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
-  "functions": { "api/board-photo.ts": { "maxDuration": 300 } }
+  "rewrites": [
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "functions": {
+    "api/board-photo.ts": {
+      "maxDuration": 300
+    },
+    "api/consult.ts": {
+      "maxDuration": 300
+    }
+  }
 }
