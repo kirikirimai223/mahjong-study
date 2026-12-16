@@ -8,14 +8,11 @@ export function MotionRoot({ children }: { children: ReactNode }) {
   return <MotionConfig reducedMotion="user" transition={{ ease: EASE, duration: 0.5 }}>{children}</MotionConfig>;
 }
 
-/** 下からふわっと出る（順に出すときは delay） */
-export function Rise({ children, delay = 0, className, as = 'section' }: { children: ReactNode; delay?: number; className?: string; as?: 'section' | 'div' | 'li' }) {
-  const C = motion[as];
-  return (
-    <C className={className} initial={{ opacity: 0, y: 12, filter: 'blur(4px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} transition={{ duration: 0.6, delay, ease: EASE }}>
-      {children}
-    </C>
-  );
+/** ひとまとまりの枠。以前は下からふわっと出していたが、どの枠も同じように出る動きは
+ *  「作られた画面」に見えるので、動かさずにそのまま出す（delay は呼び出し側の互換のため残す） */
+export function Rise({ children, className, as = 'section' }: { children: ReactNode; delay?: number; className?: string; as?: 'section' | 'div' | 'li' }) {
+  const C = as;
+  return <C className={className}>{children}</C>;
 }
 
 /** 数字のカウントアップ */

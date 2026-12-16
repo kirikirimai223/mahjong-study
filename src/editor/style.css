@@ -200,13 +200,12 @@ details.setup[open] summary::after { transform:rotate(180deg); }
 .tabs button.on small { color:var(--accent); opacity:.8; }
 .ctx { border-radius:12px; padding:8px 10px; }
 .seg button { border-radius:99px; }
-.seg button.on { box-shadow:0 0 12px -4px var(--glow); }
 .palette { background:var(--bg2); border:1px solid var(--line); border-radius:14px; padding:8px 6px; }
 .prow { justify-content:center; }
 .pt { transition:transform .1s; }
 .pt:active { transform:translateY(-3px) scale(1.06); }
 .issues { border-radius:12px; }
-.go { border-radius:14px; padding:11px 10px; box-shadow:0 10px 26px -8px var(--glow); }
+.go { border-radius:14px; padding:11px 10px; }
 .arc { border-radius:12px; }
 
 /* 全消去は長押し：押している間、ドットのバーが左からたまる（--p は 0〜1） */
@@ -222,12 +221,12 @@ details.setup[open] summary::after { transform:rotate(180deg); }
 .dial { margin:8px 0; padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--bg2, var(--surface)); }
 .dial-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
 .dial-out { display:flex; flex-direction:column; align-items:flex-end; line-height:1.2; }
-.dial-out b { font-size:22px; color:var(--accent); text-shadow:0 0 16px var(--glow, transparent); font-family:var(--font-num, inherit); }
+.dial-out b { font-size:22px; color:var(--accent); font-family:var(--font-num, inherit); }
 .dial-out small { font-size:11px; color:var(--ink2); }
 .dial-arc { --R:190px; position:relative; height:118px; overflow:hidden; touch-action:pan-y; cursor:grab; user-select:none; -webkit-user-select:none; margin:4px -10px 0; }
 .dial-arc::before { content:''; position:absolute; left:50%; top:40px; width:calc(var(--R) * 2); height:calc(var(--R) * 2); margin-left:calc(var(--R) * -1); border-radius:50%; border:1.5px solid var(--line); box-sizing:border-box; pointer-events:none;
   background:radial-gradient(closest-side, color-mix(in srgb, var(--accent) 6%, transparent), transparent); }
-.dial-mark { position:absolute; left:50%; top:2px; width:2px; height:14px; margin-left:-1px; border-radius:1px; background:var(--accent); box-shadow:0 0 8px var(--accent); }
+.dial-mark { position:absolute; left:50%; top:2px; width:2px; height:14px; margin-left:-1px; border-radius:1px; background:var(--accent); }
 .dial-arc .dial-t { position:absolute; left:50%; top:calc(40px + var(--R)); width:42px; height:34px; margin:-17px 0 0 -21px; padding:0; border:none; background:none; color:var(--ink2); font-weight:700; font-size:15px; font-family:var(--font-num, inherit);
   transform:rotate(calc((var(--i) - var(--pos)) * 14deg)) translateY(calc(var(--R) * -1)); transform-origin:50% 50%; transition:transform .4s cubic-bezier(.2,.8,.2,1), color .2s; }
 .dial-arc.drag .dial-t { transition:none; }

@@ -38,7 +38,7 @@ export function Login() {
         <label>メールアドレス<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label>パスワード<input type="password" required minLength={6} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         {msg && <p className={`login-msg ${msg.kind}`}>{msg.text}</p>}
-        <button className="primary login-cta" disabled={busy}><span className="sweep" aria-hidden="true" /><span>{busy ? '送信中…' : mode === 'signin' ? 'ログイン' : '登録する'}</span></button>
+        <button className="primary login-cta" disabled={busy}><span>{busy ? '送信中…' : mode === 'signin' ? 'ログイン' : '登録する'}</span></button>
         <p className="center small quiet">招待されたメールアドレスでだけ使えます</p>
       </motion.form>
     </main>
@@ -51,18 +51,17 @@ function LoginHero() {
   useTileCss();
   return (
     <div className="login-hero">
-      <div className="login-grid" aria-hidden="true" />
       <div className="login-tiles" aria-hidden="true">
         {FLOAT.map(([t, x, y, sc, d], i) => (
           <motion.span key={i} style={{ left: x, top: y, ['--ltw' as string]: `${Math.round(40 * sc)}px` }} initial={{ opacity: 0, y: 20, rotate: i % 2 ? 8 : -8 }}
-            animate={{ opacity: 1, y: [0, -10, 0], rotate: i % 2 ? [6, 2, 6] : [-6, -2, -6] }} transition={{ opacity: { duration: 0.6, delay: d * 0.3 }, y: { duration: 5 + i, repeat: Infinity, ease: 'easeInOut', delay: d }, rotate: { duration: 6 + i, repeat: Infinity, ease: 'easeInOut' } }}>
+            animate={{ opacity: 1, y: 0, rotate: i % 2 ? 4 : -4 }} transition={{ duration: 0.6, delay: d * 0.3, ease: [0.2, 0.8, 0.2, 1] }}>
             <Tile t={t} />
           </motion.span>
         ))}
       </div>
       <motion.div className="login-copy" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.1 }}>
         <span className="login-badge"><Logo size={20} />招待制の勉強会</span>
-        <h1>打った一打を、<br /><em>みんなで</em>強くする。</h1>
+        <h1>打った一打を、<br />みんなで強くする。</h1>
         <p>牌譜とAI解析を持ち寄って、局ごとに話せる{APP_NAME}のノートです。</p>
       </motion.div>
     </div>

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { IconNext, IconNextMiss, IconNextOwn, IconNextRound, IconPrev, IconPrevMiss, IconPrevOwn, IconPrevRound } from '../components/icons';
 // 振り返りの局面の切り替え（NAGAの解析画面に寄せた操作）
 //   外から順に：前後の局／AIと違う打牌・鳴き／自分の打牌・鳴き判断／1手ずつ
 //   上のバーに、AIと違った局面の印（打・鳴）を、実際の選択の評価で色分けして並べる
@@ -31,7 +32,7 @@ export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, to
   const mi = marks.map((m) => m.i);
   const prevMiss = before(mi); const nextMiss = after(mi);
   const prevOwn = before(own); const nextOwn = after(own);
-  const btn = (label: string, sub: string, aria: string, onClick: (() => void) | null, cls = '') => (
+  const btn = (label: ReactNode, sub: string, aria: string, onClick: (() => void) | null, cls = '') => (
     <button className={cls} aria-label={aria} disabled={!onClick} onClick={onClick ?? undefined}>{label}<small>{sub}</small></button>
   );
   return (
@@ -54,14 +55,14 @@ export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, to
         <input type="range" min={0} max={last} value={curIndex} onChange={(e) => go(Number(e.target.value))} aria-label="局面" />
       </div>
       <div className="rv-btns">
-        {btn('«', '前局', '前の局', prevR ? () => toRound(prevR) : null, 'r')}
-        {btn('‹◆', '違う', '前のAIと違う局面', prevMiss != null ? () => go(prevMiss) : null, 'm')}
-        {btn('|‹', '自分', '前の自分の判断', prevOwn != null ? () => go(prevOwn) : null, 'o')}
-        {btn('‹', '1手', '前', curIndex > 0 ? () => go(curIndex - 1) : null, 's')}
-        {btn('›', '1手', '次', curIndex < last ? () => go(curIndex + 1) : null, 's')}
-        {btn('›|', '自分', '次の自分の判断', nextOwn != null ? () => go(nextOwn) : null, 'o')}
-        {btn('◆›', '違う', '次のAIと違う局面', nextMiss != null ? () => go(nextMiss) : null, 'm')}
-        {nextR || !onSummary || here < 0 ? btn('»', '次局', '次の局', nextR ? () => toRound(nextR) : null, 'r') : btn('»', '結果', '対局のまとめ', onSummary, 'r gs')}
+        {btn(<IconPrevRound />, '前局', '前の局', prevR ? () => toRound(prevR) : null, 'r')}
+        {btn(<IconPrevMiss />, '違う', '前のAIと違う局面', prevMiss != null ? () => go(prevMiss) : null, 'm')}
+        {btn(<IconPrevOwn />, '自分', '前の自分の判断', prevOwn != null ? () => go(prevOwn) : null, 'o')}
+        {btn(<IconPrev />, '1手', '前', curIndex > 0 ? () => go(curIndex - 1) : null, 's')}
+        {btn(<IconNext />, '1手', '次', curIndex < last ? () => go(curIndex + 1) : null, 's')}
+        {btn(<IconNextOwn />, '自分', '次の自分の判断', nextOwn != null ? () => go(nextOwn) : null, 'o')}
+        {btn(<IconNextMiss />, '違う', '次のAIと違う局面', nextMiss != null ? () => go(nextMiss) : null, 'm')}
+        {nextR || !onSummary || here < 0 ? btn(<IconNextRound />, '次局', '次の局', nextR ? () => toRound(nextR) : null, 'r') : btn(<IconNextRound />, '結果', '対局のまとめ', onSummary, 'r gs')}
       </div>
       {children}
     </div>

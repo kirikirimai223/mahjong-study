@@ -35,7 +35,7 @@ async def main():
         await pg.click('main > .row button:has-text("編集")'); await pg.fill('textarea', 'ベタオリの基準を話す'); await pg.click('form button:has-text("保存")'); await pg.wait_for_timeout(300)
         print('note shown:', await pg.inner_text('p.note'))
         # 一覧：件数と絞り込み
-        await pg.click('text=← 勉強会の一覧'); await pg.wait_for_selector('.link-card'); await pg.wait_for_timeout(300)
+        await pg.click('.back-link:has-text("勉強会の一覧")'); await pg.wait_for_selector('.link-card'); await pg.wait_for_timeout(300)
         print('list:', [t.replace('\n', ' / ') for t in await pg.locator('.link-card').all_inner_texts()])
         await pg.fill('input.search', 'すずき'); print('filter すずき:', await pg.locator('.link-card').count())
         await pg.fill('input.search', 'ベタオリ'); print('filter ベタオリ（メモ）:', await pg.locator('.link-card').count())
