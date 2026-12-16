@@ -20,6 +20,10 @@ a { color:var(--accent); text-decoration:none; }
 .top nav a { color:var(--ink2); display:block; padding:10px 4px; line-height:20px; -webkit-tap-highlight-color:transparent; }
 .top .brand { min-height:40px; } .top nav a.active { color:var(--accent); font-weight:700; }
 .top .link { color:var(--ink2); }
+/* 360px ほどの狭い画面でも、メニューの「設定」まで横にスクロールせずに見えるよう少し詰める */
+@media (max-width:380px) { .top nav { gap:0; font-size:13px; } .top nav a { padding:10px 3px; } }
+/* 勉強会の見出しの横のボタン（当日モード・編集）は途中で折り返さない */
+.head-actions { flex:none; } .head-actions > * { white-space:nowrap; }
 button { font:inherit; border:1px solid var(--line); background:var(--surface2); border-radius:10px; padding:8px 12px; color:var(--ink); cursor:pointer; transition:transform .12s, background .2s, border-color .2s; }
 button:active:not(:disabled) { transform:scale(.97); }
 button.primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:700; box-shadow:0 0 18px -6px var(--glow); }
