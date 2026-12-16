@@ -3,7 +3,7 @@
 //   npm run report:issues -- --clipboard            … クリップボードの報告書を登録（Windows・Mac どちらも）
 //   npm run report:issues -- report.md              … ファイルの報告書を登録
 //   pbpaste | npm run report:issues                 … 標準入力から（Mac）
-// 登録した issue には「実装して」ラベルが付き、Claude が実装を始める。
+// 登録した issue には「実装して」ラベルが付き、次の定期実行で Claude が直す。
 //   pbpaste | npm run report:issues -- --dry-run     … 登録せずに、何が作られるかだけ見る
 //   pbpaste | npm run report:issues -- --no-implement … 登録だけ（実装は後で自分でラベルを付ける）
 // 使うには GitHub CLI（gh）でログイン済みであること（gh auth login）。
@@ -66,4 +66,4 @@ for (const it of items) {
   made++
   console.log(`- ${it.severity} ${it.title}\n  ${url}`)
 }
-console.log(dryRun ? `\n（試しに表示しただけ。${items.length}件）` : `\n${made}件を登録しました。${implement ? 'Claude が順に実装して PR を作ります。' : ''}`)
+console.log(dryRun ? `\n（試しに表示しただけ。${items.length}件）` : `\n${made}件を登録しました。${implement ? '次の定期実行で Claude が直して PR を作ります。' : ''}`)

@@ -37,3 +37,4 @@
 - 単体テスト `test/editorOps.test.ts` … 写真から入れた局で、副露を消す・入れ直す、河に入れる・消す・差し替えるを無作為に繰り返し、約束（`src/core/tiles.ts` の `invariantErrors`）と「手牌と副露を合わせた牌は変わらない」が崩れず、元に戻すと元の局になるか
 - `python3 e2e/app_mock.py`
   … Supabase の REST をブラウザ内で偽装して、勉強会の作成 → 半荘 → 局の入力・自動保存・次の局へ → まとめて出力 → 試作の記録の取り込み までを通す
+- `python3 e2e/crawl.py [出力先]` … 画面チェック用：偽のデータで全画面を 390px・360px で撮り、画面のエラー・はみ出し・壊れた画像を `report.json` にまとめる（`docs/automation.md` の定期実行で使う）

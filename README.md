@@ -27,4 +27,4 @@ npm test
 
 ## 改善点の自動化
 
-改善点報告書 → issue → Claude Code が実装して PR → 軽度は自動マージ、の流れと設定は `docs/automation.md`。
+毎週の画面チェック → issue → Claude が直して PR → 軽度は自動マージ、の流れは `docs/automation.md`。
