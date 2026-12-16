@@ -1,0 +1,28 @@
+# PR と main への push ごとに lint・単体テスト・ビルドを回す。
+# 「check」はブランチ保護の必須チェックにする（自動マージはこれが通らないと動かない）。
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # テストは Supabase の公開キー（.env.example）が無いと読み込みで落ちる
+      - run: cp .env.example .env.local
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
