@@ -149,7 +149,7 @@ export function Quiz() {
   return (
     <main className="quiz">
       <div className="quiz-top">
-        <span ref={streakEl} className={`streak num${sparks.length ? ' lit' : ''}`} aria-label={`${streak}問連続`}><i aria-hidden="true">🔥</i><motion.b key={shownStreak} initial={{ scale: shownStreak ? 1.45 : 1 }} animate={{ scale: 1 }} transition={{ duration: 0.4, ease: EASE }}>{shownStreak}</motion.b></span>
+        <span ref={streakEl} className={`streak num${sparks.length ? ' lit' : ''}`} aria-label={`${streak}問連続`}><motion.b key={shownStreak} initial={{ scale: shownStreak ? 1.45 : 1 }} animate={{ scale: 1 }} transition={{ duration: 0.4, ease: EASE }}>{shownStreak}</motion.b><i aria-hidden="true">問連続</i></span>
         <span className="quiet small">みんなの悪手から出題</span>
         <span className="num quiet small qno">{i + 1}/{order.length}</span>
       </div>

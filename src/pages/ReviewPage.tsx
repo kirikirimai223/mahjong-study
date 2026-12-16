@@ -14,6 +14,7 @@ import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
 import { NagaImport } from './SessionDetail';
 import { GameSummary } from './GameSummary';
+import { IconBack, IconDown, IconUp } from '../components/icons';
 
 type Position = { id: string; seat: number; discard_index: number; conclusion: string; conclusion_by: string | null; updated_at: string };
 type Comment = { id: string; position_id: string | null; author_id: string; speaker: string; body: string; tags: string[]; created_at: string };
@@ -294,7 +295,7 @@ export function ReviewPage() {
 
   return (
     <main className="review">
-      <p className="row between"><Link to={back}>← 勉強会</Link><span className="row">{hasAi && <button className="link" onClick={openSummary}>対局のまとめ</button>}<Link to={`/rounds/${rid ?? id}`}>この局の入力へ</Link></span></p>
+      <p className="row between"><Link to={back} className="back-link"><IconBack />勉強会</Link><span className="row">{hasAi && <button className="link" onClick={openSummary}>対局のまとめ</button>}<Link to={`/rounds/${rid ?? id}`}>この局の入力へ</Link></span></p>
       {err && <p className="bad">{err}</p>}
       {round && <h2>{label}の振り返り <small className="quiet">{round.summary}</small></h2>}
       {round && !round.tenhou_json && (
@@ -433,8 +434,8 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
           {idx.map((ti, pos) => (
             <li key={naga.types[ti]}>
               <span>{naga.types[ti]}</span>
-              <button onClick={() => move(pos, -1)} disabled={pos === 0} aria-label="上へ">▲</button>
-              <button onClick={() => move(pos, 1)} disabled={pos === idx.length - 1} aria-label="下へ">▼</button>
+              <button onClick={() => move(pos, -1)} disabled={pos === 0} aria-label="上へ"><IconUp /></button>
+              <button onClick={() => move(pos, 1)} disabled={pos === idx.length - 1} aria-label="下へ"><IconDown /></button>
             </li>
           ))}
         </ol>

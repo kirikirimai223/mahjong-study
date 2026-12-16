@@ -5,6 +5,7 @@ import { errorText } from '../lib/supabase';
 import { BAD_P } from '../lib/naga';
 import { buildReports, GOOD_WAIT, personResolver, type AiRow, type PlayerReport, type PlayerStats, type Ratio } from '../lib/playerStats';
 import { deletePerson, loadPlayerData, mergeNames, removeAlias, renamePerson, type PlayerData } from '../lib/playerData';
+import { IconBack } from '../components/icons';
 
 const PREF = 'players.analyzedOnly';
 const MODE = (n: 3 | 4) => (n === 4 ? '四人打ち' : '三人打ち');
@@ -219,7 +220,7 @@ export function PlayerPage() {
 
   return (
     <main className="players">
-      <p className="small"><Link to="/players">← プレイヤー一覧</Link></p>
+      <p className="small"><Link to="/players" className="back-link"><IconBack />プレイヤー一覧</Link></p>
       <h2>{key}</h2>
       <OnlyToggle value={analyzedOnly} onChange={setOnly} />
       {err && <p className="bad">{err}</p>}

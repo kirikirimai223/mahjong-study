@@ -12,8 +12,8 @@ import { supabase, type StudySession } from '../lib/supabase';
 import { fmtDate } from './Sessions';
 
 const ACTIONS: SearchItem[] = [
-  { kind: 'action', key: 'a-new', mark: '＋', title: '新しい勉強会をつくる', sub: '', href: '/?new=1', hay: '新しい勉強会をつくる 作成 追加' },
-  { kind: 'action', key: 'a-homework', mark: '✓', title: '宿題リストを開く', sub: '', href: '/homework', hay: '宿題 やること homework todo' },
+  { kind: 'action', key: 'a-new', mark: '新', title: '新しい勉強会をつくる', sub: '', href: '/?new=1', hay: '新しい勉強会をつくる 作成 追加' },
+  { kind: 'action', key: 'a-homework', mark: '宿', title: '宿題リストを開く', sub: '', href: '/homework', hay: '宿題 やること homework todo' },
   { kind: 'action', key: 'a-quiz', mark: '切', title: '何切る問題集を解く', sub: '', href: '/quiz', hay: '何切る 問題 クイズ quiz 悪手' },
   { kind: 'action', key: 'a-players', mark: '人', title: 'プレイヤーのスタッツを見る', sub: '', href: '/players', hay: 'プレイヤー スタッツ 成績 名寄せ' },
   { kind: 'action', key: 'a-members', mark: '招', title: 'メンバーを招待する', sub: '', href: '/members', hay: 'メンバー 招待 invite' },
@@ -122,7 +122,7 @@ export function Search() {
         <div className="palette-foot">
           <Logo size={18} /><span>{APP_NAME}</span>
           <span className="grow" />
-          <span>開く</span><kbd className="num">↵</kbd><span>選ぶ</span><kbd className="num">↑↓</kbd>
+          <span className="kbd-hint">開く</span><kbd className="num kbd-hint">↵</kbd><span className="kbd-hint">選ぶ</span><kbd className="num kbd-hint">↑↓</kbd>
         </div>
       </motion.section>
     </main>

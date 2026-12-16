@@ -17,6 +17,7 @@ import { DECK_STAGES, deckFail, deckGo, deckLog, deckStart, type DeckState } fro
 import { extractEpsilon, readEpsilonFile } from '../lib/epsilon';
 import { driveConfigured, pickFromDrive, preloadDrive } from '../lib/drivePicker';
 import { fmtDate } from './Sessions';
+import { IconBack } from '../components/icons';
 
 type Filter = 'all' | 'analyzed' | 'notyet' | 'talked';
 const FILTERS: [Filter, string][] = [['all', 'すべて'], ['analyzed', '解析あり'], ['notyet', '未解析'], ['talked', 'コメントあり']];
@@ -74,7 +75,7 @@ export function SessionDetail() {
 
   return (
     <main>
-      <p><Link to="/">← 勉強会の一覧</Link></p>
+      <p><Link to="/" className="back-link"><IconBack />勉強会の一覧</Link></p>
       {err && <p className="bad">{err}</p>}
       {s && (
         <>
