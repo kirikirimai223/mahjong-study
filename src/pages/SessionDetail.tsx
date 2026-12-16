@@ -80,7 +80,7 @@ export function SessionDetail() {
         <>
           <div className="row between">
             <h2>{fmtDate(s.held_on)} {s.title}</h2>
-            <span className="row">
+            <span className="row head-actions">
               {rounds.some((r) => r.tenhou_json) && <Link to={`/live/${s.id}`} className="btnlink live-link">当日モード</Link>}
               <button onClick={() => setEditing((v) => !v)}>{editing ? '閉じる' : '編集'}</button>
             </span>
