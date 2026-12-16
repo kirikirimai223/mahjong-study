@@ -324,6 +324,26 @@ function clearStaleUi(st) {
   Object.assign(st.ui, { selected: null, selectedMeld: null, callWindow: null, meldPending: null, meldTarget: null, pick: null, pendingOwn: [], riverInsert: null, afterPick: null, extFrom: null, riverMove: null });
 }
 
+/**
+ * 手牌の欄の「この家の手牌をすべて消す」。写真から入れた家では、開始時の手牌だけ消すか、
+ * 写真の手牌・副露もまとめて消すかを選べる（開始時の手牌が0枚でも写真の手牌があれば出す）
+ */
+function clearHandHTML(seat) {
+  const b = state.seats[seat];
+  const n = (b.haipai ?? []).length;
+  const photo = keepsFinal(b);
+  if (n === 0 && !photo) return '';
+  if (state.ui.confirmClearHaipai !== seat) return `<div class="seg"><button data-act="clearhaipai">この家の手牌をすべて消す</button></div>`;
+  const no = '<button data-act="clearhaipai" data-v="no">やめる</button>';
+  if (!photo) {
+    return `<div class="seg"><small>${state.names[seat]}の開始時の手牌${n}枚${b.melds.length ? `と副露${b.melds.length}つ` : ''}をすべて消します（河はそのまま）</small><button class="danger" data-act="clearhaipai" data-v="yes">すべて消す</button>${no}</div>`;
+  }
+  const melds = b.melds.length ? `・副露${b.melds.length}つ` : '';
+  return `<div class="seg"><small>${state.names[seat]}は写真から入れた家です。手前に出ている手牌は写真から読み取った終局の手牌${b.hand.length}枚${melds}です。どこまで消すか選んでください（河はそのまま）</small>
+    ${n > 0 ? `<button data-act="clearhaipai" data-v="yes">開始時の手牌${n}枚だけ消す</button>` : ''}
+    <button class="danger" data-act="clearhaipai" data-v="all">写真の手牌${melds}も含めてすべて消す</button>${no}</div>`;
+}
+
 /** 手牌の欄で編集するもの：開始時の手牌か、終局の手牌（写真から入れた家だけ選べる） */
 const editsFinal = (seat) => state.ui.handTarget === 'hand' && keepsFinal(state.seats[seat]);
 function handArrOf(st, seat) {
@@ -943,16 +963,15 @@ function contextHTML() {
       return `<div class="ctx">${tabs}
       <div class="seg"><b>${state.names[seat]}の終局の手牌 ${arr.length}/${limit}</b>
       ${sh && arr[sh.idx] !== undefined ? `選択中 ${tileHTML(arr[sh.idx], 'mini')} <button data-act="delhand">削除</button><small>パレットで選ぶと差し替え</small>`
-        : `<small>写真に写っていた手牌（副露を除く）。牌をタップすると差し替え・削除、パレットで足す</small>`}</div></div>`;
+        : `<small>写真に写っていた手牌（副露を除く）。牌をタップすると差し替え・削除、パレットで足す</small>`}</div>
+      ${clearHandHTML(seat)}</div>`;
     }
     const arr = b.haipai ?? [];
     return `<div class="ctx">${tabs}
       <div class="seg"><b>${state.names[seat]}の手牌（局の開始時） ${arr.length}/13</b>
       ${sh && arr[sh.idx] !== undefined ? `選択中 ${tileHTML(arr[sh.idx], 'mini')} <button data-act="delhand">削除</button><small>パレットで選ぶと差し替え</small>`
         : `<small>${arr.length >= 13 ? '13枚そろいました。牌をタップすると差し替え・削除できます' : 'パレットで13枚選ぶ。牌をタップすると差し替え・削除'}</small>`}</div>
-      ${arr.length > 0 ? (state.ui.confirmClearHaipai === seat
-        ? `<div class="seg"><small>${state.names[seat]}の開始時の手牌${arr.length}枚${b.melds.length && !keepsFinal(b) ? `と副露${b.melds.length}つ` : ''}をすべて消します（河${keepsFinal(b) ? '・副露・写真の手牌' : ''}はそのまま）</small><button class="danger" data-act="clearhaipai" data-v="yes">すべて消す</button><button data-act="clearhaipai" data-v="no">やめる</button></div>`
-        : `<div class="seg"><button data-act="clearhaipai">この家の手牌をすべて消す</button></div>`) : ''}
+      ${clearHandHTML(seat)}
       ${arr.length >= 13 ? '<div class="seg"><button class="primary" data-act="mode" data-v="river">ツモ・打牌の入力へ</button></div>' : ''}</div>`;
   }
   if (mode === 'meld') return meldPanelHTML(seat);
@@ -1358,18 +1377,22 @@ root.addEventListener('click', (ev) => {
       return commit((st) => {
         // 副露に使った牌も開始時の手牌から出ているので、副露もまとめて消す（鳴かれた牌は相手の河に普通の牌として残す）
         const b = st.seats[seat];
-        // 写真から入れた家：副露と終局の手牌は写真のとおりなので残し、開始時の手牌だけ消す
-        const keep = keepsFinal(b);
+        // 写真から入れた家：ふつうは副露と終局の手牌（写真のとおり）を残し、開始時の手牌だけ消す。
+        // 「写真の手牌・副露も消す」（v === 'all'）を選んだときは、写真から入れた分もまとめて消す
+        const photo = keepsFinal(b);
+        const keep = photo && v !== 'all';
         const nMeld = keep ? 0 : b.melds.length;
         b.haipai = [];
         if (!keep) {
-          b.hand = []; b.melds = [];
+          b.hand = []; b.melds = []; delete b.handGuessed;
           for (const sb of st.seats) for (const r of sb.river) if (r.calledBy === seat) delete r.calledBy;
         }
         st.ui.selectedHand = null; st.ui.selectedMeld = null; st.ui.confirmClearHaipai = null; st.ui.pendingDraw = null;
         st.ui.pick = null; st.ui.pendingOwn = []; st.ui.meldTarget = null; st.ui.meldPending = null; st.ui.callWindow = null;
         st.ui.mode = 'hand'; st.ui.handTarget = 'haipai';
-        st.ui.flashAfter = `${st.names[seat]}の開始時の手牌${nMeld ? `と副露${nMeld}つ` : ''}を消しました。パレットで13枚選び直してください（「戻す」で元に戻せます）`;
+        st.ui.flashAfter = photo && !keep
+          ? `${st.names[seat]}の手牌（写真の手牌${nMeld ? `・副露${nMeld}つ` : ''}も含む）をすべて消しました。パレットで開始時の手牌を13枚選んでください（「戻す」で元に戻せます）`
+          : `${st.names[seat]}の開始時の手牌${nMeld ? `と副露${nMeld}つ` : ''}を消しました。パレットで13枚選び直してください（「戻す」で元に戻せます）`;
       });
     }
     case 'delhand': return commit((st) => { const sh = st.ui.selectedHand; handArrOf(st, sh.seat).splice(sh.idx, 1); st.ui.selectedHand = null; });
