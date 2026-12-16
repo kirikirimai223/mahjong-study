@@ -1,6 +1,6 @@
 # issue に「実装して」ラベルが付いたら、Claude Code が実装・テストして PR を作る。
 # PR やissue のコメントで @claude と書くと、続きの修正もできる（例: 「@claude CI が落ちているので直して」）。
-# 必要なシークレット: CLAUDE_CODE_OAUTH_TOKEN（Mac で `claude setup-token` を実行して作る）
+# 必要なシークレット: CLAUDE_CODE_OAUTH_TOKEN（手元の PC で `claude setup-token` を実行して作る）
 name: Claude
 on:
   issues:

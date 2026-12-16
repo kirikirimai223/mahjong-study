@@ -1,9 +1,9 @@
 # 改善点 → issue → PR → 自動マージ の流れ
 
 ```
-Skydive（ChatGPT / Codex の Mac 操作）で本番の全画面を見て、改善点報告書を書かせる
+ブラウザを操作できる AI（Windows: Chrome の Claude 拡張 / Mac: Skydive など）で本番の全画面を見て、改善点報告書を書かせる
   ↓ 報告書をクリップボードにコピー
-pbpaste | npm run report:issues        … 見出しごとに issue を作る（重度／軽度・「実装して」ラベルつき）
+npm run report:issues -- --clipboard   … 見出しごとに issue を作る（重度／軽度・「実装して」ラベルつき）
   ↓ 「実装して」ラベル
 Claude Code（GitHub Actions, .github/workflows/claude.yml）が実装・テストして PR を作る
   ↓
@@ -13,7 +13,15 @@ CI（.github/workflows/ci.yml: lint・テスト・ビルド）
 重度 → いいださんがレビューしてマージ
 ```
 
-## 1. Skydive に渡す指示（コピーして使う）
+## 1. 全画面を見て報告書を書かせる
+
+どの道具でも、下の指示文をそのまま渡せば同じ形の報告書が出てくる。
+
+- **Windows**: Chrome に「Claude in Chrome」拡張を入れ、本番にログインしたタブで拡張を開いて指示文を貼る。
+  ふだんの Chrome のログイン状態のまま見て回れる
+- **Mac**: Skydive（ChatGPT / Codex のデスクトップアプリ、Pro 以上）。Windows 版は OpenAI が「近日」としている
+
+指示文（コピーして使う）:
 
 ```
 https://mahjong-study-theta.vercel.app を開き、ログインした状態で、メニューからたどれる画面を
@@ -36,14 +44,18 @@ iPhone の幅（390px 前後）でも見てください。データの削除や�
 - 迷ったら重度
 ```
 
-## 2. Mac で issue にする
+## 2. issue にする（Windows・Mac 共通）
+
+報告書をクリップボードにコピーしてから、リポジトリのフォルダで:
 
 ```sh
-cd mahjong-study
-pbpaste | npm run report:issues -- --dry-run   # まず何ができるか見る（登録しない）
-pbpaste | npm run report:issues                # 登録する。Claude がすぐ実装を始める
-pbpaste | npm run report:issues -- --no-implement  # 登録だけ。実装させたい issue に後で「実装して」を付ける
+npm run report:issues -- --clipboard --dry-run       # まず何ができるか見る（登録しない）
+npm run report:issues -- --clipboard                 # 登録する。Claude がすぐ実装を始める
+npm run report:issues -- --clipboard --no-implement  # 登録だけ。実装させたい issue に後で「実装して」を付ける
+npm run report:issues -- report.md                   # クリップボードでなくファイルから
 ```
+
+Windows の PowerShell で `Get-Clipboard | …` とつなぐと日本語が化けることがあるので、`--clipboard` を使う。
 
 同じタイトルの issue がまだ開いていれば、二重には作りません。
 
@@ -70,7 +82,8 @@ PR や issue のコメントに `@claude` を付けて書くと、Claude が同�
 ## 5. はじめに一度だけする設定
 
 1. **この自動化の PR をマージする**（ワークフローは main に入ってから動く）
-2. **Claude のトークンを登録**: Mac のターミナルで `claude setup-token` を実行（Claude の Pro / Max プランが必要）。
+2. **Claude のトークンを登録**: Claude Code（Windows は PowerShell で `irm https://claude.ai/install.ps1 | iex`）を入れて
+   `claude setup-token` を実行（Claude の Pro / Max プランが必要）。
    出てきたトークンを GitHub の Settings → Secrets and variables → Actions → New repository secret に、
    名前 `CLAUDE_CODE_OAUTH_TOKEN` で登録
 3. **Claude の GitHub アプリ**が mahjong-study に入っていることを確認: https://github.com/apps/claude
@@ -83,7 +96,9 @@ PR や issue のコメントに `@claude` を付けて書くと、Claude が同�
      （CI が一度でも動いていると候補に出る。この PR で動いている）
 5. **自動マージを許可**: Settings → General → Pull Requests →「Allow auto-merge」にチェック。
    あわせて「Automatically delete head branches」もチェックしておくとブランチが溜まらない
-6. **Mac に GitHub CLI**: `brew install gh` → `gh auth login`（issue 登録に使う）
+6. **GitHub CLI**（issue 登録に使う）: Windows は `winget install --id GitHub.cli`、Mac は `brew install gh`。
+   入れたら `gh auth login`。Node.js も要る（Windows は `winget install OpenJS.NodeJS.LTS`）。
+   リポジトリを手元に置き（`gh repo clone kirikirimai223/mahjong-study`）、そのフォルダで `npm ci` を一度実行
 
 ## 注意
 
