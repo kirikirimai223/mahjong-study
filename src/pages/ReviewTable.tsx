@@ -3,7 +3,7 @@
 import type { ReplayFrame, ReplaySeat } from '../core/replay';
 import { kindOf } from '../core/types';
 import { Tile } from '../lib/tiles';
-import { probOf, type NagaDecision } from '../lib/naga';
+import { probOf, type NagaDecision, type NagaOther } from '../lib/naga';
 
 const WIND = ['東', '南', '西', '北'];
 const KYOKU = ['東一局', '東二局', '東三局', '東四局', '南一局', '南二局', '南三局', '南四局', '西一局', '西二局', '西三局', '西四局'];
@@ -21,9 +21,11 @@ function afterCut(s: ReplaySeat, f: ReplayFrame): ReplaySeat {
   return { ...s, hand, drawn: undefined, river: [...s.river, { tile: f.tile, tsumogiri: f.tsumogiri, riichi: f.riichi, called: false }] };
 }
 
-export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaType, afterDiscard = false }: {
+export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaType, afterDiscard = false, others }: {
   frame: ReplayFrame; names: string[]; setup: TableSetup; view: number; randomized: number[];
   naga?: NagaDecision; nagaType: number;
+  /** 打牌する家から見た、ほかの家の聴牌率（NAGA）。あれば名前の下に出す */
+  others?: NagaOther[];
   /** 打牌した後の局面で描く（鳴きの判断を見るとき）。切った牌は河の最後に置いて強調する */
   afterDiscard?: boolean;
 }) {
@@ -54,6 +56,7 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
                 <span className="sc">{setup.scores[seat]}</span>
                 {end && end.deltas[seat] ? <span className={`d ${end.deltas[seat] > 0 ? 'p' : 'm'}`}>{end.deltas[seat] > 0 ? '+' : ''}{end.deltas[seat]}</span> : null}
                 {randomized.includes(seat) && <span className="guess">仮</span>}
+                {!end && (() => { const o = others?.find((x) => x.seat === seat); return o?.tenpai != null ? <span className={`tp ${o.tenpai >= 0.5 ? 'hot' : ''}`} title="打牌する家から見た聴牌率">聴{Math.round(o.tenpai * 100)}%</span> : null; })()}
               </span>
             </div>
             <River s={s} ronTile={ronFrom ? s.river.length - 1 : -1} cutTile={cutInRiver ? s.river.length - 1 : -1} />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { parseTenhou } from '../core/tenhou';
 import { replayFrames, type ReplayFrame } from '../core/replay';
@@ -9,7 +9,7 @@ import { ReviewNav, sevColor, type Mark } from './ReviewNav';
 import { Tile, useTileCss } from '../lib/tiles';
 import { addHomework, targetSession } from '../lib/homework';
 import { useConfirm } from '../lib/useConfirm';
-import { ACTION_NAME, BAD_P, bestOf, callBad, callMiss, decisionBad, decisionMisses, matchStats, mergeNaga, mjaiTile, type MatchStat, type NagaCall, type NagaDecision, type NagaLoss } from '../lib/naga';
+import { ACTION_NAME, BAD_P, bestOf, callBad, callMiss, decisionBad, decisionMisses, matchStats, mergeNaga, mjaiTile, riskyTiles, type MatchStat, type NagaCall, type NagaDecision, type NagaLoss, type NagaOther } from '../lib/naga';
 import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
 import { NagaImport } from './SessionDetail';
@@ -309,6 +309,7 @@ export function ReviewPage() {
           <div className={`rv-stage ${loading ? 'loading' : ''}`} ref={stageRef} aria-busy={loading}>
           <ReviewTable frame={cur} names={names} setup={replay.log!.setup} randomized={round!.randomized_seats}
             view={viewOf(cur)} naga={nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
+            others={nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others}
             afterDiscard={seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter)} />
           <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)}
             rounds={ordered} roundId={id!} toRound={toRound} onSummary={hasAi ? openSummary : undefined}>{optsNode}</ReviewNav>
@@ -411,6 +412,7 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
     setOrder([...cur, ...order.filter((n) => !cur.includes(n))]);
   };
   const callsRef = useRef<HTMLDivElement>(null);
+  const riskRef = useRef<HTMLDivElement>(null);
   // 局面が変わったら評価欄を一番上から
   const bodyKey = `${frame.seat}-${frame.discardIndex}-${!!frame.end}`;
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -423,6 +425,7 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
       <div className="naga-head">
         {head}
         {decision && calls.length > 0 && <button className="to-calls" onClick={() => callsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>鳴き判断↓</button>}
+        {decision?.others && !frame.end && calls.length === 0 && <button className="to-calls" onClick={() => riskRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>危険度↓</button>}
         <select value={type} onChange={(e) => setType(Number(e.target.value))} aria-label="基準のタイプ">
           {rowsOf((t, i) => <option key={i} value={i}>基準：{t}</option>)}
         </select>
@@ -489,6 +492,10 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
           })}
         </div>
       )}
+      {decision?.others && !frame.end && (
+        <OthersRisk ref={riskRef} others={decision.others} actor={decision.seat} names={names}
+          hand={[...frame.seats[frame.seat].hand, ...(frame.seats[frame.seat].drawn !== undefined ? [frame.seats[frame.seat].drawn!] : [])]} />
+      )}
       {calls.map((c, ci) => (
         <div key={c.seat} className="naga-sub" ref={ci === 0 ? callsRef : undefined}>
           <div className="sub-head"><b>{names[c.seat]}の鳴き判断</b><span>（この<MTile p={c.tile} />に）実際：{ACTION_NAME[c.real] ?? c.real}</span></div>
@@ -502,6 +509,30 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
         </div>
       ))}
       </div>
+    </div>
+  );
+}
+
+const REL = ['', '下家', '対面', '上家'];
+/** 打牌する家から見た、ほかの家の聴牌率と、手牌の放銃の危険度が高い牌（NAGAの見積もり。下家・対面・上家の順） */
+function OthersRisk({ ref, others, actor, names, hand }: { ref?: Ref<HTMLDivElement>; others: NagaOther[]; actor: number; names: string[]; hand: number[] }) {
+  const rel = (o: NagaOther) => (o.seat - actor + 4) % 4;
+  return (
+    <div className="naga-sub naga-risk" ref={ref}>
+      <div className="sub-head"><b>他家の聴牌率・放銃の危険度</b><span className="quiet">{names[actor]}から見た見積もり</span></div>
+      {[...others].sort((a, b) => rel(a) - rel(b)).map((o) => {
+        const risky = riskyTiles(o, hand);
+        return (
+          <div key={o.seat} className="risk-row">
+            <span className="who"><small>{REL[rel(o)]}</small>{names[o.seat]}</span>
+            <span className={`tp ${(o.tenpai ?? 0) >= 0.5 ? 'hot' : ''}`}><i style={{ width: `${Math.round((o.tenpai ?? 0) * 100)}%` }} /><b>{pct(o.tenpai)}</b></span>
+            <span className="risky">
+              {risky.length ? risky.map((r) => <span key={r.tile} className="cand" title="放銃の危険度"><Tile t={r.tile} cls="sm" />{pct(r.p)}</span>) : <span className="quiet">―</span>}
+            </span>
+          </div>
+        );
+      })}
+      <small className="quiet loss-note">聴牌率＝その家が聴牌している確率。右の牌は手牌のうち、その家への放銃の危険度（NAGAの見積もり）が高い順</small>
     </div>
   );
 }

@@ -192,6 +192,8 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rtable .r-label .d.p { color:var(--pos); } .rtable .r-label .d.m { color:var(--neg); }
 .rtable .r-label .guess { margin-left:.8cqw; padding:0 .8cqw; border:1px solid #fff; border-radius:1cqw; }
 .rtable .acting .r-label { color:#fff; font-weight:700; }
+.rtable .r-label .tp { margin-left:.8cqw; font-size:2.1cqw; font-family:var(--font-num); color:var(--felt-ink); }
+.rtable .r-label .tp.hot { color:#fb7185; font-weight:700; }
 .rtable .r-river { position:absolute; left:33.5%; top:67.5%; width:calc(var(--rw) * 6.5); display:flex; flex-direction:column; gap:.25cqw; }
 .rtable .r-river .r-row { display:flex; align-items:flex-end; gap:.25cqw; white-space:nowrap; }
 .rtable .r-river .tile { --tw: var(--rw); }
@@ -207,7 +209,7 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rtable .r-meld { display:inline-flex; align-items:flex-end; margin-left:.6cqw; }
 .rtable .r-bar { position:absolute; top:100%; left:10%; width:80%; height:4.6cqw; display:flex; align-items:flex-start; justify-content:center; }
 .rtable .r-bar i { display:block; width:100%; background:var(--accent); border-radius:0 0 2px 2px; min-height:1px; }
-.rtable .r-bar em { position:absolute; top:.4cqw; font-style:normal; font-size:2.3cqw; font-weight:700; color:var(--on-accent); }
+.rtable .r-bar em { position:absolute; top:.4cqw; font-style:normal; font-size:2.3cqw; font-weight:700; color:#fff; text-shadow:0 0 2px #000, 0 0 2px #000; }
 .rtable .tile.cut { outline:2px solid var(--neg); outline-offset:1px; transform:translateY(-1.2cqw); }
 .rtable .tile.win { outline:2px solid var(--sub); outline-offset:1px; }
 .rtable .r-win { position:absolute; bottom:100%; margin-bottom:.6cqw; font-style:normal; font-size:2.6cqw; font-weight:700; color:var(--sub); }
@@ -264,6 +266,16 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .naga-sub .sub-head { display:flex; align-items:center; gap:8px; font-size:12px; flex-wrap:wrap; }
 .naga-sub .sub-head span { display:inline-flex; align-items:center; gap:2px; color:var(--ink2); }
 .naga-sub .sub-head .tile { --tw: 14px; }
+.naga-risk .risk-row { display:grid; grid-template-columns:6.2em 5.4em 1fr; align-items:center; gap:6px; padding:2px 0; font-size:12px; }
+.naga-risk .who { display:flex; flex-direction:column; line-height:1.15; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.naga-risk .who small { font-size:10px; color:var(--ink2); }
+.naga-risk .tp { position:relative; display:flex; align-items:center; height:16px; border-radius:4px; background:var(--soft); overflow:hidden; }
+.naga-risk .tp i { position:absolute; inset:0 auto 0 0; background:var(--accent); opacity:.35; }
+.naga-risk .tp.hot i { background:var(--neg); opacity:.5; }
+.naga-risk .tp b { position:relative; padding-left:4px; font-family:var(--font-num); font-size:11px; }
+.naga-risk .risky { display:flex; flex-wrap:nowrap; gap:6px; min-width:0; overflow:hidden; }
+.naga-risk .cand { display:inline-flex; align-items:center; gap:2px; white-space:nowrap; }
+.naga-risk .loss-note { display:block; font-size:10px; padding-top:2px; }
 .naga-row.sub { grid-template-columns:5.4em 2.6em 1fr auto; border-top:none; }
 
 /* ---------- 振り返りの局面の切り替え（NAGAの解析画面に寄せる） ---------- */
@@ -271,6 +283,8 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rv-rounds { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; }
 .rv-rounds button { flex:none; padding:2px 8px; font-size:12px; border-radius:999px; }
 .rv-rounds button.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+/* 結果（対局のまとめ）は、局の並びを横に送っても右端に見えたままにする */
+.rv-rounds button.gs { position:sticky; right:0; margin-left:auto; font-weight:700; color:var(--accent); border-color:var(--accent); background:var(--surface); box-shadow:-8px 0 8px -4px var(--surface); }
 .rv-bar { position:relative; padding-top:24px; }
 .rv-marks { position:absolute; left:8px; right:8px; top:0; height:22px; }
 .rv-marks .mk { position:absolute; transform:translateX(-50%); padding:0; width:20px; height:20px; border-radius:5px; border:2px solid var(--bg);

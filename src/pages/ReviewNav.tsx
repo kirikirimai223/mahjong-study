@@ -19,7 +19,7 @@ export function sevColor(p: number | null | undefined) {
 export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, toRound, onSummary, children }: {
   children?: ReactNode; count: number; curIndex: number; go: (i: number) => void;
   marks: Mark[]; own: number[]; rounds: R[]; roundId: string; toRound: (r: R, end?: boolean) => void;
-  /** 最後の局で「次局」の代わりに出す、対局のまとめを開く */
+  /** 対局のまとめを開く（局の並びの最後の「結果」と、最後の局の「次局」の代わりに出す） */
   onSummary?: () => void;
 }) {
   const here = rounds.findIndex((r) => r.id === roundId);
@@ -37,11 +37,13 @@ export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, to
   );
   return (
     <div className="card rv-nav">
-      {rounds.length > 1 && (
+      {(rounds.length > 1 || onSummary) && (
         <div className="rv-rounds">
           {rounds.map((r) => (
             <button key={r.id} className={r.id === roundId ? 'on' : ''} onClick={() => r.id !== roundId && toRound(r)}>{shortRound(r)}</button>
           ))}
+          {/* 対局のまとめ（半荘の結果）は、どの局からでも開ける */}
+          {onSummary && <button className="gs" onClick={onSummary}>結果</button>}
         </div>
       )}
       <div className="rv-bar">
