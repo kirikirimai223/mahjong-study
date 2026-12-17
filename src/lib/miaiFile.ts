@@ -14,8 +14,12 @@ import { checkEpsilon, type EpsilonDoc } from './epsilon';
 import { parseTenhou, timeline } from '../core/tenhou';
 import type { Tile } from '../core/types';
 
-/** 放銃率：ほかの家ごと（下家 next・対面 opposite・上家 previous）の合計と、打点6段階ごとの合計（0〜1） */
-type DealIn = { total?: number; next?: number; opposite?: number; previous?: number; by_points?: Record<string, number> };
+/**
+ * 放銃率：ほかの家ごと（下家 next・対面 opposite・上家 previous）の合計と、打点6段階ごとの合計（0〜1）。
+ * 新しい書き出しには、家ごとの打点6段階（by_seat_points。Miai の生の値）もある
+ */
+type SeatKey = 'next' | 'opposite' | 'previous';
+type DealIn = { total?: number; next?: number; opposite?: number; previous?: number; by_points?: Record<string, number>; by_seat_points?: Partial<Record<SeatKey, Record<string, number>>> };
 /** classes：Miai の局結果32分類の確率（0〜1。先頭18個が和了率のリーチ・ダマ・副露×打点6段階） */
 type FileOption = { event: Action; p: number; ev?: number | null; classes?: number[] | null };
 /** tiles_deal_in：判断の時点の手牌の牌ごとの放銃率 */
@@ -26,10 +30,12 @@ const POINTS = ['1000', '2000', '4000', '8000', '12000', '18000'];
 const toUnits = (v: number) => Math.round(v * 10000);
 /**
  * 牌の放銃率を、URLの解析結果と同じ形（家ごと×打点6段階、1万分率。下家・対面・上家の順）にする。
- * ファイルには家ごとの合計と打点ごとの合計しか無いので、どの家も打点の割合は同じとみなして分ける
- * （家ごとの合計と、打点ごとの合計はファイルと同じになる）
+ * 家ごとの打点（by_seat_points）があればそのまま。前の書き出しには家ごとの合計と打点ごとの合計しか無いので、
+ * どの家も打点の割合は同じとみなして分ける（家ごとの合計と、打点ごとの合計はファイルと同じになる）
  */
 export function dealInSeats(d: DealIn): number[][] {
+  const bs = d.by_seat_points;
+  if (bs) return (['next', 'opposite', 'previous'] as const).map((k) => POINTS.map((x) => toUnits(bs[k]?.[x] ?? 0)));
   const pts = POINTS.map((k) => d.by_points?.[k] ?? 0);
   const all = pts.reduce((a, b) => a + b, 0);
   return [d.next, d.opposite, d.previous].map((v) => pts.map((x) => (all > 0 ? toUnits(((v ?? 0) * x) / all) : 0)));

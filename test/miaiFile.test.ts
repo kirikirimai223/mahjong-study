@@ -98,11 +98,26 @@ describe('Miaiから書き出したファイル（牌譜なし）の取り込み
     expect(cols[0]).toBeCloseTo(want.previous, 3);
     expect(cols[1]).toBeCloseTo(want.opposite, 3);
     expect(cols[2]).toBeCloseTo(want.next, 3);
+    // 家ごとの打点の内訳は、ファイルの by_seat_points そのまま（上家・対面・下家の列は previous・opposite・next）
+    type Raw = Record<string, { by_seat_points: Record<string, Record<string, number>> }>;
+    const vec = (r: Record<string, number>) => ['1000', '2000', '4000', '8000', '12000', '18000'].map((k) => Math.round(r[k] * 10000) / 10000).join(',');
+    const seen = new Set(real.file.decisions.flatMap((d) => Object.entries((d as unknown as { tiles_deal_in: Raw }).tiles_deal_in)
+      .flatMap(([pai, v]) => ['previous', 'opposite', 'next'].map((k, c) => `${pai.replace(/r$/, '')}:${c}:${vec(v.by_seat_points[k])}`))));
+    let checked = 0;
+    for (const d of summary.kyokus.flatMap((k) => k.decisions)) {
+      for (const [k, cols] of Object.entries(d.miai?.[0]?.def ?? {})) {
+        cols.forEach((v, c) => { expect(seen.has(`${k}:${c}:${v!.join(',')}`)).toBe(true); checked++; });
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
     // 守備の表が出る局面がある
     expect(summary.kyokus.flatMap((k) => k.decisions).some((d) => Object.keys(d.miai?.[0]?.def ?? {}).length > 3)).toBe(true);
   });
 
-  it('放銃率は、家ごとの合計と打点ごとの合計を保って、家×打点に分ける', () => {
+  it('放銃率：家ごとの打点（by_seat_points）があればそのまま、無ければ家ごとの合計と打点ごとの合計を保って分ける', () => {
+    const p = (a: number, b: number) => ({ 1000: a, 2000: b, 4000: 0, 8000: 0, 12000: 0, 18000: 0 });
+    expect(dealInSeats({ next: 0.03, by_points: p(0.01, 0.02), by_seat_points: { next: p(0.01, 0.02), previous: p(0.005, 0) } }))
+      .toEqual([[100, 200, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [50, 0, 0, 0, 0, 0]]);
     const v = dealInSeats({ next: 0.06, opposite: 0, previous: 0.02, by_points: { 1000: 0.02, 2000: 0.04, 4000: 0.02, 8000: 0, 12000: 0, 18000: 0 } });
     expect(v).toEqual([[150, 300, 150, 0, 0, 0], [0, 0, 0, 0, 0, 0], [50, 100, 50, 0, 0, 0]]);
     expect(dealInSeats({})).toEqual([[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]);
