@@ -3,6 +3,7 @@ import { errorText, supabase } from '../lib/supabase';
 import { useConfirm } from '../lib/useConfirm';
 import { decisionMisses, type NagaKyoku, type NagaSummary } from '../lib/naga';
 import { analysisOf, loadAnalysis } from '../lib/analysis';
+import { analysisFit, misfitText } from '../lib/analysisFit';
 
 type Review = { id: string; engine: 'naga' | 'mortal' | 'other'; report_url: string; note: string; created_at: string; naga: StoredNaga | null };
 /** 取り込んだNAGAの結果（この局の分だけ） */
@@ -38,27 +39,44 @@ export function Reviews({ roundId, kyoku, honba, copyUrl }: { roundId: string; k
     const u = url.trim();
     if (!/^https?:\/\//.test(u)) return setMsg('レポートのURL（https://…）を貼ってください');
     const eng = analysisOf(u)?.engine ?? engine;
-    const { data, error } = await supabase.from('study_ai_reviews').insert({ round_id: roundId, engine: eng, report_url: u, note: note.trim() }).select('id').single();
+    // 取り込める解析は、先に読んでこの局の牌譜と合うか確かめる（合わなければ追加しない）
+    let got: Awaited<ReturnType<typeof readFor>> | null = null;
+    if (importable(u)) {
+      setBusy('new'); setMsg('解析結果を読み込んでいます…');
+      try { got = await readFor(u); } catch (err) { setBusy(null); return setMsg(errorText(err)); }
+      setBusy(null);
+    }
+    const { error } = await supabase.from('study_ai_reviews').insert({ round_id: roundId, engine: eng, report_url: u, note: note.trim(), ...(got ? { naga: got.stored } : {}) });
     if (error) return setMsg(errorText(error));
-    setUrl(''); setNote(''); setMsg('');
-    if (importable(u)) await importNaga(data.id as string, u);
-    else load();
+    setUrl(''); setNote(''); setMsg(got ? got.msg : '');
+    load();
   }
-  /** NAGAのレポート・極雀の解析結果を読み、この局の打牌ごとの推奨を取り込む */
+  /** 解析結果を読み、この局の分を取り出す。この局の牌譜と打牌が合わない（別の対局の解析）ときは止める */
+  async function readFor(reportUrl: string): Promise<{ stored: StoredNaga; msg: string }> {
+    const sum: NagaSummary = (await loadAnalysis(reportUrl)).summary;
+    const { data, error } = await supabase.from('study_rounds').select('tenhou_json').eq('id', roundId).single();
+    if (error) throw error;
+    const json = (data as { tenhou_json: unknown } | null)?.tenhou_json ?? null;
+    const k = sum.kyokus.find((x) => x.kyoku === kyoku && x.honba === honba)
+      ?? (sum.kyokus.length === 1 ? sum.kyokus[0] : sum.kyokus.find((x) => analysisFit(x, json).ok));
+    if (!k) throw new Error(`このレポートに${kyokuLabel(kyoku, honba)}がありません（${sum.kyokus.map((x) => kyokuLabel(x.kyoku, x.honba)).join('・')}）`);
+    const fit = analysisFit(k, json);
+    if (fit.ok === false) throw new Error(misfitText(fit));
+    const stored: StoredNaga = { reportId: sum.reportId, types: sum.types, kyoku: k, fetchedAt: new Date().toISOString() };
+    const mismatch = k.decisions.filter((d) => decisionMisses(d, 0).length > 0).length;
+    const msg = `取り込みました。${k.decisions.length}打のうち、${sum.types[0]}と違う打牌は${mismatch}打です。振り返りの画面で並べて見られます`
+      + (k.kyoku !== kyoku || k.honba !== honba ? `（レポートは${kyokuLabel(k.kyoku, k.honba)}として解析されています）` : '');
+    return { stored, msg };
+  }
+  /** 追加済みのNAGAのレポート・極雀などの解析結果を読み、この局の打牌ごとの推奨を取り込む */
   async function importNaga(id: string, reportUrl: string) {
     if (!analysisOf(reportUrl)) return setMsg('取り込めるのは、NAGAのレポート・極雀・Miaiの解析結果・epsilonの共有リンク（Googleドライブの結果ファイルも可）のURLです');
     setBusy(id); setMsg('解析結果を読み込んでいます…');
     try {
-      const sum: NagaSummary = (await loadAnalysis(reportUrl)).summary;
-      const rid = sum.reportId;
-      const k = sum.kyokus.find((x) => x.kyoku === kyoku && x.honba === honba) ?? (sum.kyokus.length === 1 ? sum.kyokus[0] : undefined);
-      if (!k) throw new Error(`このレポートに${kyokuLabel(kyoku, honba)}がありません（${sum.kyokus.map((x) => kyokuLabel(x.kyoku, x.honba)).join('・')}）`);
-      const stored: StoredNaga = { reportId: rid, types: sum.types, kyoku: k, fetchedAt: new Date().toISOString() };
+      const { stored, msg } = await readFor(reportUrl);
       const { error } = await supabase.from('study_ai_reviews').update({ naga: stored }).eq('id', id);
       if (error) throw error;
-      const mismatch = k.decisions.filter((d) => decisionMisses(d, 0).length > 0).length;
-      setMsg(`取り込みました。${k.decisions.length}打のうち、${sum.types[0]}と違う打牌は${mismatch}打です。振り返りの画面で並べて見られます`
-        + (k.kyoku !== kyoku || k.honba !== honba ? `（レポートは${kyokuLabel(k.kyoku, k.honba)}として解析されています）` : ''));
+      setMsg(msg);
     } catch (e) { setMsg(errorText(e)); }
     setBusy(null); load();
   }
@@ -103,7 +121,7 @@ export function Reviews({ roundId, kyoku, honba, copyUrl }: { roundId: string; k
         {detected && <p className="detect"><span className="sdot done" aria-hidden="true" />{detected.site}のURLです。追加すると結果も取り込みます</p>}
         <div className="row">
           <input className="grow" placeholder="メモ（モデル名・誰の視点か など）" value={note} onChange={(e) => setNote(e.target.value)} />
-          <button className="primary">追加</button>
+          <button className="primary" disabled={busy === 'new'}>{busy === 'new' ? '読み込み中…' : '追加'}</button>
         </div>
       </form>
       {msg && <p className="small">{msg}</p>}
