@@ -14,7 +14,9 @@ import { ImportDeck } from '../components/ImportDeck';
 import { Dust, DUST_MS } from '../components/Dust';
 import { FilmStrip, type FilmFrame, type FilmState } from '../components/FilmStrip';
 import { DECK_STAGES, deckFail, deckGo, deckLog, deckStart, type DeckState } from '../lib/importDeck';
-import { extractEpsilon, readEpsilonFile } from '../lib/epsilon';
+import { extractEpsilon } from '../lib/epsilon';
+import { extractMiai, miaiTenhou } from '../lib/miai';
+import { attachMiaiFile, MIAI_FILE_NO_PAIFU, readAnalysisFile } from '../lib/miaiFile';
 import { driveConfigured, pickFromDrive, preloadDrive } from '../lib/drivePicker';
 import { fmtDate } from './Sessions';
 import { IconBack } from '../components/icons';
@@ -343,7 +345,7 @@ function ImportPaifu({ sessionId, onDone }: { sessionId: string; onDone: (msg: s
     setFilm({ phase: 'read', frames: [], msg: '牌譜を読んでいます' });
     let frames: FilmFrame[] = [];
     try {
-      const games: ImportGame[] = file ? [epsilonGame(await readEpsilonFile(file), '')] : await loadSources(text);
+      const games: ImportGame[] = file ? [await fileGame(file)] : await loadSources(text);
       if (!games.length) throw new Error('取り込む牌譜がありません');
       // 読めた局をフィルムのコマにして並べてから書き込む
       try {
@@ -400,8 +402,10 @@ export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: nu
     try {
       let n: Awaited<ReturnType<typeof attachNagaToRounds>>;
       if (file) {
-        const doc = await readEpsilonFile(file);
-        n = await attachSummaryToRounds('other', extractEpsilon(doc), `epsilon:${doc.resultId}`, rounds, onStep);
+        const a = await readAnalysisFile(file);
+        if (a.kind === 'epsilon') n = await attachSummaryToRounds('other', extractEpsilon(a.doc), `epsilon:${a.doc.resultId}`, rounds, onStep);
+        else if (a.kind === 'miai') n = await attachSummaryToRounds('other', extractMiai(a.res), miaiUrl(a.res.id), rounds, onStep);
+        else n = await attachMiaiFile(a.file, rounds, onStep);
       } else n = await attachNagaToRounds(url.trim(), rounds, onStep);
       if (!n.attached) {
         throw new Error(n.misfit.length
@@ -429,7 +433,17 @@ export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: nu
   );
 }
 
-/** epsilonの解析結果のファイルを選ぶ（自分のPCで動かしたepsilonの結果は、共有リンクがここから読めないため）。
+const miaiUrl = (id: string) => (/^[0-9a-z]{8,40}$/i.test(id) ? `https://riichi.miai.moe/r/${id}` : '');
+
+/** 選んだ解析結果のファイルを、取り込む半荘にする（牌譜の入っていない Miai の書き出しは、ここでは取り込めない） */
+async function fileGame(file: File): Promise<ImportGame> {
+  const a = await readAnalysisFile(file);
+  if (a.kind === 'epsilon') return epsilonGame(a.doc, '');
+  if (a.kind === 'miai') return { name: 'Miaiで解析した牌譜', json: miaiTenhou(a.res.review), naga: extractMiai(a.res), reportUrl: miaiUrl(a.res.id) || `miai:${a.res.id}`, engine: 'other' };
+  throw new Error(MIAI_FILE_NO_PAIFU);
+}
+
+/** 解析結果のファイル（epsilonの結果、Miaiから書き出したJSON）を選ぶ（自分のPCで動かしたepsilonの結果は、共有リンクがここから読めないため）。
  *  ボタンを押すと「ファイルから選ぶ」「Googleドライブから選ぶ」のメニューが出る */
 // メニューは Base UI。最初の読み込みを軽くするため別ファイルで後から読む
 const FilePickMenu = lazy(() => import('../components/FilePickMenu'));
@@ -452,7 +466,7 @@ function EpsilonFile({ disabled, onFile }: { disabled: boolean; onFile: (f: File
   const label = busy ? '開いています…' : 'ファイルを選ぶ';
   return (
     <div className="quiet small epsilon-file">
-      <span>epsilonの結果のファイル（.epsilon-reviewer.json.gz）から：</span>
+      <span>ファイルから（epsilonの結果 .epsilon-reviewer.json.gz、Miaiから書き出したJSON）：</span>
       <input ref={input} hidden type="file" accept=".gz,.json,application/gzip,application/json" disabled={disabled} onChange={(e) => {
         const f = e.target.files?.[0];
         e.target.value = '';

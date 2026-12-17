@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { extractMiai, miaiTenhou, type MiaiResult } from '../src/lib/miai';
+import { isMiaiFile, kyokuOfLabel, miaiFileSummary, readAnalysisFile, roundEvents, type MiaiFile } from '../src/lib/miaiFile';
+import type { NagaKyoku } from '../src/lib/naga';
+
+const load = <T,>(name: string): T => JSON.parse(gunzipSync(readFileSync(new URL(name, import.meta.url))).toString());
+
+// 実際にMiaiの解析画面から書き出したファイルと、その半荘の牌譜（局ごと）。名前は伏せてある。暗槓・流局のある局を含む
+const real = load<{ file: MiaiFile; rounds: unknown[] }>('./miai-file.json.gz');
+// 牌譜まで入ったMiaiの解析結果（URLから読むもの）。ここから「書き出したファイル」と同じ形を作って比べる
+const res = load<MiaiResult>('./miai-review.json.gz');
+
+/** 牌譜まで入った解析結果を、書き出したファイルの形（牌譜なし。kyoku は E1-0 など、ev は pt）にする */
+function asFile(r: MiaiResult): MiaiFile {
+  let label = '';
+  const labelAt = r.review.events.map((e) => {
+    if (e.type === 'start_kyoku') label = `${e.bakaze}${e.kyoku}-${e.honba}`;
+    return label;
+  });
+  return {
+    names: r.review.names, seat: r.review.seat,
+    decisions: r.review.decisions.map((d) => ({
+      at: d.at, kyoku: labelAt[d.at], played: d.played, matched: d.matched, bad: d.bad,
+      options: d.options.map((o) => ({ event: o.event, p: o.p, ev: o.reward == null ? null : o.reward / 100 })),
+    })),
+  };
+}
+/** 局ごとの牌譜（天鳳形式・1局分）にばらす */
+const splitRounds = (r: MiaiResult) => {
+  const j = miaiTenhou(r.review);
+  return j.log.map((round) => ({ ...j, log: [round] }));
+};
+/** 比べるところ（Miaiの詳しい評価のうち、ファイルに無い和了率・放銃率は除く） */
+const strip = (k: NagaKyoku) => ({
+  ...k,
+  decisions: k.decisions.map(({ miai, ...d }) => ({ ...d, miai: miai?.map((m) => m && { pick: m.pick, real: m.real, p: m.p, ev: m.ev }) })),
+});
+
+describe('Miaiから書き出したファイル（牌譜なし）の取り込み', () => {
+  it('書き出したファイルを見分ける。牌譜まで入った解析結果とは区別する', () => {
+    expect(isMiaiFile(real.file)).toBe(true);
+    expect(isMiaiFile(res.review)).toBe(false);
+    expect(isMiaiFile({ names: [], seat: 0 })).toBe(false);
+    expect(kyokuOfLabel('S3-2')).toEqual({ kyoku: 6, honba: 2 });
+    expect(kyokuOfLabel('x')).toBeNull();
+  });
+
+  it('牌譜から作り直した出来事の並びが、Miaiの出来事と同じ', () => {
+    const evs = res.review.events;
+    const starts = evs.flatMap((e, i) => (e.type === 'start_kyoku' ? [i] : []));
+    splitRounds(res).forEach((j, i) => {
+      const seg = evs.slice(starts[i], starts[i + 1] ?? evs.length).filter((e) => e.type !== 'end_game');
+      const mine = roundEvents(j);
+      expect(mine.map((e) => `${e.type}:${e.actor ?? ''}:${e.pai ?? ''}`)).toEqual(seg.map((e) => `${e.type}:${e.actor ?? ''}:${e.pai ?? ''}`));
+    });
+  });
+
+  it('牌譜に合わせて読んだ判断が、URLから取り込んだときと同じになる', () => {
+    const want = extractMiai(res);
+    const { summary, fit } = miaiFileSummary(asFile(res), splitRounds(res));
+    expect(fit.every((x) => x.aligned === x.total)).toBe(true);
+    expect(summary.types).toEqual(['Miai']);
+    expect(summary.reportId).toMatch(/^miai:file-[0-9a-f]{8}$/);
+    expect(summary.kyokus.map(strip)).toEqual(want.kyokus.map(strip));
+  });
+
+  it('実際に書き出したファイル：全局のすべての判断が牌譜と合い、期待値も入る', () => {
+    const { summary, fit } = miaiFileSummary(real.file, real.rounds);
+    expect(fit.map((x) => x.label)).toEqual(['E1-0', 'E2-0', 'E2-1', 'E3-0', 'E4-1', 'E4-2', 'S1-0', 'S1-1', 'S2-0', 'S3-0', 'S4-0']);
+    expect(fit.every((x) => x.total > 0 && x.aligned === x.total)).toBe(true);
+    expect(summary.kyokus.map((k) => [k.kyoku, k.honba])).toEqual([[0, 0], [1, 0], [1, 1], [2, 0], [3, 1], [3, 2], [4, 0], [4, 1], [5, 0], [6, 0], [7, 0]]);
+    const ds = summary.kyokus.flatMap((k) => k.decisions);
+    expect(ds.every((d) => d.seat === real.file.seat)).toBe(true);
+    // 最初の打牌：1p を切って、Miai の第一候補と一致
+    expect(ds[0]).toMatchObject({ discardIndex: 0, real: '1p', pred: ['1p'] });
+    expect(ds[0].miai![0]!.ev['1p']).toBeCloseTo(-1.2139, 3);
+    // 立直した打牌が3回（ファイルの played が reach の判断と同じ数）
+    expect(ds.filter((d) => d.realRiichi)).toHaveLength(3);
+    // 不一致の数が、ファイルの matched: false の打牌の判断と同じ
+    const own = real.file.decisions.filter((d) => d.played != null && d.options.some((o) => o.event.type === 'dahai'));
+    const misses = ds.filter((d) => d.pred[0] != null && d.pred[0].replace(/r$/, '') !== d.real.replace(/r$/, '')).length;
+    expect(misses).toBeLessThanOrEqual(own.filter((d) => d.matched === false).length);
+    expect(misses).toBeGreaterThan(0);
+  });
+
+  it('別の対局の牌譜には付けない（判断が牌譜と合わない局は入れない）', () => {
+    const other = load<MiaiResult>('./miai-full-review.json.gz');
+    const { summary, fit } = miaiFileSummary(real.file, splitRounds(other));
+    expect(summary.kyokus).toHaveLength(0);
+    const e1 = fit.find((x) => x.label === 'E1-0')!;
+    expect(e1.aligned / e1.total).toBeLessThan(0.9);
+    // 牌譜の無い局は、合った判断が0
+    expect(fit.find((x) => x.label === 'S4-0')).toMatchObject({ aligned: 0 });
+  });
+
+  it('ファイルを読んで種類を見分ける（JSONでも gzip でも）', async () => {
+    const text = JSON.stringify(real.file);
+    expect((await readAnalysisFile(new Blob([text]))).kind).toBe('miai-file');
+    const full = await readAnalysisFile(new Blob([readFileSync(new URL('./miai-review.json.gz', import.meta.url))]));
+    expect(full.kind).toBe('miai');
+    if (full.kind === 'miai') expect(full.res.id).toBe(res.id);
+    expect((await readAnalysisFile(new Blob([readFileSync(new URL('./epsilon-review.json.gz', import.meta.url))]))).kind).toBe('epsilon');
+    await expect(readAnalysisFile(new Blob(['not json']))).rejects.toThrow('ファイルを読めませんでした');
+  });
+});
