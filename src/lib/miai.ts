@@ -3,7 +3,7 @@
 //   review.events    … 対局全体の Mjai の出来事（牌譜はここから天鳳形式に直す）
 //   review.decisions … 判断ごとの評価。at は判断した時点の出来事の番号、options は選択肢と評価、played は実際に選んだもの
 //   review.results   … 局ごとの結果（天鳳形式のまま）
-import type { NagaCall, NagaDecision, NagaKyoku, NagaSummary } from './naga';
+import type { MiaiEval, NagaCall, NagaDecision, NagaKyoku, NagaSummary } from './naga';
 import { mjaiTile } from './naga';
 import { callName, plain, round3, type Action } from './gokujan';
 import { formatDiscard, formatTake, type TenhouJson } from '../core/tenhou';
@@ -13,9 +13,12 @@ type Ev = Action & {
   bakaze?: string; kyoku?: number; honba?: number; kyotaku?: number; oya?: number; dora_marker?: string;
   scores?: number[]; tehais?: string[][]; names?: string[]; ura_markers?: string[]; deltas?: number[];
 };
-type Option = { event: Action; p: number };
+/** classes：和了率（リーチ・ダマ・副露 × 打点6段階、1万分率）。reward：期待値（E[V]、1/100 pt）。前に取り込んだものには無い */
+type Option = { event: Action; p: number; classes?: number[]; reward?: number | null };
 type Decision = { at: number; played: number; matched?: boolean; bad?: boolean; options: Option[] };
-export type MiaiReview = { names: string[]; seat: number; mode?: string; events: Ev[]; results: unknown[][]; decisions: Decision[] };
+/** 出来事 at の時点での、牌ごとの放銃率（seats は下家から順にほかの家 × 打点6段階、1万分率） */
+type TileRisk = { at: number; tiles: { pai: string; seats: number[][] }[] };
+export type MiaiReview = { names: string[]; seat: number; mode?: string; bot_name?: string; events: Ev[]; results: unknown[][]; decisions: Decision[]; tiles?: TileRisk[] };
 export type MiaiResult = { id: string; review: MiaiReview };
 
 const MODE: Record<string, string> = { avoid_fourth: 'ラス回避', standard: '', normal: '' };
@@ -108,6 +111,8 @@ export function extractMiai(res: MiaiResult): NagaSummary {
   const mode = MODE[r.mode ?? ''] ?? r.mode ?? '';
   const type = `Miai${mode ? `（${mode}）` : ''}`;
   const byAt = new Map(r.decisions.map((d) => [d.at, d]));
+  const riskAt = new Map((r.tiles ?? []).map((t) => [t.at, t]));
+  const evalOf = (seat: number, d: Decision) => miaiEval(d, riskAt.get(d.at), seat, r.names.length);
   const kyokus: NagaKyoku[] = [];
   let k: NagaKyoku | null = null;
   const count = [0, 0, 0, 0];
@@ -132,7 +137,7 @@ export function extractMiai(res: MiaiResult): NagaSummary {
     } else if (e.type === 'ankan' || e.type === 'kakan') {
       if (d && who !== a) { /* 搶槓の判断は使わない */ } else { kanD = pending; pending = d && who === a ? d : null; }
     } else if (e.type === 'dahai') {
-      if (pending || after) kk.decisions.push(toDecision(a, count[a], e, pending ?? after!, pending ? after : null, kanD));
+      if (pending || after) kk.decisions.push(toDecision(a, count[a], e, pending ?? after!, pending ? after : null, kanD, evalOf(a, pending ?? after!)));
       pending = after = kanD = null;
       // ほかの家の打牌に対する、鳴き・ロンの判断
       if (d && who != null && who !== a) kk.calls!.push(toCall(who, a, count[a], e.pai ?? '', d));
@@ -151,7 +156,45 @@ function toCall(seat: number, from: number, discardIndex: number, tile: string, 
   return { seat, from, discardIndex, tile, opts: [o], real: callName(d.options[d.played]?.event ?? { type: 'none' }) ?? 'skip' };
 }
 
-function toDecision(seat: number, discardIndex: number, m: Ev, d: Decision, after: Decision | null, kanD: Decision | null): NagaDecision {
+const SCALE = 10000;
+const round4 = (v: number) => Math.round(v * SCALE) / SCALE;
+/** 選択肢の名前：打牌なら牌（赤五は普通の五）、ほかは出来事の種類（reach・hora・ankan など） */
+const optKey = (e: Action) => (e.type === 'dahai' ? plain(e.pai ?? '') : e.type);
+/** 6段階ずつ3つに分ける */
+const by6 = (v: number[]) => [v.slice(0, 6), v.slice(6, 12), v.slice(12, 18)];
+
+/**
+ * Miai の詳しい評価（期待値・和了率・放銃率）をまとめる。前に取り込んだもの（classes・reward が無い）は null
+ * 同じ名前の選択肢（手出しとツモ切りなど）は1つにまとめる：確率は足し、和了率は確率で重みをつけて平均、期待値は上の方のもの
+ */
+export function miaiEval(d: Decision, risk: TileRisk | undefined, seat: number, players: number): MiaiEval | null {
+  const hasAtk = d.options.some((o) => o.classes?.length === 18);
+  const hasEv = d.options.some((o) => o.reward != null);
+  if (!d.options.length || (!hasAtk && !hasEv && !risk)) return null;
+  const groups = new Map<string, Option[]>();
+  for (const o of d.options) { const k = optKey(o.event); groups.set(k, [...(groups.get(k) ?? []), o]); }
+  const out: MiaiEval = { pick: optKey(d.options[0].event), real: optKey(d.options[d.played]?.event ?? { type: 'none' }), p: {}, ev: {}, atk: {}, def: {} };
+  for (const [k, list] of groups) {
+    const p = list.reduce((s, o) => s + o.p, 0);
+    out.p[k] = round4(p);
+    if (list[0].reward != null) out.ev[k] = list[0].reward / 100;
+    if (list[0].classes?.length === 18) {
+      const w = (o: Option) => (p > 0 ? o.p / p : 1 / list.length);
+      out.atk[k] = by6(Array.from({ length: 18 }, (_, i) => round4(list.reduce((s, o) => s + (o.classes?.[i] ?? 0) * w(o), 0) / SCALE)));
+    }
+  }
+  // seats[r] は (seat + r + 1) の家。上家・対面・下家の列に置く（三麻で居ない家は null）
+  const col: (number | null)[] = [null, null, null];
+  for (let r = 0; r < players - 1; r++) col[3 - (((seat + r + 1) % players) - seat + 4) % 4] = r;
+  for (const t of risk?.tiles ?? []) {
+    const k = plain(t.pai);
+    if (out.def[k]) continue;
+    out.def[k] = col.map((r) => (r == null || !t.seats[r] ? null : t.seats[r].map((v) => round4(v / SCALE))));
+  }
+  return out;
+}
+
+function toDecision(seat: number, discardIndex: number, m: Ev, d: Decision, after: Decision | null, kanD: Decision | null, mi: MiaiEval | null = null): NagaDecision {
   const real = m.pai ?? '';
   const dist = new Map<string, number>();
   const add = (p: string, v: number) => dist.set(plain(p), (dist.get(plain(p)) ?? 0) + v);
@@ -179,6 +222,7 @@ function toDecision(seat: number, discardIndex: number, m: Ev, d: Decision, afte
     dist: [Object.fromEntries(sorted.filter(([, p]) => p >= 0.005).map(([t, p]) => [t, round3(p)]))],
     realRiichi: playedType === 'reach',
   };
+  if (mi) out.miai = [mi];
   const kanOf = (x: Decision) => {
     if (!x.options.some((o) => o.event.type === 'ankan' || o.event.type === 'kakan')) return null;
     const o: Record<string, number> = { skip: 0 };

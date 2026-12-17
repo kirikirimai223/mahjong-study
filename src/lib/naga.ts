@@ -53,7 +53,22 @@ export type NagaDecision = {
   rawP?: ([number, number] | null)[];
   /** 打牌する家から見た、ほかの家の聴牌率と放銃の危険度（NAGAのレポートにあるときだけ。タイプに依らない） */
   others?: NagaOther[];
+  /** タイプごとの、Miai の詳しい評価（期待値・和了率・放銃率）。Miai のタイプで、2026年12月18日より後に取り込んだものだけ */
+  miai?: (MiaiEval | null)[];
 };
+/**
+ * Miai の詳しい評価（Miai風の解析画面で使う）。選択肢の名前は、打牌なら牌（赤五は普通の五）、立直は reach、ほかは hora・ankan など
+ * pick：Miai の第一候補。real：実際に選んだもの。p：選ぶ確率。ev：期待値（E[V]、順位点の pt）
+ * atk：和了率 [リーチ, ダマ, 副露] × 打点 [1000, 2000, 4000, 8000, 12000, 18000]（0〜1）
+ * def：手牌の牌ごとの放銃率 [上家, 対面, 下家] × 打点6段階（0〜1。その家が居なければ null）
+ */
+export type MiaiEval = {
+  pick: string; real: string;
+  p: Record<string, number>; ev: Record<string, number>;
+  atk: Record<string, number[][]>; def: Record<string, (number[] | null)[]>;
+};
+/** 打点の段階（Miai の放銃率・和了率の内訳） */
+export const MIAI_POINTS = [1000, 2000, 4000, 8000, 12000, 18000];
 /**
  * 打牌する家から見た、ほかの1家の見積もり（NAGAの tenpai_s/t/k・danger_s/t/k）。
  * tenpai：聴牌している確率（0〜1）。danger：牌ごとの放銃の危険度（0〜1。その家にいちばん危ない牌が 1 近くになる相対の値。0.001 未満は省く）
@@ -444,6 +459,7 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       if (d.loss || base.loss) base.loss = pad(d.loss, null, off, len, cur ? base.loss : undefined);
       if (d.lossDist || base.lossDist) base.lossDist = pad(d.lossDist, null, off, len, cur ? base.lossDist : undefined);
       if (d.rawP || base.rawP) base.rawP = pad(d.rawP, null, off, len, cur ? base.rawP : undefined);
+      if (d.miai || base.miai) base.miai = pad(d.miai, null, off, len, cur ? base.miai : undefined);
       if (d.realRiichi) base.realRiichi = true;
       if (d.others && !base.others) base.others = d.others;
       if (d.realKan && d.realKan !== 'skip') base.realKan = d.realKan; else base.realKan ??= d.realKan;
@@ -467,6 +483,7 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       if (d.loss) d.loss[i] ??= null;
       if (d.lossDist) d.lossDist[i] ??= null;
       if (d.rawP) d.rawP[i] ??= null;
+      if (d.miai) d.miai[i] ??= null;
     }
     if (!d.kan!.some(Boolean)) delete d.kan;
   }

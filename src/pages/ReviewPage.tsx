@@ -16,6 +16,7 @@ import { NagaImport } from './SessionDetail';
 import { GameSummary } from './GameSummary';
 import { aiSite, kyokuDifficulty, stars, type Difficulty } from '../lib/difficulty';
 import { IconBack, IconDown, IconUp } from '../components/icons';
+import { MiaiPanel } from './MiaiLook';
 
 type Position = { id: string; seat: number; discard_index: number; conclusion: string; conclusion_by: string | null; updated_at: string };
 type Comment = { id: string; position_id: string | null; author_id: string; speaker: string; body: string; tags: string[]; created_at: string };
@@ -94,6 +95,9 @@ export function ReviewPage() {
   // AI（タイプ）の並び順（名前の並び）。選んだ順は保存して、ほかの局・半荘でも使う
   const [typeOrder, setTypeOrder] = useState<string[]>(() => loadPrefs().order ?? []);
   const chooseOrder = (o: string[]) => { setTypeOrder(o); savePrefs({ order: o }); };
+  // 評価欄の見せ方：いつもの（AIを並べる）か、Miai風（第一候補と実際・守備と攻撃の表）。選んだものは保存する
+  const [look, setLook] = useState<Look>(() => (loadPrefs().look === 'miai' ? 'miai' : 'list'));
+  const chooseLook = (l: Look) => { setLook(l); savePrefs({ look: l }); };
   // 手前に置く家：null＝自家（入力した人の席）、'follow'＝打牌した家に合わせて毎回回す
   const [viewSeat, setViewSeat] = useState<number | 'follow' | null>(null);
   const [nagaMsg, setNagaMsg] = useState('');
@@ -300,6 +304,12 @@ export function ReviewPage() {
                 <option value="follow">手前：打牌した家</option>
                 {[0, 1, 2, 3].map((s) => <option key={s} value={s}>手前：{names[s]}</option>)}
               </select>
+              {naga && (
+                <select value={look} onChange={(e) => chooseLook(e.target.value === 'miai' ? 'miai' : 'list')} aria-label="評価の見せ方">
+                  <option value="list">表示：いつもの</option>
+                  <option value="miai">表示：Miai風</option>
+                </select>
+              )}
             </div>
   );
 
@@ -324,11 +334,17 @@ export function ReviewPage() {
             afterDiscard={seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter)} />
           <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)}
             rounds={ordered} roundId={id!} toRound={toRound} onSummary={hasAi ? openSummary : undefined}>{optsNode}</ReviewNav>
-          {naga ? (
-            <NagaPanel head={titleNode} naga={naga} frame={cur} decision={seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} type={nagaType} setType={chooseType}
+          {naga ? (() => {
+            const decision = seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex));
+            const panel = (
+            <NagaPanel head={titleNode} naga={naga} frame={cur} decision={decision} type={nagaType} setType={chooseType}
               showHand={viewOf(cur) !== cur.seat} calls={(callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter)}
               names={names} order={typeOrder} setOrder={chooseOrder} />
-          ) : <div className="card rv-top">{titleNode}</div>}
+            );
+            return look === 'miai'
+              ? <MiaiPanel head={titleNode} naga={naga} frame={cur} decision={decision} type={nagaType} setType={chooseType} fallback={panel} />
+              : panel;
+          })() : <div className="card rv-top">{titleNode}</div>}
           </div>
           {cur.end && hasAi && ordered[ordered.length - 1]?.id === rid && (
             <button className="primary wide gs-open" onClick={openSummary}>対局のまとめを見る</button>
@@ -730,7 +746,8 @@ function PositionNotes({ roundId, seat, discardIndex, position, comments, member
 }
 
 /** 振り返りの選び方（席は名前で覚える） */
-type Prefs = { seat?: string; view?: string; type?: string; order?: string[] };
+type Look = 'list' | 'miai';
+type Prefs = { seat?: string; view?: string; type?: string; order?: string[]; look?: Look };
 /** タイプの番号を、名前の並び順（order）に並べる。order に無いタイプは元の順で後ろに */
 function orderIdx(types: string[], order: string[]): number[] {
   const rank = (t: string) => { const i = order.indexOf(t); return i < 0 ? order.length : i; };
