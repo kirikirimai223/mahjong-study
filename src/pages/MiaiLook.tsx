@@ -84,13 +84,15 @@ export function MiaiPanel({ head, naga, frame, decision, type, setType, fallback
               </>
             )}
         </div>
-        {m ? (
+        {m && (Object.keys(m.def).length > 0 || Object.keys(m.atk).length > 0) ? (
           <div className="mi-grid">
             <Table kind="def" m={m} rows={defenceRows(m)} zoom={zoom} setZoom={setZoom} />
             <Table kind="atk" m={m} rows={attackRows(m)} zoom={zoom} setZoom={setZoom} />
           </div>
         ) : (
-          <p className="quiet small mi-none">守備・攻撃の表は、Miaiの解析を取り込んだ局面で出ます（前に取り込んだMiaiの解析は、URLを貼り直すと出ます）</p>
+          <p className="quiet small mi-none">{m
+            ? 'この解析には和了率・放銃率が入っていません（Miaiから書き出しなおしたファイルか、解析のURLから取り込むと出ます）'
+            : '守備・攻撃の表は、Miaiの解析を取り込んだ局面で出ます（前に取り込んだMiaiの解析は、URLを貼り直すと出ます）'}</p>
         )}
       </div>
     </div>
