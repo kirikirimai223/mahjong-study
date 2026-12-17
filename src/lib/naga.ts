@@ -51,7 +51,14 @@ export type NagaDecision = {
   lossDist?: (Record<string, number> | null)[];
   /** タイプごとの、素の推奨度（補正前）での [実際の打牌, 推奨打牌] の評価。損失の見積もりがあるタイプだけ（類似度（素）・打牌推奨度悪手率のもと） */
   rawP?: ([number, number] | null)[];
+  /** 打牌する家から見た、ほかの家の聴牌率と放銃の危険度（NAGAのレポートにあるときだけ。タイプに依らない） */
+  others?: NagaOther[];
 };
+/**
+ * 打牌する家から見た、ほかの1家の見積もり（NAGAの tenpai_s/t/k・danger_s/t/k）。
+ * tenpai：聴牌している確率（0〜1）。danger：牌ごとの放銃の危険度（0〜1。その家にいちばん危ない牌が 1 近くになる相対の値。0.001 未満は省く）
+ */
+export type NagaOther = { seat: number; tenpai: number | null; danger: Record<string, number> };
 /**
  * NAGAの損失の見積もり（予測損失・損失悪手）。pt は表示の単位（アナンタ・ニシキは段位pt、ウロボロスはその配分の pt）。
  * 損失の見積もりがあるタイプでは、dist・top・realP は補正推奨度（予測損失で補正した推奨度）になる
@@ -104,6 +111,9 @@ type Entry = {
   dahai_loss?: (((number | null)[][]) | null)[];
   eval_real?: (number[] | null)[];
   huro_real?: Record<string, (number[] | null)[]>;
+  // 視点の席ごとの、下家（s）・対面（t）・上家（k）の聴牌率と、34種の牌の放銃の危険度（確率 × 10000 の整数）
+  tenpai_s?: number[]; tenpai_t?: number[]; tenpai_k?: number[];
+  danger_s?: number[][]; danger_t?: number[][]; danger_k?: number[][];
 };
 type EvalType = { bad_rule?: { loss_ge?: number; conf_ge?: number; adj_lt?: number }; pt_mult?: number; rank_pt?: number[]; pt_label?: string };
 type Report = { naga_types: Record<string, string>; pred: Entry[][]; eval_info?: { scale?: number; types?: Record<string, EvalType> } };
@@ -183,6 +193,20 @@ function riichiP(e: Entry, ti: number): number | null {
   return null;
 }
 
+/** その局面で、打牌する家（actor）から見たほかの家の聴牌率と危険度。NAGAの画面と同じく、actor の行を読む */
+function othersOf(e: Entry, actor: number): NagaOther[] | undefined {
+  const out: NagaOther[] = [];
+  for (const [x, r] of [['s', 1], ['t', 2], ['k', 3]] as const) {
+    const tp = e[`tenpai_${x}`]?.[actor];
+    const row = e[`danger_${x}`]?.[actor];
+    if (tp == null && !row) continue;
+    const danger: Record<string, number> = {};
+    row?.forEach((v, i) => { const p = Math.round(v / 10) / 1000; if (p >= 0.001 && ORDER[i]) danger[ORDER[i]] = p; });
+    out.push({ seat: (actor + r) % 4, tenpai: tp == null ? null : Math.round(tp / 10) / 1000, danger });
+  }
+  return out.length ? out : undefined;
+}
+
 /** レポート全体から、局ごとの打牌の判断を取り出す */
 export function extractNaga(report: Report, reportId: string): NagaSummary {
   const keys = Object.keys(report.naga_types).sort((a, b) => Number(a) - Number(b));
@@ -233,6 +257,8 @@ export function extractNaga(report: Report, reportId: string): NagaSummary {
         (pending[actor] as NagaDecision & { _d?: (Map<string, number> | null)[] })._d = dists;
         // 損失の見積もりがあるタイプは、素の推奨度も実際の打牌が分かるまで持っておく
         if (adj.some(Boolean)) (pending[actor] as NagaDecision & { _raw?: (Map<string, number> | null)[] })._raw = keys.map((_, ti) => (adj[ti] ? distribution(e, ti) : null));
+        const others = othersOf(e, actor);
+        if (others) pending[actor]!.others = others;
         if (e.kan) { pending[actor]!.kan = e.kan.map((o) => toOpts(o, KAN_KEY)); pending[actor]!.realKan = 'skip'; }
         if (hasEval) {
           const loss = keys.map((_, ti) => ev[ti]?.loss(e.eval_real?.[ti]) ?? null);
@@ -272,6 +298,20 @@ export function extractNaga(report: Report, reportId: string): NagaSummary {
     kyokus.push(kyoku);
   }
   return { reportId, types, kyokus };
+}
+
+/** 手牌（アプリの牌の番号）のうち、その家への放銃の危険度が高い牌を高い順に（同じ種類は1つにまとめる。危険度 0 の牌は出さない） */
+export function riskyTiles(o: NagaOther, hand: number[], n = 3): { tile: number; p: number }[] {
+  const seen = new Set<string>();
+  const out: { tile: number; p: number }[] = [];
+  for (const t of hand) {
+    const k = tileToMjai(t);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const p = o.danger[k] ?? 0;
+    if (p > 0) out.push({ tile: t, p });
+  }
+  return out.sort((a, b) => b.p - a.p).slice(0, n);
 }
 
 /** 実際の打牌が、そのタイプの推奨と同じか（赤五は区別しない） */
@@ -397,6 +437,7 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       if (d.lossDist || base.lossDist) base.lossDist = pad(d.lossDist, null, off, len, cur ? base.lossDist : undefined);
       if (d.rawP || base.rawP) base.rawP = pad(d.rawP, null, off, len, cur ? base.rawP : undefined);
       if (d.realRiichi) base.realRiichi = true;
+      if (d.others && !base.others) base.others = d.others;
       if (d.realKan && d.realKan !== 'skip') base.realKan = d.realKan; else base.realKan ??= d.realKan;
       decisions.set(key, base);
     }
