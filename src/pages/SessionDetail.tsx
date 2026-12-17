@@ -403,10 +403,14 @@ export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: nu
         const doc = await readEpsilonFile(file);
         n = await attachSummaryToRounds('other', extractEpsilon(doc), `epsilon:${doc.resultId}`, rounds, onStep);
       } else n = await attachNagaToRounds(url.trim(), rounds, onStep);
-      if (!n.attached) throw new Error(`この半荘に、レポートの局（${n.unmatched.join('・')}）と同じ局がありません`);
+      if (!n.attached) {
+        throw new Error(n.misfit.length
+          ? `この半荘の牌譜と、解析の打牌が合いません（${n.misfit.join('・')}）。別の対局の解析ではないか確かめてください`
+          : `この半荘に、レポートの局（${n.unmatched.join('・')}）と同じ局がありません`);
+      }
       if (!file) setUrl('');
       show(deckGo(d, DECK_STAGES.length, '振り返りで見られます', 1));
-      const msg = `${n.attached}局に解析結果（${n.types.join('・')}）を付けました${n.unmatched.length ? `。合う局が無かった局：${n.unmatched.join('・')}` : ''}`;
+      const msg = `${n.attached}局に解析結果（${n.types.join('・')}）を付けました${n.unmatched.length ? `。合う局が無かった局：${n.unmatched.join('・')}` : ''}${n.misfit.length ? `。牌譜と打牌が合わず付けなかった局：${n.misfit.join('・')}` : ''}`;
       // 段階カードが閉じるのを見てから知らせる
       window.setTimeout(() => onDone(msg), 1100);
     } catch (e) { show(deckFail(d, errorText(e))); }
