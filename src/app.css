@@ -935,3 +935,53 @@ main.quiz { display:flex; flex-direction:column; gap:10px; padding-top:14px; }
 .rv-btns button.gs { background:var(--sub); border-color:var(--sub); color:var(--on-sub); }
 .rv-btns button.gs small { color:var(--on-sub); }
 button.gs-open { margin-top:8px; }
+
+/* ---------- Miai風の解析画面（表示：Miai風） ---------- */
+.miai-look .mi-body { display:flex; flex-direction:column; gap:6px; min-height:262px; }
+.mi-card { display:flex; align-items:stretch; gap:6px; }
+.mi-side { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; padding:5px 7px; border-radius:8px; border:1.5px solid var(--line); background:var(--surface2); }
+.mi-side.pick { border-color:var(--accent); background:var(--soft); }
+.mi-side.real { border-color:var(--ink3); }
+.mi-side.real.bad { border-color:var(--neg); background:var(--neg-soft); }
+.mi-side-head { display:flex; justify-content:space-between; gap:6px; font-size:11px; color:var(--ink2); white-space:nowrap; }
+.mi-side-head small { overflow:hidden; text-overflow:ellipsis; }
+.mi-side-head span { font-family:var(--font-num); color:var(--ink); }
+.mi-side-head .neg { color:var(--neg); }
+.mi-act { display:flex; align-items:center; gap:6px; font-size:14px; }
+.mi-act .tile.md { --tw: 22px; }
+.mi-act .mi-word { font-size:15px; }
+.mi-note { font-size:11px; color:var(--ink2); }
+.mi-ne { align-self:center; font-weight:700; color:var(--ink2); }
+.mi-none { margin:2px 0; }
+.mi-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.mi-table { position:relative; display:flex; flex-direction:column; border-radius:8px; background:var(--surface2); padding:2px 4px 4px; min-width:0; }
+.mi-tr { display:grid; grid-template-columns:30px repeat(3, 1fr); align-items:center; gap:3px; border-top:1px solid var(--line); min-height:30px; }
+.mi-tr.mi-th { border-top:none; min-height:20px; font-size:10px; color:var(--ink2); text-align:center; }
+.mi-tr.mi-th b { text-align:left; font-size:10px; }
+.mi-tr button { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; justify-content:center; height:28px; border-radius:4px; }
+.mi-tr button:disabled { cursor:default; }
+.mi-tr .mi-k { flex-direction:column; gap:0; justify-content:center; }
+.mi-tr .mi-k .tile { --tw: 15px; }
+.mi-tr .mi-k small { font-size:9px; line-height:1; color:var(--ink2); font-family:var(--font-num); }
+.mi-tr .mi-k .mi-word { font-size:10px; }
+.mi-tr.pick .mi-k .tile { outline:1.5px solid var(--accent); outline-offset:1px; }
+.mi-tr.real .mi-k .tile { outline:1.5px solid var(--neg); outline-offset:1px; }
+.mi-tr.pick.real .mi-k .tile { outline-color:var(--accent); }
+.mi-tr.on { background:var(--soft); }
+.mi-bars { display:flex; align-items:flex-end; gap:1px; width:100%; height:20px; border-bottom:1px solid var(--line); }
+.mi-bars i { flex:1; min-height:1px; border-radius:1px 1px 0 0; }
+.def .mi-bars i { background:var(--neg); opacity:.55; }
+.def .mi-bars i.big { opacity:.9; }
+.atk .mi-bars i { background:var(--pos); opacity:.55; }
+.atk .mi-bars i.big { opacity:.9; }
+.mi-zoom { position:absolute; left:0; right:0; bottom:0; z-index:2; padding:6px 8px; border-radius:8px; background:var(--surface); border:1px solid var(--line); box-shadow:0 6px 18px rgba(0,0,0,.35); cursor:pointer; }
+.mi-zoom-head { display:flex; align-items:center; gap:6px; font-size:11px; }
+.mi-zoom-head .tile { --tw: 15px; }
+.mi-zoom-head b { margin-left:auto; font-family:var(--font-num); font-size:13px; }
+.mi-zoom-bars { display:grid; grid-template-columns:repeat(6, 1fr); gap:3px; height:92px; margin-top:4px; }
+.mi-zoom-bars > div { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px; min-width:0; }
+.mi-zoom-bars span { font-size:9px; font-family:var(--font-num); color:var(--ink2); }
+.mi-zoom-bars i { width:70%; min-height:1px; max-height:56px; border-radius:2px 2px 0 0; }
+.mi-zoom-bars small { font-size:8.5px; color:var(--ink3); font-family:var(--font-num); }
+.mi-zoom.bad .mi-zoom-bars i { background:var(--neg); }
+.mi-zoom.good .mi-zoom-bars i { background:var(--pos); }
