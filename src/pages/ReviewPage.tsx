@@ -14,6 +14,7 @@ import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
 import { NagaImport } from './SessionDetail';
 import { GameSummary } from './GameSummary';
+import { aiSite, kyokuDifficulty, stars, type Difficulty } from '../lib/difficulty';
 import { IconBack, IconDown, IconUp } from '../components/icons';
 
 type Position = { id: string; seat: number; discard_index: number; conclusion: string; conclusion_by: string | null; updated_at: string };
@@ -25,7 +26,9 @@ const posKey = (seat: number, idx: number) => `${seat}-${idx}`;
 
 type GameRound = { id: string; kyoku: number; honba: number };
 /** 半荘ごとに使い回すもの（局の一覧・勉強会・局ごとのAIの評価） */
-type GameData = { gameId: string | null; sessionId: string | null; gameRounds: GameRound[]; ai: Record<string, StoredNaga | null> };
+/** sites：その局をかけたAI（NAGA・極雀・Miai・epsilon） */
+type RoundAi = StoredNaga & { sites?: string[] };
+type GameData = { gameId: string | null; sessionId: string | null; gameRounds: GameRound[]; ai: Record<string, RoundAi | null> };
 type Loaded = GameData & { id: string; round: RoundRow };
 
 async function loadGame(r: RoundRow): Promise<GameData> {
@@ -40,7 +43,7 @@ async function loadGame(r: RoundRow): Promise<GameData> {
   return { gameId: r.game_id, sessionId: g.data?.session_id ?? null, gameRounds, ai: await loadAi(gameRounds.map((x) => x.id)) };
 }
 /** 局ごとに、取り込んだ解析（NAGA・極雀・Miai）をすべて並べる（同じレポートは新しい方だけ） */
-async function loadAi(roundIds: string[]): Promise<Record<string, StoredNaga | null>> {
+async function loadAi(roundIds: string[]): Promise<Record<string, RoundAi | null>> {
   const res = await supabase.from('study_ai_reviews').select('round_id, naga, created_at').in('round_id', roundIds).not('naga', 'is', null).order('created_at', { ascending: false });
   if (res.error) throw res.error;
   const by = new Map<string, StoredNaga[]>();
@@ -53,7 +56,12 @@ async function loadAi(roundIds: string[]): Promise<Record<string, StoredNaga | n
     by.set(x.round_id, [...(by.get(x.round_id) ?? []), n]);
   }
   // 極雀はモデル名だけで表示する（前に「極雀 …」で取り込んだものも）
-  return Object.fromEntries(roundIds.map((rid) => [rid, mergeNaga((by.get(rid) ?? []).reverse().map((x) => ({ ...x, types: x.types.map((t) => t.replace(/^極雀 /, '')) })))]));
+  return Object.fromEntries(roundIds.map((rid) => {
+    const list = (by.get(rid) ?? []).reverse();
+    const merged = mergeNaga(list.map((x) => ({ ...x, types: x.types.map((t) => t.replace(/^極雀 /, '')) })));
+    // どのAIにかけたか（局の難しさは2つ以上のAIにかけた局だけで出す）
+    return [rid, merged && { ...merged, sites: [...new Set(list.map((x) => aiSite(x.reportId)))] }];
+  }));
 }
 
 export function ReviewPage() {
@@ -226,6 +234,8 @@ export function ReviewPage() {
   const viewMode: number | 'follow' = viewSeat ?? (seatFilter !== 'all' ? seatFilter : naga ? 'follow' : round?.editor.me ?? 0);
   const viewOf = (f: ReplayFrame) => (viewMode === 'follow' ? (f.end?.winner ?? f.seat) : viewMode);
   const label = round ? roundLabelOf(round.kyoku, round.honba) : '';
+  // 局の難しさ（2つ以上のAIにかけた局だけ）
+  const difficulty = useMemo(() => kyokuDifficulty(naga), [naga]);
   // 同じ半荘の前後の局（局の最後で ▶、最初で ◀ を押すとそこへ移る）
   const navigate = useNavigate();
   const ordered = [...gameRounds].sort((a, b) => a.kyoku - b.kyoku || a.honba - b.honba);
@@ -298,6 +308,7 @@ export function ReviewPage() {
       <p className="row between"><Link to={back} className="back-link"><IconBack />勉強会</Link><span className="row">{hasAi && <button className="link" onClick={openSummary}>対局のまとめ</button>}<Link to={`/rounds/${rid ?? id}`}>この局の入力へ</Link></span></p>
       {err && <p className="bad">{err}</p>}
       {round && <h2>{label}の振り返り <small className="quiet">{round.summary}</small></h2>}
+      {round && difficulty && <DifficultyLine list={difficulty} seat={seatFilter} names={names} dealer={round.kyoku % 4} />}
       {round && !round.tenhou_json && (
         <div className="card"><p>この局はまだ天鳳形式になっていません。<Link to={`/rounds/${rid}`}>入力画面</Link>で結果まで入れて「保存」すると振り返れます。</p></div>
       )}
@@ -545,6 +556,25 @@ function allTypes(d: Loaded) {
 }
 
 /** AI（タイプ）ごとの一致率・悪手率。この局とこの半荘を並べる */
+/** 局の難しさ。自分を選んでいればその家、全員ならそれぞれの家 */
+function DifficultyLine({ list, seat, names, dealer }: { list: (Difficulty | null)[]; seat: number | 'all'; names: string[]; dealer: number }) {
+  const seats = (seat === 'all' ? list : [list[seat]]).filter((x): x is Difficulty => !!x);
+  if (!seats.length) return null;
+  const who = (s: number) => `${WIND[(s - dealer + 4) % 4]} ${names[s]}`;
+  return (
+    <p className="rv-difficulty small" aria-label="局の難しさ">
+      <span className="quiet">難しさ</span>
+      {seats.map((d) => (
+        <span key={d.seat} className="rv-diff-item" title={`AIの1番手が割れた打牌 ${d.split} / ${d.n}`}>
+          {seat === 'all' && <span className="quiet">{who(d.seat)}</span>}
+          <b className="rv-stars" aria-label={`星${d.level}つ`}>{stars(d.level)}</b>
+          <span className="quiet">勝負所 {d.split}/{d.n}</span>
+        </span>
+      ))}
+    </p>
+  );
+}
+
 function AiStats({ types, round, game, who }: { types: string[]; round: MatchStat[]; game: MatchStat[]; who: string }) {
   const cell = (s: MatchStat | undefined, k: 'match' | 'bad') => (s && s.n
     ? <td className={k}><b>{Math.round((s[k] / s.n) * 100)}%</b><small>{s[k]}/{s.n}</small></td>

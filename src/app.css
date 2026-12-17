@@ -224,6 +224,9 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .naga-hand small { font-size:10px; color:var(--felt-ink); font-family:var(--font-num); min-height:12px; line-height:12px; }
 /* 振り返り：卓とNAGAの評価を1画面に */
 .review h2 { margin:4px 0 2px; font-size:17px; }
+.rv-difficulty { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin:0 0 6px; }
+.rv-diff-item { display:inline-flex; align-items:baseline; gap:6px; white-space:nowrap; }
+.rv-stars { color:var(--accent); letter-spacing:1px; font-weight:600; }
 .rv-top { padding:6px 8px; display:flex; flex-direction:column; gap:4px; }
 .rv-step { display:flex; align-items:center; gap:6px; }
 .rv-step button { padding:6px 12px; flex:none; }
