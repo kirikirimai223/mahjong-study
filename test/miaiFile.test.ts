@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { extractMiai, miaiTenhou, type MiaiResult } from '../src/lib/miai';
-import { isMiaiFile, kyokuOfLabel, miaiFileSummary, readAnalysisFile, roundEvents, type MiaiFile } from '../src/lib/miaiFile';
+import { dealInSeats, isMiaiFile, kyokuOfLabel, miaiFileSummary, readAnalysisFile, roundEvents, type MiaiFile } from '../src/lib/miaiFile';
 import type { NagaKyoku } from '../src/lib/naga';
 
 const load = <T,>(name: string): T => JSON.parse(gunzipSync(readFileSync(new URL(name, import.meta.url))).toString());
 
-// 実際にMiaiの解析画面から書き出したファイルと、その半荘の牌譜（局ごと）。名前は伏せてある。暗槓・流局のある局を含む
+// 実際にMiaiの解析画面から書き出したファイルと、その半荘の牌譜（局ごと）。東1〜東3の4局だけ残し、名前は伏せてある。暗槓・流局のある局を含む
 const real = load<{ file: MiaiFile; rounds: unknown[] }>('./miai-file.json.gz');
 // 牌譜まで入ったMiaiの解析結果（URLから読むもの）。ここから「書き出したファイル」と同じ形を作って比べる
 const res = load<MiaiResult>('./miai-review.json.gz');
@@ -68,21 +68,44 @@ describe('Miaiから書き出したファイル（牌譜なし）の取り込み
 
   it('実際に書き出したファイル：全局のすべての判断が牌譜と合い、期待値も入る', () => {
     const { summary, fit } = miaiFileSummary(real.file, real.rounds);
-    expect(fit.map((x) => x.label)).toEqual(['E1-0', 'E2-0', 'E2-1', 'E3-0', 'E4-1', 'E4-2', 'S1-0', 'S1-1', 'S2-0', 'S3-0', 'S4-0']);
+    expect(fit.map((x) => x.label)).toEqual(['E1-0', 'E2-0', 'E2-1', 'E3-0']);
     expect(fit.every((x) => x.total > 0 && x.aligned === x.total)).toBe(true);
-    expect(summary.kyokus.map((k) => [k.kyoku, k.honba])).toEqual([[0, 0], [1, 0], [1, 1], [2, 0], [3, 1], [3, 2], [4, 0], [4, 1], [5, 0], [6, 0], [7, 0]]);
+    expect(summary.kyokus.map((k) => [k.kyoku, k.honba])).toEqual([[0, 0], [1, 0], [1, 1], [2, 0]]);
     const ds = summary.kyokus.flatMap((k) => k.decisions);
     expect(ds.every((d) => d.seat === real.file.seat)).toBe(true);
     // 最初の打牌：1p を切って、Miai の第一候補と一致
     expect(ds[0]).toMatchObject({ discardIndex: 0, real: '1p', pred: ['1p'] });
     expect(ds[0].miai![0]!.ev['1p']).toBeCloseTo(-1.2139, 3);
-    // 立直した打牌が3回（ファイルの played が reach の判断と同じ数）
-    expect(ds.filter((d) => d.realRiichi)).toHaveLength(3);
+    // 立直した打牌が2回（ファイルの played が reach の判断と同じ数）
+    expect(ds.filter((d) => d.realRiichi)).toHaveLength(2);
     // 不一致の数が、ファイルの matched: false の打牌の判断と同じ
     const own = real.file.decisions.filter((d) => d.played != null && d.options.some((o) => o.event.type === 'dahai'));
     const misses = ds.filter((d) => d.pred[0] != null && d.pred[0].replace(/r$/, '') !== d.real.replace(/r$/, '')).length;
     expect(misses).toBeLessThanOrEqual(own.filter((d) => d.matched === false).length);
     expect(misses).toBeGreaterThan(0);
+  });
+
+  it('書き出したファイルの和了率・放銃率が、Miai風の守備・攻撃の表の形で入る', () => {
+    const { summary } = miaiFileSummary(real.file, real.rounds);
+    const m = summary.kyokus[0].decisions[0].miai![0]!;
+    const o = real.file.decisions[0].options[0]; // 1p を切る選択肢
+    // 攻撃：リーチ・ダマ・副露 × 打点6段階（classes の先頭18個）。合計は和了率と同じ
+    expect(m.atk['1p'].map((r) => r.length)).toEqual([6, 6, 6]);
+    expect(m.atk['1p'].flat().reduce((a, b) => a + b, 0)).toBeCloseTo((o as unknown as { win: { total: number } }).win.total, 3);
+    // 守備：手牌の牌ごとに、上家・対面・下家の列
+    const want = (real.file.decisions[0] as unknown as { tiles_deal_in: Record<string, { next: number; opposite: number; previous: number }> }).tiles_deal_in['1p'];
+    const cols = m.def['1p'].map((c) => (c ?? []).reduce((a, b) => a + b, 0));
+    expect(cols[0]).toBeCloseTo(want.previous, 3);
+    expect(cols[1]).toBeCloseTo(want.opposite, 3);
+    expect(cols[2]).toBeCloseTo(want.next, 3);
+    // 守備の表が出る局面がある
+    expect(summary.kyokus.flatMap((k) => k.decisions).some((d) => Object.keys(d.miai?.[0]?.def ?? {}).length > 3)).toBe(true);
+  });
+
+  it('放銃率は、家ごとの合計と打点ごとの合計を保って、家×打点に分ける', () => {
+    const v = dealInSeats({ next: 0.06, opposite: 0, previous: 0.02, by_points: { 1000: 0.02, 2000: 0.04, 4000: 0.02, 8000: 0, 12000: 0, 18000: 0 } });
+    expect(v).toEqual([[150, 300, 150, 0, 0, 0], [0, 0, 0, 0, 0, 0], [50, 100, 50, 0, 0, 0]]);
+    expect(dealInSeats({})).toEqual([[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]);
   });
 
   it('別の対局の牌譜には付けない（判断が牌譜と合わない局は入れない）', () => {
@@ -92,7 +115,7 @@ describe('Miaiから書き出したファイル（牌譜なし）の取り込み
     const e1 = fit.find((x) => x.label === 'E1-0')!;
     expect(e1.aligned / e1.total).toBeLessThan(0.9);
     // 牌譜の無い局は、合った判断が0
-    expect(fit.find((x) => x.label === 'S4-0')).toMatchObject({ aligned: 0 });
+    expect(fit.find((x) => x.label === 'E3-0')).toMatchObject({ aligned: 0 });
   });
 
   it('ファイルを読んで種類を見分ける（JSONでも gzip でも）', async () => {

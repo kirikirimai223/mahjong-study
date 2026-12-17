@@ -14,9 +14,26 @@ import { checkEpsilon, type EpsilonDoc } from './epsilon';
 import { parseTenhou, timeline } from '../core/tenhou';
 import type { Tile } from '../core/types';
 
-type FileOption = { event: Action; p: number; ev?: number | null };
-type FileDecision = { at: number; kyoku: string; played: number | null; matched?: boolean | null; bad?: boolean | null; options: FileOption[] };
+/** 放銃率：ほかの家ごと（下家 next・対面 opposite・上家 previous）の合計と、打点6段階ごとの合計（0〜1） */
+type DealIn = { total?: number; next?: number; opposite?: number; previous?: number; by_points?: Record<string, number> };
+/** classes：Miai の局結果32分類の確率（0〜1。先頭18個が和了率のリーチ・ダマ・副露×打点6段階） */
+type FileOption = { event: Action; p: number; ev?: number | null; classes?: number[] | null };
+/** tiles_deal_in：判断の時点の手牌の牌ごとの放銃率 */
+type FileDecision = { at: number; kyoku: string; played: number | null; matched?: boolean | null; bad?: boolean | null; options: FileOption[]; tiles_deal_in?: Record<string, DealIn> | null };
 export type MiaiFile = { names: string[]; seat: number; bot?: string; summary?: { decisions?: number; matched?: number; bad?: number }; decisions: FileDecision[] };
+
+const POINTS = ['1000', '2000', '4000', '8000', '12000', '18000'];
+const toUnits = (v: number) => Math.round(v * 10000);
+/**
+ * 牌の放銃率を、URLの解析結果と同じ形（家ごと×打点6段階、1万分率。下家・対面・上家の順）にする。
+ * ファイルには家ごとの合計と打点ごとの合計しか無いので、どの家も打点の割合は同じとみなして分ける
+ * （家ごとの合計と、打点ごとの合計はファイルと同じになる）
+ */
+export function dealInSeats(d: DealIn): number[][] {
+  const pts = POINTS.map((k) => d.by_points?.[k] ?? 0);
+  const all = pts.reduce((a, b) => a + b, 0);
+  return [d.next, d.opposite, d.previous].map((v) => pts.map((x) => (all > 0 ? toUnits(((v ?? 0) * x) / all) : 0)));
+}
 
 /** 書き出したファイル（牌譜の無いもの）か */
 export function isMiaiFile(v: unknown): v is MiaiFile {
@@ -178,6 +195,7 @@ export function miaiFileSummary(f: MiaiFile, rounds: unknown[]): { summary: Naga
   for (const d of f.decisions) groups.set(d.kyoku, [...(groups.get(d.kyoku) ?? []), d]);
   const events: Ev[] = [{ type: 'start_game', names: f.names }];
   const decisions: MiaiReview['decisions'] = [];
+  const tiles: NonNullable<MiaiReview['tiles']> = [];
   const fit: MiaiFileFit[] = [];
   for (const [label, ds] of groups) {
     const evs = byLabel.get(label);
@@ -194,11 +212,15 @@ export function miaiFileSummary(f: MiaiFile, rounds: unknown[]): { summary: Naga
       if (at[i] == null) return;
       decisions.push({
         at: base + at[i]!, played: d.played!, matched: d.matched ?? undefined, bad: d.bad ?? undefined,
-        options: d.options.map((o) => ({ event: o.event, p: o.p, reward: o.ev == null ? null : o.ev * 100 })),
+        options: d.options.map((o) => ({
+          event: o.event, p: o.p, reward: o.ev == null ? null : o.ev * 100,
+          ...(o.classes && o.classes.length >= 18 ? { classes: o.classes.slice(0, 18).map(toUnits) } : {}),
+        })),
       });
+      if (d.tiles_deal_in) tiles.push({ at: base + at[i]!, tiles: Object.entries(d.tiles_deal_in).map(([pai, v]) => ({ pai, seats: dealInSeats(v) })) });
     });
   }
-  const res: MiaiResult = { id: fileId(f), review: { names: f.names, seat: f.seat, events, results: [], decisions } };
+  const res: MiaiResult = { id: fileId(f), review: { names: f.names, seat: f.seat, events, results: [], decisions, tiles } };
   return { summary: extractMiai(res), fit };
 }
 

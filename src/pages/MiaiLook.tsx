@@ -91,7 +91,7 @@ export function MiaiPanel({ head, naga, frame, decision, type, setType, fallback
           </div>
         ) : (
           <p className="quiet small mi-none">{m
-            ? '守備・攻撃の表は、Miaiの解析のURLから取り込んだときに出ます（Miaiから書き出したファイルには入っていません）'
+            ? 'この解析には和了率・放銃率が入っていません（Miaiから書き出しなおしたファイルか、解析のURLから取り込むと出ます）'
             : '守備・攻撃の表は、Miaiの解析を取り込んだ局面で出ます（前に取り込んだMiaiの解析は、URLを貼り直すと出ます）'}</p>
         )}
       </div>
