@@ -17,6 +17,7 @@ import { GameSummary } from './GameSummary';
 import { aiSite, kyokuDifficulty, stars, type Difficulty } from '../lib/difficulty';
 import { IconBack, IconDown, IconUp } from '../components/icons';
 import { MiaiPanel } from './MiaiLook';
+import { isBlankTap } from '../lib/miaiLook';
 
 type Position = { id: string; seat: number; discard_index: number; conclusion: string; conclusion_by: string | null; updated_at: string };
 type Comment = { id: string; position_id: string | null; author_id: string; speaker: string; body: string; tags: string[]; created_at: string };
@@ -327,7 +328,8 @@ export function ReviewPage() {
         <>
           {naga && nagaMsg && <p className="small">{nagaMsg}</p>}
           {/* 上から 卓 → 局面の切り替え → AIの評価（卓とボタンは局面・局で動かない） */}
-          <div className={`rv-stage ${loading ? 'loading' : ''}`} ref={stageRef} aria-busy={loading}>
+          <div className={`rv-stage ${loading ? 'loading' : ''}`} ref={stageRef} aria-busy={loading}
+            onClick={look === 'miai' ? (e) => { if (isBlankTap(e.target as Element, !!window.getSelection()?.toString())) go(curIndex + 1); } : undefined}>
           <ReviewTable frame={cur} names={names} setup={replay.log!.setup} randomized={round!.randomized_seats}
             view={viewOf(cur)} naga={nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
             others={nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others}

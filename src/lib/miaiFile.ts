@@ -24,7 +24,7 @@ type DealIn = { total?: number; next?: number; opposite?: number; previous?: num
 type FileOption = { event: Action; p: number; ev?: number | null; classes?: number[] | null };
 /** tiles_deal_in：判断の時点の手牌の牌ごとの放銃率 */
 type FileDecision = { at: number; kyoku: string; played: number | null; matched?: boolean | null; bad?: boolean | null; options: FileOption[]; tiles_deal_in?: Record<string, DealIn> | null };
-export type MiaiFile = { names: string[]; seat: number; bot?: string; summary?: { decisions?: number; matched?: number; bad?: number }; decisions: FileDecision[] };
+export type MiaiFile = { names: string[]; seat: number; bot?: string; mode?: string; summary?: { decisions?: number; matched?: number; bad?: number }; decisions: FileDecision[] };
 
 const POINTS = ['1000', '2000', '4000', '8000', '12000', '18000'];
 const toUnits = (v: number) => Math.round(v * 10000);
@@ -226,7 +226,7 @@ export function miaiFileSummary(f: MiaiFile, rounds: unknown[]): { summary: Naga
       if (d.tiles_deal_in) tiles.push({ at: base + at[i]!, tiles: Object.entries(d.tiles_deal_in).map(([pai, v]) => ({ pai, seats: dealInSeats(v) })) });
     });
   }
-  const res: MiaiResult = { id: fileId(f), review: { names: f.names, seat: f.seat, events, results: [], decisions, tiles } };
+  const res: MiaiResult = { id: fileId(f), review: { names: f.names, seat: f.seat, bot_name: f.bot, mode: f.mode, events, results: [], decisions, tiles } };
   return { summary: extractMiai(res), fit };
 }
 

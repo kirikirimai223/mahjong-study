@@ -53,3 +53,22 @@ export function miaiType(d: NagaDecision | undefined, type: number): number {
   if (d.miai[type]) return type;
   return d.miai.findIndex(Boolean);
 }
+
+/**
+ * 開いている内訳：どの表（def 守備・atk 攻撃・both 両方）の、どの行（選択肢）の、どの列か（null は列の合計）。
+ * both は、一致・不一致のカードを押したとき（Miai と同じく、その手の総合放銃率と総合和了率を両方の表で開く）
+ */
+export type Zoom = { kind: 'def' | 'atk' | 'both'; key: string; col: number | null };
+/** 一致・不一致のカードを押したとき：その手の合計を両方の表で開く。同じカードをもう一度押したら閉じる */
+export const cardZoom = (cur: Zoom | null, key: string): Zoom | null => (cur?.kind === 'both' && cur.key === key ? null : { kind: 'both', key, col: null });
+
+/** 押しても次の手番へ進まないもの（ボタン・リンク・入力・開いた内訳など） */
+const NOT_BLANK = 'button, a, select, input, textarea, label, summary, [role="dialog"]';
+/**
+ * Miai と同じく、卓やMiai風の評価欄の何もないところを押したら次の手番へ進むか。
+ * 文字を選んでいる途中（範囲を選んだ）ときは進まない
+ */
+export function isBlankTap(target: { closest(sel: string): unknown } | null, selecting = false): boolean {
+  if (!target || selecting) return false;
+  return !target.closest(NOT_BLANK) && !!target.closest('.rtable, .miai-look');
+}

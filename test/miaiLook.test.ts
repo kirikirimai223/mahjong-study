@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { extractMiai, miaiEval, type MiaiResult } from '../src/lib/miai';
+import { extractMiai, miaiEval, miaiTypeName, type MiaiResult } from '../src/lib/miai';
 import { mergeNaga, type MiaiEval, type NagaSummary } from '../src/lib/naga';
-import { attackRows, dealInCost, defenceRows, evText, lossText, miaiType, rate } from '../src/lib/miaiLook';
+import { attackRows, cardZoom, dealInCost, defenceRows, evText, isBlankTap, lossText, miaiType, rate } from '../src/lib/miaiLook';
 
 // 実際のMiaiの解析結果（期待値・和了率・放銃率つき。東1・東2局だけに縮め、ほぼ選ばない選択肢は省いてある）
 const full: MiaiResult = JSON.parse(gunzipSync(readFileSync(new URL('./miai-full-review.json.gz', import.meta.url))).toString());
@@ -103,5 +103,41 @@ describe('Miai風の表の並べ方と書き方', () => {
     expect(evText(3.73)).toBe('+3.7');
     expect(evText(0.02)).toBe('0.0');
     expect(lossText(-0.09)).toBe('▲0.1');
+  });
+});
+
+describe('Miai風の画面の操作', () => {
+  it('一致・不一致のカードを押すと、その手の放銃率・和了率を両方の表で開き、もう一度押すと閉じる', () => {
+    const z = cardZoom(null, '9m');
+    expect(z).toEqual({ kind: 'both', key: '9m', col: null });
+    expect(cardZoom(z, '9m')).toBeNull();
+    // 別のカードを押したら、そちらに切り替える
+    expect(cardZoom(z, 'E')).toEqual({ kind: 'both', key: 'E', col: null });
+    // 表の内訳を開いていても、カードを押したらカードの手の合計にする
+    expect(cardZoom({ kind: 'def', key: '9m', col: 1 }, '9m')).toEqual({ kind: 'both', key: '9m', col: null });
+  });
+
+  it('卓・評価欄の何もないところを押したときだけ、次の手番へ進む', () => {
+    // closest に渡された選び方のうち、当てはまるものを決めた、にせの要素
+    const el = (...hits: string[]) => ({ closest: (sel: string) => (sel.split(',').some((x) => hits.includes(x.trim())) ? {} : null) });
+    expect(isBlankTap(el('.rtable'))).toBe(true);
+    expect(isBlankTap(el('.miai-look'))).toBe(true);
+    // ボタン・開いた内訳・選ぶ欄の上では進まない
+    expect(isBlankTap(el('.miai-look', 'button'))).toBe(false);
+    expect(isBlankTap(el('.miai-look', '[role="dialog"]'))).toBe(false);
+    expect(isBlankTap(el('.miai-look', 'select'))).toBe(false);
+    // 局面の切り替えボタンの並びなど、卓と評価欄の外では進まない
+    expect(isBlankTap(el())).toBe(false);
+    // 文字を選んでいる途中は進まない
+    expect(isBlankTap(el('.rtable'), true)).toBe(false);
+    expect(isBlankTap(null)).toBe(false);
+  });
+
+  it('解析の名前に、どのMiai（モデル）かと方針を入れる', () => {
+    expect(miaiTypeName('Miai C', 'avoid_fourth')).toBe('Miai C（ラス回避）');
+    expect(miaiTypeName('B', 'standard')).toBe('Miai B');
+    expect(miaiTypeName(undefined, 'avoid_fourth')).toBe('Miai（ラス回避）');
+    expect(miaiTypeName('', '')).toBe('Miai');
+    expect(extractMiai(full).types).toEqual(['Miai C（ラス回避）']);
   });
 });

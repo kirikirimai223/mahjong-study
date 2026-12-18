@@ -66,6 +66,13 @@ describe('Miaiから書き出したファイル（牌譜なし）の取り込み
     expect(summary.kyokus.map(strip)).toEqual(want.kyokus.map(strip));
   });
 
+  it('書き出したファイルのモデル名（bot）が解析の名前に入り、どのMiaiか分かる', () => {
+    const { summary } = miaiFileSummary({ ...asFile(res), bot: 'A' }, splitRounds(res));
+    expect(summary.types).toEqual(['Miai A']);
+    const withMode = miaiFileSummary({ ...asFile(res), bot: 'C', mode: 'avoid_fourth' }, splitRounds(res)).summary;
+    expect(withMode.types).toEqual(['Miai C（ラス回避）']);
+  });
+
   it('実際に書き出したファイル：全局のすべての判断が牌譜と合い、期待値も入る', () => {
     const { summary, fit } = miaiFileSummary(real.file, real.rounds);
     expect(fit.map((x) => x.label)).toEqual(['E1-0', 'E2-0', 'E2-1', 'E3-0']);

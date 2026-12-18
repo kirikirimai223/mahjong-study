@@ -105,11 +105,21 @@ export function miaiTenhou(r: MiaiReview): TenhouJson {
   return { title: ['Miai解析', ''], name: r.names, rule: { disp: `般${south ? '南' : '東'}喰${aka ? '赤' : ''}`, aka: 0, aka51: aka, aka52: aka, aka53: aka } as TenhouJson['rule'], log };
 }
 
+/**
+ * 解析の名前：どの Miai（Miai A・Miai C などのモデル）か、どの方針（ラス回避など）か分かるようにする。
+ * 例：bot_name「Miai C」・mode「avoid_fourth」→「Miai C（ラス回避）」。モデルが分からなければ「Miai」
+ */
+export function miaiTypeName(bot?: string | null, mode?: string | null): string {
+  const b = (bot ?? '').trim();
+  const name = !b ? 'Miai' : /^miai\b/i.test(b) ? `Miai${b.slice(4)}` : `Miai ${b}`;
+  const m = MODE[mode ?? ''] ?? mode ?? '';
+  return `${name}${m ? `（${m}）` : ''}`;
+}
+
 /** 解析結果を、局ごとの判断にする（NAGAと同じ形。types は1つ） */
 export function extractMiai(res: MiaiResult): NagaSummary {
   const r = res.review;
-  const mode = MODE[r.mode ?? ''] ?? r.mode ?? '';
-  const type = `Miai${mode ? `（${mode}）` : ''}`;
+  const type = miaiTypeName(r.bot_name, r.mode);
   const byAt = new Map(r.decisions.map((d) => [d.at, d]));
   const riskAt = new Map((r.tiles ?? []).map((t) => [t.at, t]));
   const evalOf = (seat: number, d: Decision) => miaiEval(d, riskAt.get(d.at), seat, r.names.length);

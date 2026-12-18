@@ -943,6 +943,10 @@ button.gs-open { margin-top:8px; }
 .mi-side.pick { border-color:var(--accent); background:var(--soft); }
 .mi-side.real { border-color:var(--ink3); }
 .mi-side.real.bad { border-color:var(--neg); background:var(--neg-soft); }
+.mi-side { font:inherit; color:inherit; text-align:left; cursor:pointer; }
+.mi-side:disabled { opacity:1; cursor:default; }
+.mi-side.open { box-shadow:0 0 0 2px var(--accent); }
+.mi-side.real.open { box-shadow:0 0 0 2px var(--ink2); }
 .mi-side-head { display:flex; justify-content:space-between; gap:6px; font-size:11px; color:var(--ink2); white-space:nowrap; }
 .mi-side-head small { overflow:hidden; text-overflow:ellipsis; }
 .mi-side-head span { font-family:var(--font-num); color:var(--ink); }

@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import type { ReplayFrame } from '../core/replay';
 import { Tile } from '../lib/tiles';
 import { MIAI_POINTS, decisionMisses, mjaiTile, type MiaiEval, type NagaDecision } from '../lib/naga';
-import { addCols, attackRows, defenceRows, evText, lossText, miaiType, rate, sum } from '../lib/miaiLook';
+import { addCols, attackRows, cardZoom, defenceRows, evText, lossText, miaiType, rate, sum, type Zoom } from '../lib/miaiLook';
 import type { StoredNaga } from './Reviews';
 
 const DEF_COLS = ['上家', '対面', '下家'];
@@ -14,9 +14,6 @@ const ATK_NAMES = ['リーチ和了率', 'ダマ和了率', '副露和了率'];
 /** 棒の高さの上限（Miai と同じく、放銃率は15%、和了率は30%で天井） */
 const DEF_MAX = 0.15;
 const ATK_MAX = 0.3;
-
-/** 開いている内訳：どの表の、どの行（選択肢）の、どの列か（null は列の合計） */
-type Zoom = { kind: 'def' | 'atk'; key: string; col: number | null };
 
 const shortType = (t: string) => t.replace(/（(.+)）$/, ' $1');
 
@@ -59,12 +56,18 @@ export function MiaiPanel({ head, naga, frame, decision, type, setType, fallback
   const ev = m?.ev[pick];
   const loss = m && m.ev[real] != null && ev != null ? m.ev[real] - ev : null;
   const how = frame.tsumogiri ? 'ツモ切り' : '手出し';
-  const side = (label: string, k: string, note: ReactNode, sub: string, cls: string) => (
-    <div className={`mi-side ${cls}`}>
-      <span className="mi-side-head"><small>{label}</small>{note}</span>
-      <span className="mi-act"><Opt k={k} cls="md" />{mjaiTile(k) != null && <b>打</b>}<small className="mi-note">{sub}</small></span>
-    </div>
-  );
+  // カードを押すと、その手の放銃率・和了率（守備と攻撃の表の合計）を開く。もう一度押すと閉じる
+  const hasTables = !!m && (Object.keys(m.def).length > 0 || Object.keys(m.atk).length > 0);
+  const side = (label: string, k: string, note: ReactNode, sub: string, cls: string) => {
+    const on = zoom?.kind === 'both' && zoom.key === k;
+    return (
+      <button type="button" className={`mi-side ${cls} ${on ? 'open' : ''}`} disabled={!hasTables} aria-pressed={on}
+        aria-label={`${label}の放銃率と和了率`} onClick={() => setZoom(cardZoom(zoom, k))}>
+        <span className="mi-side-head"><small>{label}</small>{note}</span>
+        <span className="mi-act"><Opt k={k} cls="md" />{mjaiTile(k) != null && <b>打</b>}<small className="mi-note">{sub}</small></span>
+      </button>
+    );
+  };
   return (
     <div className="card naga compact miai-look" data-kyoku={`${naga.kyoku.kyoku}-${naga.kyoku.honba}`}>
       <div className="naga-head">
@@ -84,7 +87,7 @@ export function MiaiPanel({ head, naga, frame, decision, type, setType, fallback
               </>
             )}
         </div>
-        {m && (Object.keys(m.def).length > 0 || Object.keys(m.atk).length > 0) ? (
+        {m && hasTables ? (
           <div className="mi-grid">
             <Table kind="def" m={m} rows={defenceRows(m)} zoom={zoom} setZoom={setZoom} />
             <Table kind="atk" m={m} rows={attackRows(m)} zoom={zoom} setZoom={setZoom} />
@@ -105,8 +108,9 @@ function Table({ kind, m, rows, zoom, setZoom }: { kind: 'def' | 'atk'; m: MiaiE
   const cols = kind === 'def' ? DEF_COLS : ATK_COLS;
   const max = kind === 'def' ? DEF_MAX : ATK_MAX;
   if (!rows.length) return <div className="mi-table" />;
-  const open = zoom?.kind === kind && data[zoom.key] ? zoom : null;
-  const tap = (z: Zoom) => setZoom(open && open.key === z.key && open.col === z.col ? null : z);
+  // カードから開いたとき（both）は、守備・攻撃の両方の表で合計を開く
+  const open = zoom && (zoom.kind === kind || zoom.kind === 'both') && data[zoom.key] ? zoom : null;
+  const tap = (z: Zoom) => setZoom(open && open.kind === kind && open.key === z.key && open.col === z.col ? null : z);
   return (
     <div className={`mi-table ${kind}`}>
       <div className="mi-tr mi-th"><b>{kind === 'def' ? '守備' : '攻撃'}</b>{cols.map((c) => <span key={c}>{c}</span>)}</div>
