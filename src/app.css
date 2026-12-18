@@ -316,13 +316,22 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .naga-head .to-calls { flex:none; font-size:11px; padding:2px 6px; }
 .naga-head .sort-btn { flex:none; font-size:11px; padding:2px 6px; }
 .naga-head .sort-btn.on { background:var(--accent); color:#fff; }
+.ai-order-hint { margin:0 0 4px; font-size:11px; }
 .ai-order { list-style:none; margin:0 0 6px; padding:0; display:flex; flex-direction:column; gap:4px; }
-.ai-order li { display:flex; align-items:center; gap:6px; font-size:12px; padding:3px 6px; border-radius:6px; background:var(--soft); }
-.ai-order li span { flex:1; }
+/* 行をつかんで動かす。指で動かす間はページがスクロールしないように */
+.ai-order li { display:flex; align-items:center; gap:6px; font-size:12px; padding:3px 6px; border-radius:6px; background:var(--soft);
+  touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab; position:relative; }
+.ai-order.dragging li { transition:transform .15s ease; }
+.ai-order li.held { transition:none; z-index:1; cursor:grabbing; background:var(--surface2); outline:1px solid var(--accent); box-shadow:0 4px 12px rgba(0,0,0,.35); }
+.ai-order .grip { display:flex; color:var(--ink3); }
+.ai-order .no { width:1.2em; text-align:center; font-weight:600; color:var(--ink3); }
+.ai-order .nm { flex:1; }
 .ai-order button { padding:2px 10px; font-size:12px; }
 /* 評価欄の高さは局面で変えない（ページの長さが変わらないように）。入りきらない分は欄の中でスクロール */
 .naga-body { height:calc(max(var(--types, 3), 3) * 26px + 8px); overflow-y:auto; overscroll-behavior:contain; }
 .naga-body > p { margin:4px 0; }
+/* 並べ替えの間は、全部のAIが見えるように欄を伸ばす */
+.naga-body.sorting { height:auto; overflow:visible; }
 .rv-nav .rv-opts select { font-size:12px; padding:3px 6px; }
 .rtable .r-label { font-size:max(2.6cqw, 9px); }
 .rtable .r-label > span:first-child { font-size:max(2.35cqw, 8.5px); }

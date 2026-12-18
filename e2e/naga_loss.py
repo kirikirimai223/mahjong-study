@@ -49,7 +49,20 @@ async def main():
         await pg.screenshot(path='/tmp/naga_loss_first.png')
         # AIの並び替え：ウロボロスを一番上へ。並びは保存され、読み直しても残る
         await pg.click('.naga .sort-btn')
-        await pg.click('.ai-order li:nth-child(3) button[aria-label="上へ"]'); await pg.click('.ai-order li:nth-child(2) button[aria-label="上へ"]')
+        # 3行目をつかんで一番上まで動かす（途中ではほかの行がよける）
+        await pg.locator('.ai-order li:nth-child(3)').scroll_into_view_if_needed(); await pg.wait_for_timeout(100)
+        box = await pg.locator('.ai-order li:nth-child(3) .nm').bounding_box()
+        top = await pg.locator('.ai-order li:nth-child(1)').bounding_box()
+        x, y = box['x'] + 10, box['y'] + box['height'] / 2
+        await pg.mouse.move(x, y); await pg.mouse.down()
+        await pg.mouse.move(x, top['y'] + 2, steps=8); await pg.wait_for_timeout(200)
+        await pg.screenshot(path='/tmp/naga_sort_drag.png')
+        await pg.mouse.up(); await pg.wait_for_timeout(100)
+        out['drag'] = await pg.inner_text('.ai-order li:nth-child(1) .nm') == 'ウロボロス'
+        # 矢印でも1つずつ動かせる（下げて、また上げる）
+        await pg.click('.ai-order li:nth-child(1) button[aria-label$="を下へ"]')
+        out['arrow'] = await pg.inner_text('.ai-order li:nth-child(2) .nm') == 'ウロボロス'
+        await pg.click('.ai-order li:nth-child(2) button[aria-label$="を上へ"]')
         await pg.screenshot(path='/tmp/naga_sort.png')
         await pg.click('.naga .sort-btn')
         first = await pg.inner_text('.naga .naga-rows .naga-row:first-child .nm')
