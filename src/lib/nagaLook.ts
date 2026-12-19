@@ -1,6 +1,6 @@
 // 振り返りの「表示：NAGA風」で使う計算：上の得点ボード（残り枚数）、NAGAの一言、終局の見込みのグラフ、期待順位
 import type { ReplayFrame, ReplaySeat } from '../core/replay';
-import { ACTION_NAME, bestOf, decisionBad, mjaiTile, tileToMjai, type NagaCall, type NagaDecision, type NagaOutlook } from './naga';
+import { ACTION_NAME, bestOf, decisionBad, mjaiTile, type NagaCall, type NagaDecision, type NagaOutlook } from './naga';
 
 /** 相対の席（0 自家・1 下家・2 対面・3 上家）の色。NAGAの画面と同じ */
 export const SEAT_COLORS = ['#ffffff', '#34d3c3', '#f47ad3', '#ffb03a'];
@@ -14,6 +14,15 @@ export const END_KINDS = [
 ];
 /** 順位の見込みの色（1位から） */
 export const RANK_COLORS = ['#ffffff', '#d6b3ff', '#a36be0', '#6d38b0'];
+
+export const KAN_NAME: Record<string, string> = { ankan: '暗槓', kakan: '加槓' };
+/** 槓の評価（skip・ankan・kakan）から、手牌の右に出す棒（暗槓・加槓）。槓できない局面は無し */
+export const kanBars = (kan: Record<string, number> | null | undefined) =>
+  Object.entries(kan ?? {}).filter(([k]) => k in KAN_NAME).map(([key, p]) => ({ key, p }));
+
+/** その局面で、打牌する家の槓の評価を出すか：槓の直前の局面か、槓をせずに切った局面だけ（槓をした後の打牌には出さない） */
+export const kanToShow = (d: Pick<NagaDecision, 'kan' | 'realKan'> | undefined, type: number, kanStep: boolean) =>
+  kanStep || !d?.realKan || d.realKan === 'skip' ? d?.kan?.[type] ?? null : null;
 
 /** 打牌の直前の、山に残っているツモの枚数（4人打ち・王牌14枚。最初は70）。チー・ポンの後の打牌はツモが無く、暗槓・加槓は嶺上のぶん1枚減る */
 export function wallLeft(seats: ReplaySeat[]): number {
@@ -55,12 +64,11 @@ const tileName = (p: string) => {
 };
 
 /**
- * その局面での、選んだAI（タイプ）の一言。打牌の判断があれば一致・違い、無ければ鳴きの判断、どちらも無ければ誰が何を切ったか。
- * who：打牌した家の呼び方（「上家のBさん」など）
+ * その局面での、選んだAI（タイプ）の一言。槓の判断が違えば槓、打牌の判断があれば一致・違い、無ければ鳴きの判断。どれも無ければ出さない
  */
-export function bubbleOf({ frame, decision, calls, type, typeName, who, callerName }: {
+export function bubbleOf({ frame, decision, calls, type, typeName, callerName }: {
   frame: ReplayFrame & { kanStep?: string }; decision: NagaDecision | undefined; calls: NagaCall[]; type: number; typeName: string;
-  who: string; callerName: (seat: number) => string;
+  callerName: (seat: number) => string;
 }): Bubble | null {
   if (frame.end) return null;
   if (frame.kanStep) {
@@ -70,6 +78,13 @@ export function bubbleOf({ frame, decision, calls, type, typeName, who, callerNa
     const real = decision!.realKan ?? 'skip';
     const word = (a: string) => (a === 'skip' ? '槓をしない' : ACTION_NAME[a] ?? a);
     return best === real ? { text: `${typeName}も${word(best)}を選びます（${pct(k[best] ?? 0)}）。`, tone: 'ok' } : { text: `${typeName}なら${word(best)}（${pct(k[best] ?? 0)}）。実際の${word(real)}は${pct(k[real] ?? 0)}です。`, tone: 'ng' };
+  }
+  // 槓をせずに切ったが、AIは槓をする
+  const k = decision?.kan?.[type];
+  const kanBest = bestOf(k);
+  if (k && kanBest && kanBest !== 'skip' && (decision!.realKan ?? 'skip') === 'skip') {
+    const p = decision!.pred[type];
+    return { text: `${typeName}なら${ACTION_NAME[kanBest] ?? kanBest}（${pct(k[kanBest] ?? 0)}）。槓をしないなら${p ? `${tileName(p)}を切ります` : '切る牌の評価はありません'}。`, tone: 'ng' };
   }
   const pred = decision?.pred[type];
   if (decision && pred) {
@@ -104,5 +119,5 @@ export function bubbleOf({ frame, decision, calls, type, typeName, who, callerNa
       ? { tile: c.tile, text: `${callerName(c.seat)}は${word(best!)}。${typeName}も${word(best!)}です（${pct(p)}）。`, tone: 'ok' }
       : { tile: c.tile, text: `${callerName(c.seat)}は${word(c.real)}でした。${typeName}なら${word(best!)}（${pct(p)}）です。`, tone: 'ng' };
   }
-  return { pre: `${who}が`, tile: tileToMjai(frame.tile), text: 'を切りました', tone: 'info' };
+  return null;
 }

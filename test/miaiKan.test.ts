@@ -77,3 +77,35 @@ describe('いつもの表示の槓の判断の行', () => {
     ]);
   });
 });
+
+describe('Miai：暗槓が推奨でも、槓をしないときの打牌の評価が残る', () => {
+  const ank: MiaiResult = {
+    id: 'ankan-test',
+    review: {
+      names: ['A', 'B', 'C', 'D'], seat: 0, bot_name: 'B',
+      events: [
+        { type: 'start_game' },
+        { type: 'start_kyoku', bakaze: 'E', kyoku: 1, honba: 0 },
+        { type: 'tsumo', actor: 0, pai: '9p' },
+        { type: 'dahai', actor: 0, pai: '9p', tsumogiri: true },
+        { type: 'end_kyoku' },
+      ],
+      results: [],
+      decisions: [{
+        at: 2, played: 2, options: [
+          { event: { type: 'ankan', actor: 0, consumed: ['3p', '3p', '3p', '3p'] }, p: 0.996 },
+          { event: { type: 'dahai', actor: 0, pai: 'E' }, p: 0.003 },
+          { event: { type: 'dahai', actor: 0, pai: '9p' }, p: 0.001 },
+        ],
+      }],
+    },
+  } as unknown as MiaiResult;
+  it('打牌の評価は「槓をしないなら」の割合で、推奨の打牌も槓以外から選ぶ', () => {
+    const d = extractMiai(ank).kyokus[0].decisions[0];
+    expect(d.kan?.[0]).toEqual({ skip: 0.004, ankan: 0.996 });
+    expect(d.realKan).toBe('skip');
+    expect(d.pred[0]).toBe('E');
+    expect(d.dist?.[0]).toEqual({ E: 0.75, '9p': 0.25 });
+    expect(d.realP[0]).toBe(0.25);
+  });
+});

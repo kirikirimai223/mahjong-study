@@ -4,7 +4,7 @@ import type { ReplayFrame, ReplaySeat } from '../core/replay';
 import { kindOf } from '../core/types';
 import { Tile } from '../lib/tiles';
 import { probOf, tileToMjai, type NagaDecision, type NagaOther } from '../lib/naga';
-import { SEAT_COLORS } from '../lib/nagaLook';
+import { KAN_NAME, SEAT_COLORS, kanBars } from '../lib/nagaLook';
 
 const WIND = ['東', '南', '西', '北'];
 const KYOKU = ['東一局', '東二局', '東三局', '東四局', '南一局', '南二局', '南三局', '南四局', '西一局', '西二局', '西三局', '西四局'];
@@ -22,15 +22,17 @@ function afterCut(s: ReplaySeat, f: ReplayFrame): ReplaySeat {
   return { ...s, hand, drawn: undefined, river: [...s.river, { tile: f.tile, tsumogiri: f.tsumogiri, riichi: f.riichi, called: false }] };
 }
 
-export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaType, afterDiscard = false, others, nagaLook = false }: {
+export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaType, afterDiscard = false, others, nagaLook = false, kan }: {
   frame: ReplayFrame; names: string[]; setup: TableSetup; view: number; randomized: number[];
   naga?: NagaDecision; nagaType: number;
   /** 打牌する家から見た、ほかの家の聴牌率（NAGA）。あれば名前の下に出す */
   others?: NagaOther[];
   /** 打牌した後の局面で描く（鳴きの判断を見るとき）。切った牌は河の最後に置いて強調する */
   afterDiscard?: boolean;
-  /** 表示：NAGA風。手前の手牌の上に推奨度の棒、下に放銃の危険度の棒（上家・対面・下家の色）を出し、聴牌率は上の得点ボードに出す */
+  /** 表示：NAGA風。手前の手牌の上に推奨度の棒、下に放銃の危険度の棒（上家・対面・下家の色）を出し、聴牌率は卓の下の得点ボードに出す */
   nagaLook?: boolean;
+  /** NAGA風：打牌する家の槓の評価（skip・ankan・kakan の 0〜1）。手牌の右に「暗槓」「加槓」の棒を出す */
+  kan?: Record<string, number> | null;
 }) {
   const dealer = setup.kyoku % 4;
   const end = frame.end;
@@ -66,7 +68,8 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
             <Hand s={s} big={rel === 0} cutTile={acting && !cutInRiver ? frame.tile : undefined}
               winTile={winner ? end!.tile : undefined} tsumo={!!winner && end!.kind === 'tsumo'}
               naga={acting && !cutInRiver ? naga : undefined} nagaType={nagaType}
-              look={nagaLook && rel === 0 ? 'naga' : undefined} others={nagaLook && rel === 0 && acting && !cutInRiver ? others : undefined} actor={seat} />
+              look={nagaLook && rel === 0 ? 'naga' : undefined} others={nagaLook && rel === 0 && acting && !cutInRiver ? others : undefined} actor={seat}
+              kan={nagaLook && rel === 0 && acting && !cutInRiver ? kan : undefined} />
           </div>
         );
       })}
@@ -91,9 +94,9 @@ function River({ s, ronTile, cutTile = -1 }: { s: ReplaySeat; ronTile: number; c
   );
 }
 
-function Hand({ s, big, cutTile, winTile, tsumo, naga, nagaType, look, others, actor }: {
+function Hand({ s, big, cutTile, winTile, tsumo, naga, nagaType, look, others, actor, kan }: {
   s: ReplaySeat; big: boolean; cutTile?: number; winTile?: number; tsumo: boolean; naga?: NagaDecision; nagaType: number;
-  look?: 'naga'; others?: NagaOther[]; actor: number;
+  look?: 'naga'; others?: NagaOther[]; actor: number; kan?: Record<string, number> | null;
 }) {
   // 切った牌を1枚だけ強調する（ツモ切りならツモ牌、手出しなら手牌の同じ牌）
   const cutDrawn = cutTile !== undefined && s.drawn !== undefined && s.drawn === cutTile;
@@ -131,6 +134,12 @@ function Hand({ s, big, cutTile, winTile, tsumo, naga, nagaType, look, others, a
           {winTile !== undefined && <em className="r-win">{tsumo ? 'ツモ' : 'ロン'}</em>}
         </span>
       )}
+      {kanBars(kan).map(({ key, p }) => (
+        <span key={key} className="r-ht r-kan" title={`${KAN_NAME[key]}の推奨度`}>
+          <b>{KAN_NAME[key]}</b>
+          <span className="r-bar up"><i style={{ height: `${Math.round(p * 100)}%` }}>{p >= 0.1 ? <em>{Math.round(p * 100)}</em> : null}</i></span>
+        </span>
+      ))}
       {s.melds.length > 0 && <span className="r-gap" />}
       {s.melds.map((m, i) => (
         <span key={i} className="r-meld">

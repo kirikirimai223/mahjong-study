@@ -1,4 +1,4 @@
-// 振り返りの「表示：NAGA風」：NAGAの解析画面のように、上に局と4家の得点ボード（聴牌率の棒）、卓の下にNAGAの一言、
+// 振り返りの「表示：NAGA風」：NAGAの解析画面のように、卓の下に局と4家の得点ボード（聴牌率の棒）とNAGAの一言、
 // 終局・順位の見込みと待ちを出す（卓の手牌の棒は ReviewTable、終局の見込みのグラフは ReviewNav）
 import type { ReactNode } from 'react';
 import type { ReplayFrame } from '../core/replay';
@@ -16,7 +16,7 @@ function Score({ v }: { v: number }) {
   return v % 100 === 0 && v !== 0 ? <b className="nl-sc">{v / 100}<small>00</small></b> : <b className="nl-sc">{v}</b>;
 }
 
-/** 上の得点ボード：局（本場・供託・残り枚数・ドラ表示）と、手前の家から反時計回りに4家（席・点数・聴牌率） */
+/** 卓の下の得点ボード：局（本場・供託・残り枚数・ドラ表示）と、手前の家から反時計回りに4家（席・点数・聴牌率） */
 export function NagaHud({ setup, frame, names, view, others, left }: {
   setup: TableSetup; frame: ReplayFrame; names: string[]; view: number;
   /** 打牌する家から見た、ほかの家の聴牌率 */
