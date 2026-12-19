@@ -1,11 +1,11 @@
-// もしも局面の卓：河・手・ドラ表示牌の牌を押して別の牌に替え、真ん中を押して点数・場風・本場・供託を変える
+// もしも局面の卓：河・手・ドラ表示牌・鳴いた面子を押して別の牌に替え、真ん中を押して点数・場風・本場・供託を変える
 import { useState } from 'react';
 import { Tile } from '../lib/tiles';
 import { mjaiTile } from '../lib/naga';
 import type { MjaiEvent } from '../lib/mikiri';
 import {
-  boardAt, countEdits, editCut, editPoints, editTile, minKyotaku, NO_EDITS, pointsAt, tileChoices,
-  type BoardRiver, type Points, type WhatIfEdits,
+  boardAt, countEdits, editCut, editMeld, editPoints, editTile, meldAt, meldChoices, meldTiles, minKyotaku, NO_EDITS, pointsAt, sameMeld, tileChoices,
+  type BoardRiver, type MeldShape, type Points, type WhatIfEdits,
 } from '../lib/whatIf';
 
 const REL = ['自分', '下家', '対面', '上家'];
@@ -13,8 +13,10 @@ const ROT = [0, -90, 180, 90]; // 手前・下家・対面・上家（振り返�
 const WIND = ['東', '南', '西', '北'];
 const BAKAZE: Record<string, string> = { E: '東', S: '南', W: '西', N: '北' };
 
-/** 選んでいるもの：牌（low は卓の下の方にあるので、選ぶ欄を上に出す）か、点数など */
-type Pick = { key: string; title: string; low: boolean; river?: BoardRiver } | 'points' | null;
+/** 選んでいるもの：牌・面子（low は卓の下の方にあるので、選ぶ欄を上に出す）か、点数など。meld は鳴き・暗槓の出来事の番号 */
+type TilePick = { key: string; title: string; low: boolean; river?: BoardRiver };
+type MeldPick = { meld: number; title: string; low: boolean };
+type Pick = TilePick | MeldPick | 'points' | null;
 type Props = { evs: MjaiEvent[]; seat: number; at: number; names: string[]; edits: WhatIfEdits; onChange: (e: WhatIfEdits) => void; disabled: boolean };
 type Cell = { key: string | null; pai: string; title: string; low: boolean; cls?: string; river?: BoardRiver; drawn?: boolean };
 
@@ -28,17 +30,21 @@ export function WhatIfEditor({ evs, seat, at, names, edits, onChange, disabled }
   const start = evs.find((e) => e.type === 'start_kyoku')!;
   const n = countEdits(evs, at, edits);
   const open = disabled ? null : pick;
-  const tile = open && open !== 'points' ? open : null;
+  const tile = open && open !== 'points' && 'key' in open ? open : null;
+  const meld = open && open !== 'points' && 'meld' in open ? open : null;
 
   const cell = ({ key, pai, title, low, cls = '', river, drawn }: Cell) => {
     const t = mjaiTile(pai);
     if (t == null) return null;
-    if (!key) return <Tile key={river?.at} t={t} cls={cls} />;
-    const changed = key in edits.tiles || (!!river && river.at in edits.tsumogiri);
-    const on = tile?.key === key;
+    // 鳴かれた牌は、鳴いた面子ごと替える
+    const called = river?.meld ?? null;
+    if (!key && called == null) return <Tile key={river?.at} t={t} cls={cls} />;
+    const changed = called != null ? called in edits.melds : key! in edits.tiles || (!!river && river.at in edits.tsumogiri);
+    const on = called != null ? meld?.meld === called : tile?.key === key;
+    const next: TilePick | MeldPick = called != null ? { meld: called, title: `${title}（鳴かれた牌）`, low } : { key: key!, title, low, river };
     return (
       <button type="button" key={river?.at ?? key} className={`wi-t ${changed ? 'changed' : ''} ${on ? 'on' : ''} ${drawn ? 'drawn' : ''}`}
-        disabled={disabled} aria-pressed={on} aria-label={`${title}を替える`} onClick={() => setPick(on ? null : { key, title, low, river })}>
+        disabled={disabled} aria-pressed={on} aria-label={`${next.title}を替える`} onClick={() => setPick(on ? null : next)}>
         <Tile t={t} cls={cls} />
       </button>
     );
@@ -75,22 +81,27 @@ export function WhatIfEditor({ evs, seat, at, names, edits, onChange, disabled }
                     <div key={ri} className="r-row">
                       {row.map((x, j) => cell({
                         key: x.key, pai: x.pai, title: `${REL[rel]}の河 ${ri * 6 + j + 1}枚目`, low: rel === 0, river: x,
-                        cls: `${x.riichi ? 'yoko' : ''} ${x.tsumogiri ? 'tg' : ''} ${x.called ? 'called' : ''}`,
+                        cls: `${x.riichi ? 'yoko' : ''} ${x.tsumogiri ? 'tg' : ''} ${x.meld != null ? 'called' : ''}`,
                       }))}
                     </div>
                   ))}
                 </div>
                 <div className="wi-melds">
-                  {board.melds[s].map((m, i) => (
-                    <span key={i} className="r-meld">
-                      {m.tiles.map((p, j) => <Tile key={j} t={mjaiTile(p) ?? 0} cls={m.kind === 'ankan' ? (j === 0 || j === 3 ? 'back' : '') : j === 0 ? 'yoko' : ''} />)}
-                    </span>
-                  ))}
+                  {board.melds[s].map((m, i) => {
+                    const title = `${REL[rel]}の${meldName(m.shape)} ${i + 1}つ目`;
+                    const on = meld?.meld === m.at;
+                    return (
+                      <button type="button" key={m.at} className={`wi-t ${m.at in edits.melds ? 'changed' : ''} ${on ? 'on' : ''}`} disabled={disabled} aria-pressed={on} aria-label={`${title}を替える`}
+                        onClick={() => setPick(on ? null : { meld: m.at, title, low: rel === 0 })}>
+                        <MeldView m={m.shape} />
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             );
           })}
-          <div className="wi-dora">ドラ表示<span>{board.doras.map((d, i) => cell({ ...d, title: `ドラ表示牌 ${i + 1}枚目`, low: false }))}</span></div>
+          <div className="wi-dora">{board.doras.map((d, i) => cell({ ...d, title: `ドラ表示牌 ${i + 1}枚目`, low: false }))}</div>
         </div>
         <div className="wi-hand">
           {hand.map((h, i) => cell({ ...h, title: `手の牌 ${i + 1}枚目`, low: true, drawn: h.key === drawnKey }))}
@@ -112,6 +123,15 @@ export function WhatIfEditor({ evs, seat, at, names, edits, onChange, disabled }
             {tile.river && !tile.river.fixedCut && <CutPick evs={evs} edits={edits} at={tile.river.at} onChange={onChange} />}
           </div>
         )}
+        {meld && (
+          <div className={`wi-pop ${meld.low ? 'at-top' : 'at-bottom'}`} role="dialog" aria-label={meld.title}>
+            <div className="row between">
+              <b className="small">{meld.title}</b>
+              <button type="button" className="small-btn" onClick={() => setPick(null)}>閉じる</button>
+            </div>
+            <MeldForm key={meld.meld} evs={evs} seat={seat} at={at} edits={edits} meld={meld.meld} onPick={(m) => { onChange(editMeld(evs, at, edits, meld.meld, m)); setPick(null); }} />
+          </div>
+        )}
         {open === 'points' && (
           <div className="wi-pop at-top" role="dialog" aria-label="点数など">
             <div className="row between">
@@ -130,6 +150,42 @@ export function WhatIfEditor({ evs, seat, at, names, edits, onChange, disabled }
         </span>
       </div>
     </div>
+  );
+}
+
+const meldName = (m: MeldShape) => (m.added ? '加槓' : { chi: 'チー', pon: 'ポン', daiminkan: '明槓', ankan: '暗槓' }[m.type]);
+
+/** 面子（鳴いた牌は横向き、暗槓は両端を伏せる） */
+function MeldView({ m }: { m: MeldShape }) {
+  const tiles = meldTiles(m);
+  // 暗槓は、赤五があれば見える所（まん中）に置く
+  if (m.type === 'ankan') tiles.sort((a, b) => Number(a.endsWith('r')) - Number(b.endsWith('r'))).splice(1, 0, tiles.pop()!);
+  return <span className="r-meld">{tiles.map((p, j) => <Tile key={j} t={mjaiTile(p) ?? 0} cls={m.type === 'ankan' ? (j === 0 || j === 3 ? 'back' : '') : j === 0 ? 'yoko' : ''} />)}</span>;
+}
+
+/** 面子を替える欄：鳴いた牌（暗槓は槓した牌）を選び、その牌でできる形から選ぶ */
+function MeldForm({ evs, seat, at, edits, meld, onPick }: { evs: MjaiEvent[]; seat: number; at: number; edits: WhatIfEdits; meld: number; onPick: (m: MeldShape) => void }) {
+  const now = meldAt(evs, at, edits, meld);
+  const [pai, setPai] = useState(now.pai ?? now.consumed[0].replace('r', ''));
+  const choices = meldChoices(evs, seat, at, edits, meld);
+  return (
+    <>
+      <small className="quiet">{now.type === 'ankan' ? '1. 槓する牌' : '1. 鳴いた牌'}（数字は見えている枚数）</small>
+      <div className="wi-pick">
+        {choices.map((c) => (
+          <button type="button" key={c.pai} className={c.pai === pai ? 'on' : ''} disabled={!c.shapes.length} aria-pressed={c.pai === pai} onClick={() => setPai(c.pai)}>
+            <Tile t={mjaiTile(c.pai)!} /><small>{c.pai.endsWith('r') ? '赤' : c.seen}</small>
+          </button>
+        ))}
+      </div>
+      <small className="quiet">2. 面子の形を選ぶと決まります</small>
+      <div className="wi-shapes">
+        {choices.find((c) => c.pai === pai)?.shapes.map((m) => {
+          const on = sameMeld(m, now);
+          return <button type="button" key={`${m.type}${meldTiles(m).join()}`} className={on ? 'on' : ''} aria-pressed={on} onClick={() => onPick(m)}><small>{meldName(m)}</small><MeldView m={m} /></button>;
+        })}
+      </div>
+    </>
   );
 }
 

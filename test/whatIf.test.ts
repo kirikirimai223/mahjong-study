@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import type { MiaiResult } from '../src/lib/miai';
 import { maskEvents, type MjaiEvent, type StepResult } from '../src/lib/mikiri';
-import { applyEdits, boardAt, countEdits, decisionAt, editCut, editPoints, editTile, handAt, minKyotaku, NO_EDITS, pointsAt, seenCount, sourceKey, tileChoices, whatIfRows, type WhatIfEdits } from '../src/lib/whatIf';
+import { applyEdits, boardAt, countEdits, decisionAt, editCut, editMeld, editPoints, editTile, handAt, meldAt, meldChoices, meldTiles, minKyotaku, NO_EDITS, pointsAt, seenCount, sourceKey, tileChoices, whatIfRows, type MeldShape, type WhatIfEdits } from '../src/lib/whatIf';
 
 const site: MiaiResult = JSON.parse(gunzipSync(readFileSync(new URL('./miai-full-review.json.gz', import.meta.url))).toString());
 const seat = site.review.seat;
@@ -65,12 +65,12 @@ describe('もしも局面', () => {
   // 局の後ろの方の、自分の打牌の局面（河に牌が並んでいる）
   const last = (() => { let i = 0; while (decisionAt(evs, seat, i + 1) >= 0) i++; return decisionAt(evs, seat, i); })();
 
-  it('卓：変える前の河・手・ドラ表示牌は、元の牌譜と同じ。鳴かれた牌は変えられない', () => {
+  it('卓：変える前の河・手・ドラ表示牌は、元の牌譜と同じ。鳴かれた牌は、1枚では変えられない（面子ごと変える）', () => {
     const b = boardAt(evs, seat, last, NO_EDITS);
     for (let s = 0; s < 4; s++) expect(b.rivers[s].map((x) => x.pai)).toEqual(evs.slice(0, last + 1).filter((e) => e.type === 'dahai' && e.actor === s).map((e) => e.pai));
     expect(b.hand.map((x) => x.pai)).toEqual(handAt(evs, seat, last).map((x) => x.pai));
     expect(b.doras[0].pai).toBe(evs[0].dora_marker);
-    for (const x of b.rivers.flat()) expect(x.key === null).toBe(x.called);
+    for (const x of b.rivers.flat()) expect(x.key === null).toBe(x.meld !== null);
   });
 
   it('ほかの家の河：牌と手出し・ツモ切りを変えると、その打牌だけが変わり、見えている枚数も変わる', () => {
@@ -97,6 +97,83 @@ describe('もしも局面', () => {
       expect(now[x.at].pai).toBe(to);
       expect(handAt(now, seat, last).map((h) => h.pai).sort()).toEqual(before.hand.map((h) => h.pai).sort());
     }
+  });
+
+  // 東2局：自分のチー2つと、ほかの家のポンがある
+  const evs2 = (() => { const a = all.slice(all.findIndex((e) => e.type === 'end_kyoku') + 1); return a.slice(a.findIndex((e) => e.type === 'start_kyoku')); })();
+  const last2 = (() => { let i = 0; while (decisionAt(evs2, seat, i + 1) >= 0) i++; return decisionAt(evs2, seat, i); })();
+  const sorted = (xs: string[]) => [...xs].sort();
+
+  it('鳴いた面子：選べるすべての形で、鳴かれた捨て牌も一緒に変わり、手の牌は変わらず、どの牌も4枚（赤五は1枚）まで', () => {
+    let own = 0; let others = 0; let chis = 0;
+    for (const [ev, to] of [[evs, last], [evs2, last2]] as const) {
+      const before = boardAt(ev, seat, to, NO_EDITS);
+      before.melds.forEach((ms, s) => ms.forEach((m) => {
+        if (s === seat) own++; else others++;
+        for (const c of meldChoices(ev, seat, to, NO_EDITS, m.at)) for (const shape of c.shapes) {
+          const ed = editMeld(ev, to, NO_EDITS, m.at, shape);
+          const now = applyEdits(ev, seat, to, ed);
+          const b = boardAt(ev, seat, to, ed);
+          if (shape.type === 'chi') chis++;
+          expect(now[m.at]).toMatchObject({ type: shape.type, pai: shape.pai, consumed: shape.consumed });
+          expect(b.rivers.flat().find((x) => x.meld === m.at)!.pai).toBe(shape.pai);
+          expect(sorted(handAt(now, seat, to).map((h) => h.pai))).toEqual(sorted(before.hand.map((h) => h.pai)));
+          for (const p of meldTiles(shape)) expect(seenCount(now, seat, to, p)).toBeLessThanOrEqual(p.endsWith('r') ? 1 : 4);
+          // 変わるのは、鳴き・鳴かれた打牌と、自分の鳴きなら手から出した2枚の元（配牌・ツモ）だけ
+          const diff = now.filter((e, i) => JSON.stringify(e) !== JSON.stringify(ev[i])).length;
+          expect(diff).toBeLessThanOrEqual(s === seat ? 4 : 2);
+        }
+        // 元の面子も候補にあり、選び直すと変更なしに戻る
+        const orig = meldAt(ev, to, NO_EDITS, m.at);
+        expect(meldChoices(ev, seat, to, NO_EDITS, m.at).find((c) => c.pai === orig.pai)!.shapes).toContainEqual(orig);
+        expect(editMeld(ev, to, { ...NO_EDITS, melds: { [m.at]: { ...orig, pai: 'x' } } }, m.at, orig)).toEqual(NO_EDITS);
+      }));
+    }
+    expect([own > 0, others > 0, chis > 0]).toEqual([true, true, true]);
+  });
+
+  it('チーにできるのは、上家から鳴いたときだけ', () => {
+    for (const ms of boardAt(evs2, seat, last2, NO_EDITS).melds) for (const m of ms) {
+      const kamicha = ((evs2[m.at].actor as number) + 3) % 4 === evs2[m.at].target;
+      expect(meldChoices(evs2, seat, last2, NO_EDITS, m.at).some((c) => c.shapes.some((x) => x.type === 'chi'))).toBe(kamicha);
+    }
+  });
+
+  it('槓：加槓はポンと足した牌が一緒に、暗槓は4枚が変わる。自分の捨て牌が鳴かれた分は、その牌の元も変わる', () => {
+    const me = ['1m', '1m', '1m', '2m', '3m', '4m', '6p', '7p', '8p', 'E', 'E', 'N', 'N'];
+    const unknown = Array(13).fill('?') as string[];
+    const ev: MjaiEvent[] = [
+      { type: 'start_kyoku', bakaze: 'E', kyoku: 1, honba: 0, kyotaku: 0, oya: 0, dora_marker: '9s', scores: [25000, 25000, 25000, 25000], tehais: [me, unknown, unknown, unknown] },
+      { type: 'tsumo', actor: 0, pai: '1m' }, { type: 'ankan', actor: 0, consumed: ['1m', '1m', '1m', '1m'] }, { type: 'dora', dora_marker: '8s' },
+      { type: 'tsumo', actor: 0, pai: '9p' }, { type: 'dahai', actor: 0, pai: 'N', tsumogiri: false },
+      { type: 'pon', actor: 2, target: 0, pai: 'N', consumed: ['N', 'N'] }, { type: 'dahai', actor: 2, pai: 'E', tsumogiri: false },
+      { type: 'pon', actor: 0, target: 2, pai: 'E', consumed: ['E', 'E'] }, { type: 'dahai', actor: 0, pai: '9p', tsumogiri: false },
+      { type: 'tsumo', actor: 1, pai: '?' }, { type: 'dahai', actor: 1, pai: '9m', tsumogiri: true }, { type: 'tsumo', actor: 2, pai: '?' }, { type: 'dahai', actor: 2, pai: '9m', tsumogiri: true },
+      { type: 'tsumo', actor: 3, pai: '?' }, { type: 'dahai', actor: 3, pai: '9m', tsumogiri: true },
+      { type: 'tsumo', actor: 0, pai: 'E' }, { type: 'kakan', actor: 0, pai: 'E', consumed: ['E', 'E', 'E'] }, { type: 'tsumo', actor: 0, pai: 'C' },
+    ] as MjaiEvent[];
+    const to = ev.length - 1;
+    const hand = sorted(handAt(ev, 0, to).map((h) => h.pai));
+    const put = (i: number, pai: string, pick: (m: MeldShape) => boolean = () => true) => editMeld(ev, to, NO_EDITS, i, meldChoices(ev, 0, to, NO_EDITS, i).find((c) => c.pai === pai)!.shapes.find(pick)!);
+    // 加槓：赤五を足した牌にする
+    const kakan = applyEdits(ev, 0, to, put(8, '5s', (m) => m.added === '5sr'));
+    expect(kakan[7].pai).toBe('5s');
+    expect(kakan[16].pai).toBe('5sr');
+    expect(kakan[17]).toMatchObject({ pai: '5sr', consumed: ['5s', '5s', '5s'] });
+    expect(sorted(handAt(kakan, 0, to).map((h) => h.pai))).toEqual(hand);
+    expect(boardAt(ev, 0, to, put(8, 'P')).melds[0].map((m) => meldTiles(m.shape).length)).toEqual([4, 4]);
+    // 暗槓：1枚でも見えている牌では槓できない
+    const ankan = applyEdits(ev, 0, to, put(2, 'P'));
+    expect(ankan[2].consumed).toEqual(['P', 'P', 'P', 'P']);
+    expect((ankan[0].tehais as string[][])[0].filter((p) => p === 'P')).toHaveLength(3);
+    expect(ankan[1].pai).toBe('P');
+    expect(sorted(handAt(ankan, 0, to).map((h) => h.pai))).toEqual(hand);
+    expect(meldChoices(ev, 0, to, NO_EDITS, 2).find((c) => c.pai === '9m')!.shapes).toEqual([]);
+    // 自分が切って鳴かれた北 → 發
+    const pon = applyEdits(ev, 0, to, put(6, 'F'));
+    expect(pon[5].pai).toBe('F');
+    expect((pon[0].tehais as string[][])[0].filter((p) => p === 'F')).toHaveLength(1);
+    expect(sorted(handAt(pon, 0, to).map((h) => h.pai))).toEqual(hand);
   });
 
   it('ドラ表示牌を変える', () => {
