@@ -3,6 +3,8 @@
 このリポジトリの決まりは `CLAUDE.md` にまとめてある。作業を始める前に `CLAUDE.md` を読み、そのとおりに進める。
 構成は `README.md`、改善点の自動化（issue → PR → 軽度は自動マージ）は `docs/automation.md`。
 
+これまでの経緯は、`project-status.md`（今の状態・答え待ち）を先に読み、足りなければ `docs/handoff/README.md` の索引から触る機能のメモを読む。
+
 下は、とくに大事な決まりの写し。`CLAUDE.md` と食い違うときは `CLAUDE.md` を正とする。
 
 ## 必ず守ること
