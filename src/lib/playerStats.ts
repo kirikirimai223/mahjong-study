@@ -75,6 +75,19 @@ export type SeatFact = {
   /** 流局（荒牌）で聴牌だったか。途中流局・和了の局は undefined、分からなければ null */
   tenpaiAtDraw?: boolean | null;
 };
+/** 打牌したときの状況（弱点レポートで使う）。index はその家の何打目か（0から。NAGA の判断と同じ数え方） */
+export type DiscardContext = {
+  seat: number; index: number;
+  /** ほかの家が先に立直している */
+  othersRiichi: boolean;
+  /** 自分が立直している（この打牌で立直するときは false） */
+  selfRiichi: boolean;
+  selfOpen: boolean;
+  /** ほかの家が鳴いている */
+  othersOpen: boolean;
+  /** 立直している全員の現物か（立直している家が無ければ null） */
+  safe: boolean | null;
+};
 export type RoundFacts = {
   players: 3 | 4; kind: 'agari' | 'draw' | 'abortive'; seats: SeatFact[];
   /** 手牌が記録と合わなかった家（待ち・聴牌を数えていない） */
@@ -102,7 +115,7 @@ export const playersOf = (json: TenhouJson): 3 | 4 =>
  * 1局（天鳳JSONの log[0]）から家ごとの事実を出す。
  * unknownHands：手牌が記録どおりでない家（ランダムで組んだ家など）。待ち・聴牌は数えない
  */
-export function roundFacts(json: TenhouJson, unknownHands: number[] = [], roundIndex = 0): RoundFacts {
+export function roundFacts(json: TenhouJson, unknownHands: number[] = [], roundIndex = 0, onDiscard?: (c: DiscardContext) => void): RoundFacts {
   const r = json.log[roundIndex] as unknown[];
   const players = playersOf(json);
   const [[kyoku, honba = 0, kyotaku = 0], , doraAll] = r as [number[], number[], number[]];
@@ -116,6 +129,7 @@ export function roundFacts(json: TenhouJson, unknownHands: number[] = [], roundI
   const open = [false, false, false, false];
   const discards = [0, 0, 0, 0];
   const riichiInfo: (SeatFact['riichi'] | undefined)[] = [];
+  const afterRiichi: Set<number>[] = [new Set(), new Set(), new Set(), new Set()]; // 立直のあとに誰かが切った牌の種類
   let kans = 0;
   let step = 0;
   const seenDora = () => (doraAll ?? []).slice(0, 1 + kans);
@@ -170,9 +184,19 @@ export function roundFacts(json: TenhouJson, unknownHands: number[] = [], roundI
     const n = riichi ? Number(String(d).slice(1)) : (d as number);
     const tile = n === 60 ? last[cur] : n;
     if (tile === undefined) break;
+    const k34 = kind34(tile);
+    if (onDiscard) {
+      const rs = [0, 1, 2, 3].filter((o) => o !== cur && o < players && riichiAt[o] >= 0);
+      onDiscard({
+        seat: cur, index: discards[cur], othersRiichi: rs.length > 0, selfRiichi: riichiAt[cur] >= 0, selfOpen: open[cur],
+        othersOpen: open.some((x, o) => o !== cur && x),
+        safe: rs.length ? rs.every((o) => own[o].includes(k34) || afterRiichi[o].has(k34)) : null,
+      });
+    }
     remove(cur, tile);
-    pub[kind34(tile)]++;
-    own[cur].push(kind34(tile));
+    pub[k34]++;
+    own[cur].push(k34);
+    for (let o = 0; o < players; o++) if (riichiAt[o] >= 0) afterRiichi[o].add(k34);
     discards[cur]++;
     step++;
     if (riichi) {
