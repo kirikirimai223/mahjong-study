@@ -4,7 +4,7 @@ import { IconNext, IconNextMiss, IconNextOwn, IconNextRound, IconPrev, IconPrevM
 //   外から順に：前後の局／AIと違う打牌・鳴き／自分の打牌・鳴き判断／1手ずつ
 //   上のバーに、AIと違った局面の印（打・鳴）を、実際の選択の評価で色分けして並べる
 
-export type Mark = { i: number; kind: '打' | '鳴'; p: number | null };
+export type Mark = { i: number; kind: '打' | '鳴' | '槓'; p: number | null };
 type R = { id: string; kyoku: number; honba: number };
 
 /** 実際の選択の評価（AIがその手を選ぶ割合）で色を変える。赤いほどAIが選ばない手 */

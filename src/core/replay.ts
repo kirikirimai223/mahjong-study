@@ -26,6 +26,8 @@ export interface ReplayFrame {
   seats: [ReplaySeat, ReplaySeat, ReplaySeat, ReplaySeat];
   /** 局の終わり（最後の1コマだけ）：和了ならツモった牌・ロンした牌まで、流局ならその種類 */
   end?: ReplayEnd;
+  /** この打牌の前に、同じ手番で槓（暗槓・加槓）をしたとき：槓をする直前（ツモった牌を持ったところ）の4家。続けて槓をしたら最後の槓の直前 */
+  beforeKan?: { kind: 'ankan' | 'kakan'; seats: ReplayFrame['seats'] };
 }
 export interface ReplayEnd {
   kind: 'tsumo' | 'ron' | 'ryukyoku';
@@ -57,6 +59,7 @@ export function replayFrames(log: RoundLog): ReplayFrame[] {
   const frames: ReplayFrame[] = [];
   let lastDiscard: { seat: Seat; idx: number } | null = null;
   let lastKakan: Tile | null = null; // 槍槓の和了牌（最後の出来事が加槓なら）
+  const kanBefore: (ReplayFrame['beforeKan'])[] = [undefined, undefined, undefined, undefined]; // 槓をする直前の局面（次の打牌に付ける）
 
   const snapshot = () => [0, 1, 2, 3].map((s) => ({
     hand: sortTiles(hands[s]),
@@ -83,12 +86,14 @@ export function replayFrames(log: RoundLog): ReplayFrame[] {
     const takeIn = () => { if (drawn[s] !== undefined) { hands[s].push(drawn[s]!); drawn[s] = undefined; } };
     if (e.kind === 'dummy') continue;
     if (e.kind === 'ankan') {
+      kanBefore[s] = { kind: 'ankan', seats: snapshot() };
       takeIn();
       for (const t of e.tiles) removeOne(hands[s], t);
       melds[s].push({ kind: 'ankan', tiles: [...e.tiles] });
       continue;
     }
     if (e.kind === 'kakan') {
+      kanBefore[s] = { kind: 'kakan', seats: snapshot() };
       takeIn();
       removeOne(hands[s], e.added);
       lastKakan = e.added;
@@ -98,7 +103,8 @@ export function replayFrames(log: RoundLog): ReplayFrame[] {
     }
     const tile = ev.tile ?? e.tile;
     lastKakan = null;
-    frames.push({ seat: s, discardIndex: rivers[s].length, tile, tsumogiri: e.tsumogiri, riichi: e.riichi, seats: snapshot() });
+    frames.push({ seat: s, discardIndex: rivers[s].length, tile, tsumogiri: e.tsumogiri, riichi: e.riichi, seats: snapshot(), ...(kanBefore[s] ? { beforeKan: kanBefore[s] } : {}) });
+    kanBefore[s] = undefined;
     takeIn();
     removeOne(hands[s], tile);
     rivers[s].push({ tile, tsumogiri: e.tsumogiri, riichi: e.riichi, called: false });
