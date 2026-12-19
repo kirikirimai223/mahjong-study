@@ -70,7 +70,6 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 | D | **Miai を iPhone で動かした結果** | 半荘の解析にかかった秒数と、お知らせに出た「WebGPU／WebAssembly」のどちらだったか。サイト（riichi.miai.moe）と比べるため、同じ半荘をサイトで今解析した URL があれば | MiaiやepsilonをJandemyで動かせるか調べる | PR #52・#53（マージ済み） | `src/lib/mikiri.ts`、`src/lib/miaiJob.ts`、`src/vendor/mikiri/` |
 | E | **iPhone の上のぼかしの帯が直ったか** | ホーム画面のアプリで、上のメニューがぼやけずに見えるか（ぼやけていればスクショ）。その後 PR #51 でメニューの形が変わったので、今の画面で見てほしい | Fix blurry top menu in home-screen app | PR #19・#22 | `src/app.css`（`--top-gap`、`--top-h`） |
 | F | **「Googleドライブから選ぶ」の実機確認** | 本番で epsilon の結果ファイルをドライブから選べたか。Google 側の同意画面が「テスト中」なので、使う人の Google アカウントをテストユーザーに足す必要がある | epsilon の牌譜検討に対応 | PR #5・#11 | `src/lib/drivePicker.ts`、`src/components/FilePickMenu.tsx` |
-| G | **epsilon のツモ和了の点数表示** | 点数が「4000点∀」の形でなく合計（例：11700点）で出る件を直すか。点数の動き自体は正しい。返事があったかはスレッドから確かめられず **未確認** | epsilon の牌譜検討に対応 | PR #2 | `src/lib/epsilon.ts` |
 
 ### 2-2. 作業の途中のもの
 
@@ -196,4 +195,3 @@ claude.ai のリンクは、いいださんのアカウントで開けます（�
 
 1. iPhone で Miai を動かしたときの秒数と WebGPU／WebAssembly のどちらだったか、サイトの解析 URL
 2. iPhone の上のぼかしの帯が出ていないか、「Googleドライブから選ぶ」が実機で動くか
-3. epsilon のツモ和了の点数表示を直すか
