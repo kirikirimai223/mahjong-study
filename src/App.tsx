@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { Login, NotInvited } from './pages/Login';
+import { Home } from './pages/Home';
 import { Sessions } from './pages/Sessions';
 import { SessionDetail } from './pages/SessionDetail';
 import { Members } from './pages/Members';
@@ -16,6 +17,9 @@ import { Live } from './pages/Live';
 import { Logo } from './components/Logo';
 import { MotionRoot } from './components/motion';
 import { ToastHost } from './components/ui';
+import { TabBar } from './components/TabBar';
+import { IconMembers, IconSearch, IconSettings } from './components/icons';
+import { showTabBar } from './lib/tabs';
 
 /** ⌘K（Ctrl+K）でどこからでも「まとめて探す」を開く */
 function useSearchShortcut(on: boolean) {
@@ -42,17 +46,15 @@ function Shell() {
     <>
       <header className="top">
         <Link to="/" className="brand"><Logo size={26} withName /></Link>
-        <nav>
-          <NavLink to="/" end>勉強会</NavLink>
-          <NavLink to="/homework">宿題</NavLink>
-          <NavLink to="/quiz">何切る</NavLink>
-          <NavLink to="/players">プレイヤー</NavLink>
-          <NavLink to="/members">メンバー</NavLink>
-          <NavLink to="/settings" aria-label="設定">設定</NavLink>
+        <nav className="top-icons">
+          <NavLink to="/search" aria-label="さがす" title="さがす"><IconSearch /></NavLink>
+          <NavLink to="/members" aria-label="メンバー" title="メンバー"><IconMembers /></NavLink>
+          <NavLink to="/settings" aria-label="設定" title="設定"><IconSettings /></NavLink>
         </nav>
       </header>
       <Routes>
-        <Route path="/" element={<Sessions />} />
+        <Route path="/" element={<Home />} />
+        <Route path="/sessions" element={<Sessions />} />
         <Route path="/sessions/:id" element={<SessionDetail />} />
         <Route path="/members" element={<Members />} />
         <Route path="/players" element={<Players />} />
@@ -63,8 +65,9 @@ function Shell() {
         <Route path="/homework" element={<Homework />} />
         <Route path="/quiz" element={<Quiz />} />
         <Route path="/rounds/:id/review" element={<ReviewPage />} />
-        <Route path="*" element={<main><p>ページが見つかりません。<Link to="/">一覧へ</Link></p></main>} />
+        <Route path="*" element={<main><p>ページが見つかりません。<Link to="/">ホームへ</Link></p></main>} />
       </Routes>
+      {showTabBar(loc.pathname) && <TabBar />}
     </>
   );
 }

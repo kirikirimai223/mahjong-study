@@ -1,4 +1,4 @@
-# 上のメニュー：ヘッダーの高さ（41px）が変わっていないこと、各リンクが 40px 以上の高さでタップでき、押すとそのページへ移ること
+# 上のバー（さがす・メンバー・設定のアイコン）と下のメニュー：ヘッダーの高さ（41px）が変わっていないこと、各リンクが 40px 以上の高さでタップでき、押すとそのページへ移ること
 # すりガラス（backdrop-filter）はヘッダー本体ではなく ::before に付いていること（iPhone のホーム画面アプリで文字がぼやけるため）
 # SHOTS=ディレクトリ を付けると画面を保存する
 import asyncio, sys, os, json
@@ -25,9 +25,13 @@ async def main():
         out['links_tall'] = all(l['h'] >= 40 for l in info['links'])
         out['links_hit'] = all(l['hit'] for l in info['links'])
         if SHOTS: await pg.screenshot(path=os.path.join(SHOTS, 'top-nav.png'), clip={'x': 0, 'y': 0, 'width': 390, 'height': 120})
-        for href in ['/homework', '/quiz', '/players', '/members', '/settings', '/']:
+        for href in ['/search', '/members', '/settings']:
             await pg.click(f'.top nav a[href="{href}"]'); await pg.wait_for_timeout(250)
-            out['nav' + href] = pg.url.endswith(href)
+            out['top' + href] = pg.url.endswith(href)
+        for href in ['/homework', '/quiz', '/players', '/sessions', '/']:
+            await pg.click(f'.tabbar a[href="{href}"]'); await pg.wait_for_timeout(250)
+            out['tab' + href] = pg.url.endswith(href) and await pg.locator(f'.tabbar a.on[href="{href}"]').count() == 1
+        out['home_hero'] = await pg.locator('.hero-action').count() >= 1
         out['no_errors'] = not errs
         await b.close()
     print(json.dumps(out, ensure_ascii=False, indent=1))
