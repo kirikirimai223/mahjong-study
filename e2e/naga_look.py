@@ -1,4 +1,4 @@
-# 振り返りの「表示：NAGA風」：卓の下の得点ボード（局・4家・聴牌率）、手牌の上の推奨度と下の危険度の棒、
+# 振り返りの「表示：NAGA風」：卓の上の得点ボード（局・4家・聴牌率）、手牌の上の推奨度と下の危険度の棒、
 # 卓の真ん中の終局の見込みと期待順位、局面の切り替えの終局の見込みのグラフ、自動で送るボタン
 # （レポートは test/naga-report.json.gz、/api/naga-report は偽装。Bさん（南家）の1打目はニシキと違う打牌）
 import asyncio, sys, os, json, gzip
@@ -39,8 +39,8 @@ async def main():
         out['above'] = up[0] <= up[1] + 1
         # NAGAの一言は出さない（欄が大きすぎるので、なくした）
         out['no_bubble'] = await pg.locator('.nl-bubble').count() == 0
-        # 得点ボードは卓の下
-        out['hud_below'] = await pg.eval_on_selector('.rv-stage', 'e => e.querySelector(".rtable").getBoundingClientRect().bottom <= e.querySelector(".nl-hud").getBoundingClientRect().top + 1')
+        # 得点ボードは卓の上で、局を開いたときヘッダーに隠れない
+        out['hud_above'] = await pg.eval_on_selector('.rv-stage', 'e => e.querySelector(".nl-hud").getBoundingClientRect().bottom <= e.querySelector(".rtable").getBoundingClientRect().top + 1 && e.querySelector(".nl-hud").getBoundingClientRect().top >= document.querySelector(".top").getBoundingClientRect().bottom')
         # 見込み：手前の家（Bさん）の終局の％と期待順位を、卓の真ん中に出す（下の大きな欄は出さない）
         cen = await pg.inner_text('.rtable .r-center')
         out['situation'] = '和' in cen and '流' in cen and '期待' in cen and await pg.locator('.nl-sit').count() == 0

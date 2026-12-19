@@ -314,7 +314,7 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rv-btns button:disabled { opacity:.35; }
 
 /* ---------- 評価・卓・切り替えを1画面に ---------- */
-.rv-stage { display:flex; flex-direction:column; gap:6px; scroll-margin-top:calc(env(safe-area-inset-top, 0px) + 44px); }
+.rv-stage { display:flex; flex-direction:column; gap:6px; scroll-margin-top:calc(var(--top-h) + 4px); }
 .rv-stage .card { margin:0; }
 .review .rv-stage .rtable { margin:0 auto; width:min(100%, max(320px, calc(100dvh - 420px))); }
 .naga.compact { gap:2px; }
@@ -1037,6 +1037,7 @@ button.gs-open { margin-top:8px; }
 /* ---------- 振り返りの「表示：NAGA風」（NAGAの解析画面に寄せる） ---------- */
 /* 上の得点ボード：局＋4家（自家・下家・対面・上家）。席の色は NAGA と同じ（下家 水色・対面 桃色・上家 橙色） */
 .nl-hud { display:grid; grid-template-columns:1.15fr repeat(4, 1fr); gap:3px; margin:0; }
+.miai-job-pill { position:fixed; z-index:6; left:50%; transform:translateX(-50%); top:calc(var(--top-h) - 30px); padding:2px 8px; border-radius:999px; background:color-mix(in srgb, var(--accent) 22%, var(--bg)); color:var(--ink); font-size:10.5px; font-weight:700; font-family:var(--font-num); white-space:nowrap; pointer-events:none; }
 .nl-hud > div { position:relative; min-width:0; border-radius:8px; background:var(--felt2, #10203a); border:1px solid var(--line); color:var(--felt-ink); padding:3px 4px 3px 6px; display:flex; flex-direction:column; justify-content:center; line-height:1.15; }
 .nl-kyoku { flex-direction:row !important; align-items:center; gap:3px; padding:3px 4px !important; }
 .nl-kyoku > span:first-child { display:flex; flex-direction:column; min-width:0; white-space:nowrap; }
