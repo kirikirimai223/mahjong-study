@@ -1,4 +1,5 @@
 // 半荘の終わりの「対局のまとめ」（NAGAのレポート画面のまとめに寄せた画面）。振り返り画面の上に重ねて開く
+import { aiName } from '../lib/aiName';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TenhouJson } from '../core/tenhou';
 import { aiSummary, analyzedSeats, gameResult, type AiSummary, type GameResult } from '../lib/gameSummary';
@@ -71,7 +72,7 @@ export function GameSummary({ rounds, ai, me, types, initialType, initialSeat, o
         {err && <p className="bad">{err}</p>}
         {types.length > 0 && (
           <div className="gs-tabs ai" role="tablist">
-            {types.map((t) => <button key={t} role="tab" aria-selected={t === type} className={t === type ? 'on' : ''} onClick={() => setType(t)}>{t}</button>)}
+            {types.map((t) => <button key={t} role="tab" aria-selected={t === type} className={t === type ? 'on' : ''} onClick={() => setType(t)}>{aiName(t)}</button>)}
           </div>
         )}
         <div className="gs-tabs seat" role="tablist" ref={seatTabs}>
@@ -241,7 +242,7 @@ function TypeBars({ rows, cur }: { rows: { t: string; v: number | null }[]; cur:
     <div className="gs-bars">
       {rows.map(({ t, v }) => (
         <div key={t} className={`gs-bar ${t === cur ? 'on' : ''}`}>
-          <span className="nm">{t}</span>
+          <span className="nm">{aiName(t)}</span>
           <span className="track">{v != null && <i style={{ width: w(v) }} />}<b className="line" style={{ left: w(90) }} /></span>
           <span className="num v">{v == null ? '―' : v.toFixed(1)}</span>
         </div>

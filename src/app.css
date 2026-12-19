@@ -1061,13 +1061,7 @@ button.gs-open { margin-top:8px; }
 .rtable .r-danger { position:absolute; top:100%; margin-top:.5cqw; left:8%; width:84%; display:flex; gap:.3cqw; align-items:flex-start; }
 .rtable .r-danger i { flex:1; display:block; border-radius:0 0 1px 1px; }
 /* NAGAの一言 */
-.nl-bubble { display:flex; align-items:center; gap:6px; margin:2px 0 4px; }
 .nl-who { flex:none; font-size:11px; font-weight:700; padding:3px 6px; border-radius:6px; background:var(--soft); color:var(--ink2); }
-.nl-bubble p { margin:0; flex:1; min-width:0; padding:6px 10px; border-radius:12px; background:#fff; color:#1e293b; font-size:13px; font-weight:700; line-height:1.5; }
-.nl-bubble p .tile { --tw: 18px; display:inline-block; vertical-align:middle; margin:0 3px 0 0; }
-.nl-bubble.ng p { box-shadow:0 0 0 2px #f97316 inset; }
-.nl-bubble.bad p { box-shadow:0 0 0 2px var(--neg) inset; }
-.nl-bubble.info p { font-weight:400; }
 /* 状況：終局・順位の見込みと待ち */
 .nl-sit { display:flex; flex-direction:column; gap:3px; padding:4px 2px 6px; }
 .nl-sit > small { font-size:10px; }

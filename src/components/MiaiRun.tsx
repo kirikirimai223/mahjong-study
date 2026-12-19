@@ -2,6 +2,7 @@
 //   MiaiAnalyze：半荘の牌譜を、選んだ人の目で Miai に解析させ、局ごとの解析として保存する
 //   WhatIfPanel：振り返りの局面で、手の牌を1枚替えて Miai に解析し直す（もしも局面）
 // エンジン（約1MB）と重み（約49MB）は、使うときに初めて読み込む
+import { aiName } from '../lib/aiName';
 import { useEffect, useMemo, useState } from 'react';
 import { Tile } from '../lib/tiles';
 import { mjaiTile } from '../lib/naga';
@@ -82,7 +83,7 @@ export function MiaiAnalyze({ rounds, onDone }: { rounds: RoundRef[]; onDone: (m
       const { attachSummaryToRounds } = await import('../lib/naga');
       const n = await attachSummaryToRounds('other', sum, '', rounds);
       if (!n.attached) throw new Error('解析した結果を付けられる局がありませんでした');
-      onDone(`${n.attached}局に ${sum.types[0]} の解析（${names[seat]}）を付けました（${backendName(backend)}で${secs(ms)}）`);
+      onDone(`${n.attached}局に ${aiName(sum.types[0])} の解析（${names[seat]}）を付けました（${backendName(backend)}で${secs(ms)}）`);
       setMsg('');
     } catch (e) { setErr(errorText(e)); setProg(null); setMsg(''); }
     setBusy(false);

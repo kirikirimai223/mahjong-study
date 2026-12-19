@@ -1,5 +1,6 @@
 // Miai風の解析画面：AIの第一候補と実際の打牌を並べたカード、守備（放銃率）と攻撃（和了率）の表
 // 振り返り画面の「表示：Miai風」で、いつもの評価欄の代わりに出す
+import { aiName } from '../lib/aiName';
 import { useState, type ReactNode } from 'react';
 import type { ReviewFrame } from '../lib/kanStep';
 import { Tile } from '../lib/tiles';
@@ -15,7 +16,7 @@ const ATK_NAMES = ['リーチ和了率', 'ダマ和了率', '副露和了率'];
 const DEF_MAX = 0.15;
 const ATK_MAX = 0.3;
 
-const shortType = (t: string) => t.replace(/（(.+)）$/, ' $1');
+const shortType = (t: string) => aiName(t).replace(/（(.+)）/, ' $1');
 
 /** 選択肢の見せ方：打牌は牌、立直などは言葉 */
 function Opt({ k, cls = 'sm' }: { k: string; cls?: string }) {
@@ -77,7 +78,7 @@ export function MiaiPanel({ head, naga, frame, decision, type, setType, fallback
       <div className="naga-head">
         {head}
         <select value={type} onChange={(e) => setType(Number(e.target.value))} aria-label="基準のタイプ">
-          {naga.types.map((t, i) => <option key={i} value={i}>基準：{t}</option>)}
+          {naga.types.map((t, i) => <option key={i} value={i}>基準：{aiName(t)}</option>)}
         </select>
       </div>
       <div className="mi-body">
