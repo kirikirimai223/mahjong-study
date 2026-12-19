@@ -4,7 +4,7 @@ import type { ReplayFrame, ReplaySeat } from '../core/replay';
 import { kindOf } from '../core/types';
 import { Tile } from '../lib/tiles';
 import { mjaiTile, probOf, tileToMjai, type NagaDecision, type NagaOther } from '../lib/naga';
-import { KAN_NAME, SEAT_COLORS, kanBars, type SeatInfo } from '../lib/nagaLook';
+import { END_KINDS, KAN_NAME, SEAT_COLORS, kanBars, type SeatInfo } from '../lib/nagaLook';
 
 const WIND = ['東', '南', '西', '北'];
 const KYOKU = ['東一局', '東二局', '東三局', '東四局', '南一局', '南二局', '南三局', '南四局', '西一局', '西二局', '西三局', '西四局'];
@@ -176,11 +176,16 @@ export function NagaHand({ s, naga, nagaType, cutTile }: { s: ReplaySeat; naga: 
 }
 
 const pc = (p: number) => (p > 0 && p < 0.01 ? '<1' : String(Math.round(p * 100)));
-/** NAGA風：名前の下の1行。ほかの家は「聴12% 危[牌]8%」、手前の家は「和54% 放11%」 */
+/** NAGA風：名前の下の1行。ほかの家は「聴12% 危[牌]8%」、手前の家は「和54 放11 横16 流16」 */
 function SeatLine({ x, me }: { x: SeatInfo; me: boolean }) {
   if (me) {
-    if (x.win == null) return null;
-    return <span className="r-info" title="この局の見込み（和了・放銃）"><em className="win">和</em>{pc(x.win)}%<em className="deal">放</em>{pc(x.deal ?? 0)}%</span>;
+    if (!x.end) return null;
+    // 1行に収めるため％は省く
+    return (
+      <span className="r-info" title="この局の見込み（和了・放銃・横移動・流局、％）">
+        {END_KINDS.map((k, c) => <span key={k.label}><em style={{ color: k.color, opacity: 1 }}>{k.label[0]}</em>{pc(x.end![c] ?? 0)}</span>)}
+      </span>
+    );
   }
   if (x.tenpai == null && !x.danger) return null;
   const t = x.danger ? mjaiTile(x.danger.tile) : null;

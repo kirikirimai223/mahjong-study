@@ -51,9 +51,9 @@ export function outlookSeries(frames: Pick<ReplayFrame, 'seat' | 'discardIndex' 
 /**
  * 卓の各家の名前の下に出す、その局面の見込み（席の番号 0〜3 ごと）。
  * tenpai：打牌する家から見た聴牌率（NAGA）。danger：打牌する家の切れる牌のうち、その家にいちばん危ない牌と放銃率（Miai）。
- * win・deal：この局で和了・放銃する見込み（NAGA）
+ * end：この局の終わり方の見込み [和了, 放銃, 横移動, 流局]（NAGA）
  */
-export type SeatInfo = { tenpai?: number; danger?: { tile: string; p: number }; win?: number; deal?: number };
+export type SeatInfo = { tenpai?: number; danger?: { tile: string; p: number }; end?: number[] };
 
 /** Miai の評価（打牌する家 actor の判断）から、ほかの家ごとに、いちばん危ない牌と放銃率 */
 export function dangerBySeat(m: Pick<MiaiEval, 'def'> | null | undefined, actor: number): Record<number, { tile: string; p: number }> {
@@ -78,6 +78,6 @@ export function seatInfos(d: NagaDecision | undefined, type: number): SeatInfo[]
   for (const o of d.others ?? []) if (o.tenpai != null) out[o.seat].tenpai = o.tenpai;
   const m = d.miai?.[type] ?? d.miai?.find(Boolean);
   for (const [seat, v] of Object.entries(dangerBySeat(m, d.seat))) out[Number(seat)].danger = v;
-  d.outlook?.end?.forEach((e, seat) => { if (e) { out[seat].win = e[0]; out[seat].deal = e[1]; } });
+  d.outlook?.end?.forEach((e, seat) => { if (e) out[seat].end = e; });
   return out;
 }

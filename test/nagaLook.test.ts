@@ -104,7 +104,7 @@ describe('卓の各家の名前の下の見込み', () => {
     expect(r[2].tile).toBe('1m');
     expect(r[1]).toBeUndefined();
   });
-  it('聴牌率（NAGA）・危ない牌（Miai）・和了と放銃の見込み（NAGA）を席ごとにまとめる', async () => {
+  it('聴牌率（NAGA）・危ない牌（Miai）・終局の見込み（NAGA）を席ごとにまとめる', async () => {
     const { seatInfos } = await import('../src/lib/nagaLook');
     const d = {
       seat: 0, discardIndex: 0, real: '1m', pred: [null, null], realP: [], top: [], riichi: [],
@@ -113,7 +113,7 @@ describe('卓の各家の名前の下の見込み', () => {
       outlook: { end: [[0.5, 0.1, 0.2, 0.2], [0.1, 0.1, 0.4, 0.4], [0, 0, 0, 1], [0, 0, 0, 1]] },
     };
     const s = seatInfos(d as never, 0);
-    expect(s[1]).toEqual({ tenpai: 0.3, danger: { tile: '9p', p: 0.1 }, win: 0.1, deal: 0.1 });
-    expect(s[0]).toEqual({ win: 0.5, deal: 0.1 });
+    expect(s[1]).toEqual({ tenpai: 0.3, danger: { tile: '9p', p: 0.1 }, end: [0.1, 0.1, 0.4, 0.4] });
+    expect(s[0]).toEqual({ end: [0.5, 0.1, 0.2, 0.2] });
   });
 });
