@@ -5,6 +5,8 @@ import { END_KINDS } from '../lib/nagaLook';
 //   外から順に：前後の局／AIと違う打牌・鳴き／自分の打牌・鳴き判断／1手ずつ
 //   上のバーに、AIと違った局面の印（打・鳴）を、実際の選択の評価で色分けして並べる
 
+const GRAPH_KEY = 'review:graph';
+
 export type Mark = { i: number; kind: '打' | '鳴' | '槓'; p: number | null };
 type R = { id: string; kyoku: number; honba: number };
 
@@ -45,18 +47,25 @@ export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, to
     const t = setTimeout(() => go(curIndex + 1), 1000);
     return () => clearTimeout(t);
   }, [running, curIndex, go]);
+  // 終局の見込みのグラフは、ふだんは閉じておく（開いたかどうかは端末に覚える）
+  const hasGraph = !!graph && graph.some(Boolean);
+  const [graphOpen, setGraphOpen] = useState(() => { try { return localStorage.getItem(GRAPH_KEY) === '1'; } catch { return false; } });
+  const toggleGraph = () => setGraphOpen((v) => { try { localStorage.setItem(GRAPH_KEY, v ? '0' : '1'); } catch { /* 覚えられなくても動く */ } return !v; });
   const btn = (label: ReactNode, sub: string, aria: string, onClick: (() => void) | null, cls = '') => (
     <button className={cls} aria-label={aria} disabled={!onClick} onClick={onClick ?? undefined}>{label}<small>{sub}</small></button>
   );
   return (
     <div className="card rv-nav">
-      {(rounds.length > 1 || onSummary) && (
+      {(rounds.length > 1 || onSummary || hasGraph) && (
         <div className="rv-rounds">
           {rounds.map((r) => (
             <button key={r.id} className={r.id === roundId ? 'on' : ''} onClick={() => r.id !== roundId && toRound(r)}>{shortRound(r)}</button>
           ))}
-          {/* 対局のまとめ（半荘の結果）は、どの局からでも開ける */}
-          {onSummary && <button className="gs" onClick={onSummary}>結果</button>}
+          <span className="rv-end">
+            {hasGraph && <button className={`gt ${graphOpen ? 'on' : ''}`} onClick={toggleGraph} aria-expanded={graphOpen} aria-label="終局の見込みのグラフ">グラフ{graphOpen ? '▴' : '▾'}</button>}
+            {/* 対局のまとめ（半荘の結果）は、どの局からでも開ける */}
+            {onSummary && <button className="gs" onClick={onSummary}>結果</button>}
+          </span>
         </div>
       )}
       <div className="rv-bar">
@@ -66,7 +75,7 @@ export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, to
               onClick={() => go(m.i)} aria-label={`${m.kind}：AIと違う局面`} title={m.p == null ? '' : `実際の選択 ${Math.round(m.p * 100)}%`}>{m.kind}</button>
           ))}
         </div>
-        {graph && graph.some(Boolean) && <OutlookGraph series={graph} />}
+        {hasGraph && graphOpen && <OutlookGraph series={graph!} />}
         <div className="rv-ticks">{own.map((i) => <span key={i} style={{ left: pos(i) }} />)}</div>
         <input type="range" min={0} max={last} value={curIndex} onChange={(e) => go(Number(e.target.value))} aria-label="局面" />
       </div>

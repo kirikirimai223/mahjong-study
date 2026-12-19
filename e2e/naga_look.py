@@ -45,7 +45,10 @@ async def main():
         infos = await pg.eval_on_selector_all('.rtable .r-info', 'es => es.map(e => e.textContent)')
         cen = await pg.inner_text('.rtable .r-center')
         out['situation'] = any('和' in x and '放' in x and '横' in x and '流' in x for x in infos) and sum('聴' in x for x in infos) == 3 and '本場' in cen and await pg.locator('.nl-sit').count() == 0
-        out['graph'] = await pg.locator('.rv-graph path').count() == 4
+        # 終局の見込みのグラフは、ふだんは閉じていて「グラフ」で開く
+        closed = await pg.locator('.rv-graph').count() == 0
+        await pg.click('.rv-rounds button.gt')
+        out['graph'] = closed and await pg.locator('.rv-graph path').count() == 4
         # 自動で送る：再生で局面が進み、止めると止まる
         await pg.click('.rv-btns button.play'); await pg.wait_for_timeout(1300)
         p1 = pg.url

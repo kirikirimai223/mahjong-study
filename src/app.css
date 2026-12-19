@@ -301,7 +301,10 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rv-rounds button { flex:none; padding:2px 8px; font-size:12px; border-radius:999px; }
 .rv-rounds button.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
 /* 結果（対局のまとめ）は、局の並びを横に送っても右端に見えたままにする */
-.rv-rounds button.gs { position:sticky; right:0; margin-left:auto; font-weight:700; color:var(--accent); border-color:var(--accent); background:var(--surface); box-shadow:-8px 0 8px -4px var(--surface); }
+.rv-rounds .rv-end { position:sticky; right:0; margin-left:auto; display:flex; gap:4px; background:var(--surface); box-shadow:-8px 0 8px -4px var(--surface); }
+.rv-rounds button.gs { font-weight:700; color:var(--accent); border-color:var(--accent); background:var(--surface); }
+.rv-rounds button.gt { color:var(--ink2); background:var(--surface); }
+.rv-rounds button.gt.on { color:var(--accent); border-color:var(--accent); }
 .rv-bar { position:relative; padding-top:24px; }
 .rv-marks { position:absolute; left:8px; right:8px; top:0; height:22px; }
 .rv-marks .mk { position:absolute; transform:translateX(-50%); padding:0; width:20px; height:20px; border-radius:5px; border:2px solid var(--bg);
