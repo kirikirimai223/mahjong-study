@@ -179,12 +179,6 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rtable .r-mid { display:flex; align-items:center; gap:1.2cqw; }
 .rtable .r-dora { display:flex; gap:.4cqw; --tw: 4cqw; }
 .rtable .r-dora .tile { --tw: 4cqw; }
-.rtable .r-outlook { display:grid; grid-template-columns:auto auto; gap:0 1.4cqw; font-size:2.1cqw; line-height:1.2; white-space:nowrap; }
-.rtable .r-outlook span { display:inline-flex; align-items:baseline; justify-content:space-between; gap:.4cqw; color:var(--c); font-weight:700; }
-.rtable .r-center .r-outlook b { font-size:2.4cqw; color:#fff; font-family:var(--font-num); letter-spacing:0; line-height:1.2; }
-.rtable .r-center .r-exp { font-size:2.1cqw; opacity:1; }
-.rtable .r-center .r-exp b { font-size:2.4cqw; font-family:var(--font-num); letter-spacing:0; }
-.rtable .r-center.with-outlook { gap:.4cqw; }
 .rtable .r-end { font-size:3cqw; font-weight:700; padding:.2cqw 1.4cqw; border-radius:1cqw; background:var(--sub); color:var(--on-sub); }
 .rtable .r-end.ryukyoku { background:var(--ink3); color:var(--bg); }
 .rtable .r-layer { position:absolute; inset:0; pointer-events:none; transform-origin:50% 50%; }
@@ -200,6 +194,19 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rtable .acting .r-label { color:#fff; font-weight:700; }
 .rtable .r-label .tp { margin-left:.8cqw; font-size:2.1cqw; font-family:var(--font-num); color:var(--felt-ink); }
 .rtable .r-label .tp.hot { color:#fb7185; font-weight:700; }
+.rtable .r-label.with-info { top:57.4%; }
+/* 名前の下に見込みを出すときは、真ん中（局・本場・ドラ）を小さくして重ならないようにする */
+.review .rtable.with-info .r-center { gap:.3cqw; }
+.review .rtable.with-info .r-center b { font-size:3.4cqw; }
+.review .rtable.with-info .r-center small { font-size:1.95cqw; }
+.review .rtable.with-info .r-dora .tile { --tw: 3.3cqw; }
+.rtable .r-label .r-info { display:flex; align-items:center; justify-content:center; gap:.9cqw; font-size:2.1cqw; font-family:var(--font-num); color:var(--felt-ink); }
+.rtable .r-label .r-info > span { display:inline-flex; align-items:center; gap:.2cqw; }
+.rtable .r-label .r-info em { font-style:normal; font-size:1.9cqw; opacity:.75; margin-right:.2cqw; }
+.rtable .r-label .r-info em.win { color:#7bd88f; opacity:1; }
+.rtable .r-label .r-info em.deal { color:#ff6b7d; opacity:1; margin-left:.8cqw; }
+.rtable .r-label .r-info .hot { color:#fb7185; font-weight:700; }
+.rtable .r-label .r-info .tile { --tw: 2.6cqw; }
 .rtable .r-river { position:absolute; left:33.5%; top:67.5%; width:calc(var(--rw) * 6.5); display:flex; flex-direction:column; gap:.25cqw; }
 .rtable .r-river .r-row { display:flex; align-items:flex-end; gap:.25cqw; white-space:nowrap; }
 .rtable .r-river .tile { --tw: var(--rw); }

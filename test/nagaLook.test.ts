@@ -91,3 +91,29 @@ describe('Miaiの解析中の短い表示', () => {
     expect(jobShort({ ...j, stopping: true })).toBe('Miai停止中 1/3');
   });
 });
+
+describe('卓の各家の名前の下の見込み', () => {
+  it('Miai の評価から、ほかの家ごとにいちばん危ない牌を選ぶ（def は 上家・対面・下家 の順）', async () => {
+    const { dangerBySeat } = await import('../src/lib/nagaLook');
+    const def = { '1m': [[0.01, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0.002, 0.001, 0, 0, 0, 0]], E: [[0, 0, 0, 0, 0, 0], [0.05, 0.03, 0, 0, 0, 0], null] };
+    // 打牌する家は 1（南家）：上家=0、対面=3、下家=2
+    const r = dangerBySeat({ def }, 1);
+    expect(r[0]).toEqual({ tile: '1m', p: 0.01 });
+    expect(r[3].tile).toBe('E');
+    expect(r[3].p).toBeCloseTo(0.08);
+    expect(r[2].tile).toBe('1m');
+    expect(r[1]).toBeUndefined();
+  });
+  it('聴牌率（NAGA）・危ない牌（Miai）・和了と放銃の見込み（NAGA）を席ごとにまとめる', async () => {
+    const { seatInfos } = await import('../src/lib/nagaLook');
+    const d = {
+      seat: 0, discardIndex: 0, real: '1m', pred: [null, null], realP: [], top: [], riichi: [],
+      others: [{ seat: 1, tenpai: 0.3, danger: {} }],
+      miai: [null, { pick: '1m', real: '1m', p: {}, ev: {}, atk: {}, def: { '9p': [null, null, [0.1, 0, 0, 0, 0, 0]] } }],
+      outlook: { end: [[0.5, 0.1, 0.2, 0.2], [0.1, 0.1, 0.4, 0.4], [0, 0, 0, 1], [0, 0, 0, 1]] },
+    };
+    const s = seatInfos(d as never, 0);
+    expect(s[1]).toEqual({ tenpai: 0.3, danger: { tile: '9p', p: 0.1 }, win: 0.1, deal: 0.1 });
+    expect(s[0]).toEqual({ win: 0.5, deal: 0.1 });
+  });
+});

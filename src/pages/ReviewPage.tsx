@@ -17,7 +17,7 @@ import { ACTION_NAME, BAD_P, bestOf, callBad, callMiss, decisionBad, decisionMis
 import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
 import { NagaHud } from './NagaLook';
-import { kanToShow, outlookSeries, wallLeft } from '../lib/nagaLook';
+import { kanToShow, outlookSeries, seatInfos, wallLeft } from '../lib/nagaLook';
 import { NagaImport } from './SessionDetail';
 import { GameSummary } from './GameSummary';
 import { aiSite, kyokuDifficulty, stars, type Difficulty } from '../lib/difficulty';
@@ -382,7 +382,7 @@ export function ReviewPage() {
                 view={viewOf(cur)} naga={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
                 others={nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others}
                 afterDiscard={afterDiscard} nagaLook={nagaLook} kan={nagaLook ? kanToShow(nagaOf.get(posKey(cur.seat, cur.discardIndex)), nagaType, !!cur.kanStep) : undefined}
-                outlook={nagaLook ? (({ end, rank }) => ({ end: end?.[viewOf(cur)], rank: rank?.[viewOf(cur)] }))(nagaOf.get(posKey(cur.seat, cur.discardIndex))?.outlook ?? {}) : undefined} />
+                info={nagaLook && !cur.kanStep ? seatInfos(nagaOf.get(posKey(cur.seat, cur.discardIndex)), nagaType) : undefined} />
               </>
             );
           })()}
