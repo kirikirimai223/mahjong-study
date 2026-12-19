@@ -63,6 +63,10 @@ async def main():
         await pg.locator('.wi-hand .wi-t >> nth=0').click()  # 手の左端
         out['disabled_some'] = await pg.locator('.wi-pick button:disabled').count() >= 1  # 5枚目になる牌は選べない
         await pg.locator('.wi-pick button:not(:disabled):not(.on) >> nth=3').click()
+        # 真ん中のボタンに重ねたドラ表示牌が押せる（点数の欄ではなく、牌を選ぶ欄が開く）
+        await pg.click('.wi-dora button >> nth=0', timeout=5000)
+        out['dora_opens'] = 'ドラ表示牌' in await pg.inner_text('.wi-pop')
+        await pg.click('.wi-pop button:has-text("閉じる")')
         # 点数：自分を 5000点 にする
         await pg.click('.wi-center')
         await pg.fill('.wi-points input >> nth=0', '50')
@@ -81,9 +85,30 @@ async def main():
         out['chips'] = await pg.inner_text('.whatif .chips')
         out['alt_filled'] = await col(3) > 0 and await col(4) > 0 and '2（変更3）' in out['chips']
         if SHOTS: await pg.locator('details.whatif').screenshot(path=f'{SHOTS}/whatif.png')
+        # 保存：読み直しても、変え方と結果が解析し直さずに出る。ほかの局面には出ない
+        table = await pg.inner_text('.whatif-table')
+        await pg.reload(); await pg.wait_for_selector('details.whatif')
+        out['saved_note'] = '保存したパターンが2つ' in await pg.inner_text('details.whatif summary')
+        await pg.click('details.whatif summary'); await pg.wait_for_selector('.whatif-table', timeout=3000)
+        out['restored'] = await pg.inner_text('.whatif-table') == table and await pg.inner_text('.whatif button.primary') == '解析しました'
+        # 解析中に次の局面へ移っても、戻ると結果がある
+        await pg.click('.whatif button:has-text("写して追加")')
+        await pg.click('.wi-center'); await pg.fill('.wi-points input >> nth=1', '400'); await pg.click('.wi-pop button:has-text("閉じる")')
+        await pg.click('.whatif button.primary:has-text("パターン3を解析")')
+        here = pg.url
+        await pg.click('button[aria-label="次"]'); await pg.wait_for_function('(u) => location.href !== u', arg=here)
+        await pg.wait_for_selector('details.whatif:has-text("牌や点数を変えて")')
+        await pg.wait_for_function("() => Object.values(JSON.parse(localStorage.getItem('whatif:1'))).some((x) => x.patterns[2]?.res)", timeout=120000)
+        await pg.click('button[aria-label="前"]'); await pg.wait_for_function('(u) => location.href === u', arg=here)
+        await pg.click('details.whatif summary'); await pg.wait_for_selector('.whatif-table', timeout=3000)
+        out['kept_after_move'] = await pg.locator('.whatif-table tbody tr td:nth-child(5)').evaluate_all('(xs) => xs.some((x) => x.textContent.includes("%"))')
+        # 全部のパターンを元に戻すと、保存も消える
+        for _ in range(2): await pg.click('.whatif button:has-text("を消す")')
+        await pg.click('.whatif button:has-text("元に戻す")')
+        out['cleared'] = await pg.evaluate("() => localStorage.getItem('whatif:1')") == '{}'
         out['errors'] = errs
     print(json.dumps(out, ensure_ascii=False, indent=1))
-    ok = out['credit'] and out['live_listed'] and out['before_attached'] == 0 and out['attached'] and out['stored'] and out['stored_a'] and out['type_listed'] and out['orig_rows'] > 0 and out['alt_filled'] and out['disabled_some'] and not out['errors']
+    ok = out['credit'] and out['live_listed'] and out['before_attached'] == 0 and out['attached'] and out['stored'] and out['stored_a'] and out['type_listed'] and out['orig_rows'] > 0 and out['alt_filled'] and out['disabled_some'] and out['dora_opens'] and out['saved_note'] and out['restored'] and out['kept_after_move'] and out['cleared'] and not out['errors']
     print('OK' if ok else 'NG')
     sys.exit(0 if ok else 1)
 asyncio.run(main())

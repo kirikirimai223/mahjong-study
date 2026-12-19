@@ -9,7 +9,8 @@ import { mjaiTile } from '../lib/naga';
 import { errorText } from '../lib/supabase';
 import { eastOnlyOf, isSanma, localTypeName, MIAI_BOTS, seatRoundEvents, toggleBot, type MiaiBot } from '../lib/mikiri';
 import { jobLine, roundLabel, useMiaiJob, type MiaiJob } from '../lib/miaiJob';
-import { applyEdits, countEdits, decisionAt, NO_EDITS, whatIfRows, type WhatIfEdits, type WhatIfRow } from '../lib/whatIf';
+import { applyEdits, countEdits, decisionAt, NO_EDITS, whatIfRows, type WhatIfEdits } from '../lib/whatIf';
+import { loadWhatIf, saveResult, saveWhatIf, whatIfKey, type Eval, type Pattern } from '../lib/whatIfStore';
 import { WhatIfEditor } from './WhatIfEditor';
 import type { EngineProgress } from '../lib/miaiEngine';
 
@@ -165,40 +166,39 @@ function RowName({ k }: { k: string }) {
 const pct = (p: number | null | undefined) => (p == null ? '―' : `${Math.round(p * 100)}%`);
 const ptText = (v: number | null | undefined) => (v == null ? '―' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}`);
 
-type Eval = { rows: WhatIfRow[]; ms: number };
 /** かかった時間（ミリ秒）と一緒に返す */
 async function timed<T>(run: () => Promise<T>): Promise<[T, number]> {
   const t0 = performance.now();
   const r = await run();
   return [r, performance.now() - t0];
 }
-/** もしもの変え方1つと、その結果（まだ解析していない・変えた後なら null） */
-type Pattern = { id: number; edits: WhatIfEdits; res: Eval | null };
 /** 並べて比べられる数（スマホの幅に収まる分） */
 const MAX_PATTERNS = 4;
 
-/** もしも局面：手・河・鳴き・ドラ表示牌・点数などを変えて、Miai に解析し直す。元の局面と、変え方（パターン）ごとの結果を並べて比べる */
+/** もしも局面：手・河・鳴き・ドラ表示牌・点数などを変えて、Miai に解析し直す。元の局面と、変え方（パターン）ごとの結果を並べて比べる。変え方と結果はこの端末に残す */
 export function WhatIfPanel({ tenhouJson, seat, discardIndex, names }: { tenhouJson: unknown; seat: number; discardIndex: number; names: string[] }) {
   const evs = useMemo(() => { try { return seatRoundEvents(tenhouJson, seat); } catch { return null; } }, [tenhouJson, seat]);
   const at = useMemo(() => (evs ? decisionAt(evs, seat, discardIndex) : -1), [evs, seat, discardIndex]);
   const [open, setOpen] = useState(false);
-  const [patterns, setPatterns] = useState<Pattern[]>([{ id: 1, edits: NO_EDITS, res: null }]);
-  const [curId, setCurId] = useState(1);
-  const [bot, setBot] = useState<MiaiBot>('C');
-  const [orig, setOrig] = useState<Eval | null>(null);
+  const eastOnly = useMemo(() => eastOnlyOf([tenhouJson]), [tenhouJson]);
+  const key = useMemo(() => (evs && at >= 0 ? whatIfKey(evs, seat, at, eastOnly) : null), [evs, seat, at, eastOnly]);
+  const [saved] = useState(() => (key ? loadWhatIf(key) : null));
+  const [patterns, setPatterns] = useState<Pattern[]>(saved?.patterns ?? [{ id: 1, edits: NO_EDITS, res: null }]);
+  const [curId, setCurId] = useState(saved?.curId ?? 1);
+  const [bot, setBot] = useState<MiaiBot>(saved?.bot ?? 'C');
+  const [orig, setOrig] = useState<Eval | null>(saved?.orig ?? null);
   const [busy, setBusy] = useState(false);
   const [prog, setProg] = useState<EngineProgress | null>(null);
   const [err, setErr] = useState('');
-  const [backend, setBackend] = useState<string | null>(null);
 
-  const eastOnly = useMemo(() => eastOnlyOf([tenhouJson]), [tenhouJson]);
+  useEffect(() => { if (key) saveWhatIf(key, { patterns, curId, bot, orig }); }, [key, patterns, curId, bot, orig]);
 
   async function evaluate(events: NonNullable<typeof evs>, b: MiaiBot): Promise<Eval> {
     const eng = await loadEngine();
     const [r, ms] = await timed(() => eng.evalAt(events, at, seat, b, eastOnly, names, setProg));
-    setBackend(await eng.engineBackend());
+    const backend = await eng.engineBackend();
     setProg(null);
-    return { rows: whatIfRows(r, b), ms };
+    return { rows: whatIfRows(r, b), ms, backend };
   }
 
   // 元の局面の評価：開いたとき・モデルを替えたときにする
@@ -217,18 +217,19 @@ export function WhatIfPanel({ tenhouJson, seat, discardIndex, names }: { tenhouJ
     if (open) runOrig(b);
   }
 
-  if (!evs || at < 0 || isSanma(tenhouJson)) return null;
+  if (!evs || !key || isSanma(tenhouJson)) return null;
   const count = (x: Pattern) => countEdits(evs, at, x.edits);
   const no = (x: Pattern) => patterns.indexOf(x) + 1;
   const cur = patterns.find((x) => x.id === curId)!;
   // 変えたのにまだ解析していないパターンを、まとめて解析する
   const todo = patterns.filter((x) => !x.res && count(x) > 0);
   async function runPatterns() {
-    if (!evs) return;
+    if (!evs || !key) return;
     setBusy(true); setErr('');
     try {
       for (const x of todo) {
         const res = await evaluate(applyEdits(evs, seat, at, x.edits), bot);
+        saveResult(key, bot, x, res); // 途中で別の局面へ移っていても残す
         setPatterns((ps) => ps.map((y) => (y.id === x.id ? { ...y, res } : y)));
       }
     } catch (e) { setErr(errorText(e)); setProg(null); }
@@ -240,15 +241,16 @@ export function WhatIfPanel({ tenhouJson, seat, discardIndex, names }: { tenhouJ
   const add = () => { const id = Math.max(...patterns.map((x) => x.id)) + 1; setPatterns([...patterns, { ...cur, id }]); setCurId(id); };
   const remove = () => { const rest = patterns.filter((x) => x.id !== curId); setPatterns(rest); setCurId(rest[Math.min(no(cur), rest.length) - 1].id); };
 
+  const tried = patterns.filter((x) => count(x) > 0).length;
   const runText = !todo.length ? (patterns.some((x) => x.res) ? '解析しました' : '局面を変えてください')
     : patterns.length === 1 ? 'この局面で解析' : `パターン${todo.map(no).join('・')}を解析`;
   const cols = [{ id: 0, name: '元の局面', res: orig }, ...patterns.map((x) => ({ id: x.id, name: patterns.length === 1 ? 'もしも' : `もしも${no(x)}`, res: x.res }))];
   const keys = [...new Set(cols.flatMap((c, i) => (c.res?.rows ?? []).slice(0, i ? 3 : 6)).map((r) => r.key))];
   return (
     <details className="card whatif" open={open} onToggle={(e) => toggle((e.target as HTMLDetailsElement).open)}>
-      <summary><b>もしも局面</b> <small className="quiet">牌や点数を変えて解析し直す（試作）</small></summary>
+      <summary><b>もしも局面</b> <small className="quiet">{!open && tried ? `保存したパターンが${tried}つあります` : '牌や点数を変えて解析し直す（試作）'}</small></summary>
       <div className="stack">
-        <small className="quiet">{names[seat]}の手・4人の河・鳴いた面子・ドラ表示牌は、押すと替えられます。点数などは卓の真ん中を押してください</small>
+        <small className="quiet">{names[seat]}の手・4人の河・鳴いた面子・ドラ表示牌は、押すと替えられます。点数などは卓の真ん中を押してください。変えた内容と結果は、この端末に自動で残ります</small>
         <div className="chips" role="group" aria-label="もしものパターン">
           <small className="quiet">パターン</small>
           {patterns.map((x) => (
@@ -283,7 +285,7 @@ export function WhatIfPanel({ tenhouJson, seat, discardIndex, names }: { tenhouJ
             </tbody>
           </table>
         )}
-        {orig && <small className="quiet">上から、選ぶ確率・期待値・和了率。期待値は順位点の pt（{MIAI_BOTS[bot].label}）。{backendName(backend)}で{secs(cur.res?.ms ?? orig.ms)}</small>}
+        {orig && <small className="quiet">上から、選ぶ確率・期待値・和了率。期待値は順位点の pt（{MIAI_BOTS[bot].label}）。{backendName((cur.res ?? orig).backend)}で{secs((cur.res ?? orig).ms)}</small>}
         <MiaiCredit />
       </div>
     </details>
