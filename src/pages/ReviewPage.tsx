@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { parseTenhou } from '../core/tenhou';
 import { replayFrames, type ReplayFrame } from '../core/replay';
@@ -23,6 +23,9 @@ import { dropIndex, reorderTypes } from '../lib/aiOrder';
 import { MiaiPanel } from './MiaiLook';
 import { shownDoraCount } from '../lib/doraShown';
 import { evText, isBlankTap, kanChoices, lossText as evLossText } from '../lib/miaiLook';
+
+// もしも局面（Miai を端末の中で動かす）。エンジンが大きいので、別に読み込む
+const WhatIfPanel = lazy(() => import('../components/MiaiRun').then((m) => ({ default: m.WhatIfPanel })));
 
 type Position = { id: string; seat: number; discard_index: number; conclusion: string; conclusion_by: string | null; updated_at: string };
 type Comment = { id: string; position_id: string | null; author_id: string; speaker: string; body: string; tags: string[]; created_at: string };
@@ -411,6 +414,11 @@ export function ReviewPage() {
             </div>
           )}
           {cur.end && cur.end.yaku.length > 0 && <p className="small">{cur.end.yaku.join('・')}</p>}
+          {!cur.end && !cur.kanStep && round?.tenhou_json && (
+            <Suspense fallback={null}>
+              <WhatIfPanel key={`${rid}-${posKey(cur.seat, cur.discardIndex)}`} tenhouJson={round.tenhou_json} seat={cur.seat} discardIndex={cur.discardIndex} names={names} />
+            </Suspense>
+          )}
           <PositionNotes
             key={`${rid}-${posKey(cur.seat, cur.discardIndex)}`}
             roundId={rid!} seat={cur.seat} discardIndex={cur.discardIndex}

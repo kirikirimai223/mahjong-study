@@ -1,0 +1,263 @@
+// jandemy の中で Miai を動かす画面（試作）
+//   MiaiAnalyze：半荘の牌譜を、選んだ人の目で Miai に解析させ、局ごとの解析として保存する
+//   WhatIfPanel：振り返りの局面で、手の牌を1枚替えて Miai に解析し直す（もしも局面）
+// エンジン（約1MB）と重み（約49MB）は、使うときに初めて読み込む
+import { useEffect, useMemo, useState } from 'react';
+import { Tile } from '../lib/tiles';
+import { mjaiTile } from '../lib/naga';
+import { errorText } from '../lib/supabase';
+import { eastOnlyOf, isSanma, MIAI_BOTS, seatRoundEvents, stepsToSummary, type MiaiBot } from '../lib/mikiri';
+import { ALL_PAI, decisionAt, handAt, seenCount, swapTile, whatIfRows, type WhatIfRow } from '../lib/whatIf';
+import type { EngineProgress } from '../lib/miaiEngine';
+
+const loadEngine = () => import('../lib/miaiEngine');
+const BOTS = Object.keys(MIAI_BOTS) as MiaiBot[];
+
+/** Miai の重みを使うときの表記（Miai Model License 1.0 の求め） */
+export function MiaiCredit() {
+  return (
+    <small className="quiet miai-credit">
+      モデル：<a href="https://riichi.miai.moe/" target="_blank" rel="noreferrer">Miai Mahjong by nanomena</a>（<a href="/mikiri/MODEL-LICENSE.txt" target="_blank" rel="noreferrer">Miai Model License 1.0</a>）。
+      計算はこの端末の中でします（初めてのときだけ約50MBを読み込みます）
+    </small>
+  );
+}
+
+const progressText = (p: EngineProgress | null) => {
+  if (!p) return '';
+  if (p.stage === 'download') return `Miaiのモデルを読み込んでいます（${p.total ? Math.round((p.done / p.total) * 100) : 0}%）`;
+  if (p.stage === 'start') return 'Miaiを準備しています';
+  return `解析しています（${p.done}/${p.total ?? '?'}）`;
+};
+const backendName = (b: string | null) => (b === 'webgpu' ? 'WebGPU' : b === 'wasm' ? 'WebAssembly' : b ?? '');
+const secs = (ms: number) => (ms < 60000 ? `${(ms / 1000).toFixed(1)}秒` : `${Math.floor(ms / 60000)}分${Math.round((ms % 60000) / 1000)}秒`);
+
+function BotSelect({ bot, setBot, disabled }: { bot: MiaiBot; setBot: (b: MiaiBot) => void; disabled?: boolean }) {
+  return (
+    <select value={bot} disabled={disabled} onChange={(e) => setBot(e.target.value as MiaiBot)} aria-label="Miaiのモデル">
+      {BOTS.map((b) => <option key={b} value={b}>{MIAI_BOTS[b].label}</option>)}
+    </select>
+  );
+}
+
+type RoundRef = { id: string; kyoku: number; honba: number };
+
+/** 半荘の牌譜を、jandemy の中で Miai に解析させて、局ごとの解析として付ける */
+export function MiaiAnalyze({ rounds, onDone }: { rounds: RoundRef[]; onDone: (msg: string) => void }) {
+  const [games, setGames] = useState<{ id: string; json: unknown }[] | null>(null);
+  const [seat, setSeat] = useState(0);
+  const [bot, setBot] = useState<MiaiBot>('C');
+  const [busy, setBusy] = useState(false);
+  const [prog, setProg] = useState<EngineProgress | null>(null);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const { supabase } = await import('../lib/supabase');
+      const r = rounds.length ? await supabase.from('study_rounds').select('id, kyoku, honba, tenhou_json').in('id', rounds.map((x) => x.id)) : { data: [], error: null };
+      if (!live) return;
+      if (r.error) { setErr(errorText(r.error)); return; }
+      const list = ((r.data ?? []) as (RoundRef & { tenhou_json: unknown })[]).filter((x) => x.tenhou_json)
+        .sort((a, b) => a.kyoku - b.kyoku || a.honba - b.honba).map((x) => ({ id: x.id, json: x.tenhou_json }));
+      setGames(list);
+    })();
+    return () => { live = false; };
+  }, [rounds]);
+  const names = useMemo(() => ((games?.[0]?.json as { name?: string[] } | undefined)?.name ?? []).map((n, i) => n || `${'東南西北'[i]}家`), [games]);
+  const sanma = !!games?.length && isSanma(games[0].json);
+
+  async function run() {
+    if (!games?.length) return;
+    setBusy(true); setErr(''); setMsg('');
+    const t0 = performance.now();
+    try {
+      const eng = await loadEngine();
+      const { evs, steps } = await eng.analyzeGame(games.map((g) => g.json), seat, bot, names, setProg);
+      const sum = stepsToSummary(evs, steps, seat, bot, names);
+      const ms = performance.now() - t0;
+      const backend = await eng.engineBackend();
+      setProg(null);
+      setMsg('解析した結果を半荘の局に付けています');
+      const { attachSummaryToRounds } = await import('../lib/naga');
+      const n = await attachSummaryToRounds('other', sum, '', rounds);
+      if (!n.attached) throw new Error('解析した結果を付けられる局がありませんでした');
+      onDone(`${n.attached}局に ${sum.types[0]} の解析（${names[seat]}）を付けました（${backendName(backend)}で${secs(ms)}）`);
+      setMsg('');
+    } catch (e) { setErr(errorText(e)); setProg(null); setMsg(''); }
+    setBusy(false);
+  }
+
+  if (!games) return <small className="quiet">牌譜を読んでいます…</small>;
+  if (!games.length) return <small className="quiet">この半荘には、まだ天鳳形式の牌譜がありません。</small>;
+  if (sanma) return <small className="quiet">三人麻雀の解析は、まだできません。</small>;
+  return (
+    <div className="stack miai-run">
+      <small className="quiet">jandemyの中でMiaiに解析させます（試作）。選んだ人の打牌・鳴きを、局の最初から順に評価します。</small>
+      <div className="row wrap">
+        <select value={seat} disabled={busy} onChange={(e) => setSeat(Number(e.target.value))} aria-label="解析する人">
+          {names.map((n, i) => <option key={i} value={i}>{n}</option>)}
+        </select>
+        <BotSelect bot={bot} setBot={setBot} disabled={busy} />
+        <button className={`primary${busy ? ' busy' : ''}`} disabled={busy} onClick={run}>{busy ? '解析中…' : 'Miaiで解析する'}</button>
+      </div>
+      {(prog || msg) && <small>{progressText(prog) || msg}</small>}
+      {err && <p className="bad small">{err}</p>}
+      <MiaiCredit />
+    </div>
+  );
+}
+
+/** 選択肢の名前（打牌は牌、立直して打つなら「立直」と牌） */
+function RowName({ k }: { k: string }) {
+  const [kind, pai] = k.split(':');
+  const t = pai ? mjaiTile(pai) : null;
+  if (kind === 'dahai' && t) return <Tile t={t} />;
+  if (kind === 'reach' && t) return <span className="whatif-reach">立直<Tile t={t} /></span>;
+  const name: Record<string, string> = { hora: '和了', ankan: '暗槓', kakan: '加槓', ryukyoku: '九種九牌', none: '鳴かない', pon: 'ポン', chi: 'チー', daiminkan: '明槓' };
+  return <span>{name[kind] ?? kind}</span>;
+}
+
+const pct = (p: number | null | undefined) => (p == null ? '―' : `${Math.round(p * 100)}%`);
+const ptText = (v: number | null | undefined) => (v == null ? '―' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}`);
+
+type Eval = { rows: WhatIfRow[]; ms: number };
+
+/** もしも局面：手の牌を1枚替えて、Miai に解析し直す。元の局面と並べて比べる */
+export function WhatIfPanel({ tenhouJson, seat, discardIndex, names }: { tenhouJson: unknown; seat: number; discardIndex: number; names: string[] }) {
+  const evs = useMemo(() => { try { return seatRoundEvents(tenhouJson, seat); } catch { return null; } }, [tenhouJson, seat]);
+  const at = useMemo(() => (evs ? decisionAt(evs, seat, discardIndex) : -1), [evs, seat, discardIndex]);
+  const hand = useMemo(() => (evs && at >= 0 ? handAt(evs, seat, at) : []), [evs, seat, at]);
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState<number | null>(null);
+  const [to, setTo] = useState<string | null>(null);
+  const [bot, setBot] = useState<MiaiBot>('C');
+  const [orig, setOrig] = useState<Eval | null>(null);
+  const [alt, setAlt] = useState<(Eval & { label: string }) | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [prog, setProg] = useState<EngineProgress | null>(null);
+  const [err, setErr] = useState('');
+  const [backend, setBackend] = useState<string | null>(null);
+
+  const eastOnly = useMemo(() => eastOnlyOf([tenhouJson]), [tenhouJson]);
+
+  async function evaluate(events: NonNullable<typeof evs>, b: MiaiBot): Promise<Eval> {
+    const eng = await loadEngine();
+    const t0 = performance.now();
+    const r = await eng.evalAt(events, at, seat, b, eastOnly, names, setProg);
+    setBackend(await eng.engineBackend());
+    setProg(null);
+    return { rows: whatIfRows(r, b), ms: performance.now() - t0 };
+  }
+
+  // 元の局面の評価：開いたとき・モデルを替えたときにする
+  async function runOrig(b: MiaiBot) {
+    if (!evs) return;
+    setOrig(null); setAlt(null); setErr(''); setBusy(true);
+    try { setOrig(await evaluate(evs, b)); } catch (e) { setErr(errorText(e)); setProg(null); }
+    setBusy(false);
+  }
+  function toggle(isOpen: boolean) {
+    setOpen(isOpen);
+    if (isOpen && !orig && !busy) runOrig(bot);
+  }
+  function chooseBot(b: MiaiBot) {
+    setBot(b);
+    if (open) runOrig(b);
+  }
+
+  async function runAlt() {
+    if (!evs || pick == null || !to) return;
+    const s = swapTile(evs, seat, at, pick, to);
+    if ('error' in s) { setErr(s.error); return; }
+    setBusy(true); setErr('');
+    try {
+      const e = await evaluate(s.events, bot);
+      setAlt({ ...e, label: `${hand[pick].pai}→${to}` });
+    } catch (e) { setErr(errorText(e)); setProg(null); }
+    setBusy(false);
+  }
+
+  if (!evs || at < 0 || isSanma(tenhouJson)) return null;
+  const limits = pick == null ? null : new Map(ALL_PAI.map((p) => {
+    const max = p.endsWith('r') ? 1 : 4;
+    const same = hand[pick].pai.replace(/r$/, '') === p.replace(/r$/, '') && !p.endsWith('r') ? 1 : 0;
+    return [p, hand[pick].pai === p || seenCount(evs, seat, at, p) - same + 1 > max];
+  }));
+  const keys = [...new Set([...(orig?.rows ?? []).slice(0, 6), ...(alt?.rows ?? []).slice(0, 6)].map((r) => r.key))];
+  const rowOf = (e: Eval | null, k: string) => e?.rows.find((r) => r.key === k);
+  // 手は牌の順に並べ、その局面でツモった牌は右に離して置く
+  const drawn = evs[at].type === 'tsumo' ? hand.findIndex((h) => 'at' in h.from && h.from.at === at) : -1;
+  const sortKey = (p: string) => { const t = mjaiTile(p) ?? 99; return t > 50 ? (t - 50) * 10 + 5 : t; };
+  const order = hand.map((_, i) => i).filter((i) => i !== drawn).sort((a, b) => sortKey(hand[a].pai) - sortKey(hand[b].pai)).concat(drawn >= 0 ? [drawn] : []);
+  const pickedTile = pick != null ? mjaiTile(hand[pick].pai) : null;
+  const toTile = to ? mjaiTile(to) : null;
+  return (
+    <details className="card whatif" open={open} onToggle={(e) => toggle((e.target as HTMLDetailsElement).open)}>
+      <summary><b>もしも局面</b> <small className="quiet">手の牌を1枚替えて、Miaiで解析し直す（試作）</small></summary>
+      <div className="stack">
+        <small className="quiet">{names[seat]}の手：替える牌を選んでください</small>
+        <div className="whatif-hand">
+          {order.map((i) => {
+            const h = hand[i];
+            const t = mjaiTile(h.pai);
+            return t ? (
+              <button key={i} className={`whatif-tile${pick === i ? ' on' : ''}${i === drawn ? ' drawn' : ''}`} disabled={busy} onClick={() => { setPick(i); setTo(null); setAlt(null); setErr(''); }} aria-pressed={pick === i}>
+                <Tile t={t} />
+              </button>
+            ) : null;
+          })}
+        </div>
+        {pick != null && (
+          <>
+            <small className="quiet">何に替えますか</small>
+            <div className="whatif-pick">
+              {ALL_PAI.map((p) => {
+                const t = mjaiTile(p)!;
+                const off = limits?.get(p) ?? false;
+                return (
+                  <button key={p} className={`whatif-tile${to === p ? ' on' : ''}`} disabled={busy || off} onClick={() => { setTo(p); setErr(''); }} aria-pressed={to === p}>
+                    <Tile t={t} />
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+        <div className="row wrap">
+          <BotSelect bot={bot} setBot={chooseBot} disabled={busy} />
+          <button className={`primary${busy ? ' busy' : ''}`} disabled={busy || pick == null || !to} onClick={runAlt}>
+            {pickedTile && toTile ? <>
+              <Tile t={pickedTile} />→<Tile t={toTile} /> で解析
+            </> : '牌を選んでください'}
+          </button>
+        </div>
+        {prog && <small>{progressText(prog)}</small>}
+        {err && <p className="bad small">{err}</p>}
+        {orig && (
+          <table className="naga-table whatif-table">
+            <thead>
+              <tr><th>選択</th><th>元の局面</th><th>{alt ? `もしも（${alt.label}）` : 'もしも'}</th></tr>
+              <tr className="quiet small"><th /><th>確率・期待値・和了率</th><th>確率・期待値・和了率</th></tr>
+            </thead>
+            <tbody>
+              {keys.map((k) => {
+                const a = rowOf(orig, k);
+                const b = rowOf(alt, k);
+                return (
+                  <tr key={k}>
+                    <td><RowName k={k} /></td>
+                    <td>{a ? `${pct(a.p)}・${ptText(a.ev)}・${pct(a.win)}` : '―'}</td>
+                    <td>{alt ? (b ? `${pct(b.p)}・${ptText(b.ev)}・${pct(b.win)}` : '―') : ''}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        {orig && <small className="quiet">期待値は順位点の pt（{MIAI_BOTS[bot].label}）。{backendName(backend)}で{secs(alt?.ms ?? orig.ms)}</small>}
+        <MiaiCredit />
+      </div>
+    </details>
+  );
+}
