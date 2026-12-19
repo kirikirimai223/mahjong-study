@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { miai, toEpsilon } from './epsilonFixture';
-import { driveFileId, epsilonSource } from '../src/lib/epsilon';
+import { driveFileId, epsilonSource, payText } from '../src/lib/epsilon';
+import { agariScore, FU_STEPS, HAN_STEPS } from '../src/core/score';
+import { pointsOf } from '../src/lib/playerStats';
 import { checkEpsilon, epsilonAction, epsilonShare, epsilonTenhou, extractEpsilon, readEpsilonBytes, type EpsilonDoc } from '../src/lib/epsilon';
 import { extractMiai, miaiTenhou } from '../src/lib/miai';
 import { callMiss, decisionMisses, type NagaKyoku } from '../src/lib/naga';
@@ -147,6 +149,33 @@ describe('epsilonの解析結果の読み取り', () => {
     expect(n).toBeGreaterThanOrEqual(194);
     expect(n).toBeLessThan(200);
     expect(Math.abs(m / n - 0.67)).toBeLessThan(0.02);
+  });
+  it('ツモ和了の点数を、天鳳の書き方（子-親、親なら∀）にする。どの翻・符でも点数の計算と同じ', () => {
+    expect(payText(11700, true, true)).toBe('3900点∀');
+    expect(payText(8000, true, false)).toBe('2000-4000点');
+    expect(payText(2700, true, false)).toBe('700-1300点');
+    expect(payText(11600, false, true)).toBe('11600点');
+    expect(payText(96000, true, true)).toBe('32000点∀'); // 2倍役満
+    for (const han of HAN_STEPS) for (const fu of FU_STEPS) for (const winner of [0, 1]) for (const from of [winner, 2]) {
+      const s = agariScore({ han, fu, winner, from, dealer: 0, honba: 0, kyotaku: 0 });
+      expect(s.points.endsWith(payText(s.total, winner === from, winner === 0))).toBe(true);
+    }
+  });
+  it('本物の結果ファイル：点数の書き方が、牌譜の点の動き（本場を除く）と合う', async () => {
+    const real = await readEpsilonBytes(new Uint8Array(readFileSync(new URL('./epsilon-review.json.gz', import.meta.url))));
+    let tsumo = 0;
+    for (const round of epsilonTenhou(real).log) {
+      const [kyoku, honba] = round[0] as number[];
+      const [kind, deltas, info] = round[16] as [string, number[], [number, number, number, string]];
+      if (kind !== '和了') continue;
+      const [w, from, , text] = info;
+      const paid = deltas.reduce((a, d, s) => a + (s !== w && d < 0 ? -d : 0), 0) - 300 * honba;
+      expect(pointsOf(text, 4)).toBe(paid);
+      if (w !== from) continue;
+      tsumo++;
+      expect(text).toMatch(w === kyoku % 4 ? /\d点∀$/ : /\d+-\d+点$/);
+    }
+    expect(tsumo).toBeGreaterThan(0);
   });
   it('結果のファイル（gzip でも、展開した JSON でも）を読む。形が違えば分かるように断る', async () => {
     const raw = new TextEncoder().encode(JSON.stringify(doc));

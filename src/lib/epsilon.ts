@@ -237,8 +237,22 @@ const YAKU: Record<string, string> = {
   YAKUHAI_SEAT_E: '自風 東', YAKUHAI_SEAT_S: '自風 南', YAKUHAI_SEAT_W: '自風 西', YAKUHAI_SEAT_N: '自風 北',
   YAKUHAI_ROUND_E: '場風 東', YAKUHAI_ROUND_S: '場風 南', YAKUHAI_ROUND_W: '場風 西', YAKUHAI_ROUND_N: '場風 北',
 };
+/**
+ * 和了の点（支払いの合計。本場・供託は含まない）を、天鳳の書き方にする。
+ * ロンは「8000点」、親のツモは「4000点∀」、子のツモは「2000-4000点」（子-親）。割り切れない点は合計のまま出す
+ */
+export function payText(points: number, tsumo: boolean, dealer: boolean): string {
+  if (tsumo && dealer && points % 300 === 0) return `${points / 3}点∀`;
+  if (tsumo && !dealer) {
+    // 親の支払いは子の2倍か、切り上げの分だけ100点少ない
+    const ko = Math.ceil(points / 400) * 100;
+    const oya = points - ko * 2;
+    if (oya === ko * 2 || oya === ko * 2 - 100) return `${ko}-${oya}点`;
+  }
+  return `${points}点`;
+}
 /** 和了の内訳を、天鳳の牌譜の書き方（「30符3飜2000点」「立直(1飜)」）にする */
-function agariInfo(e: Ev): unknown[] {
+function agariInfo(e: Ev, dealer: number): unknown[] {
   const d = e.details ?? {};
   const han = d.han ?? 0;
   const fu = d.fu ?? 0;
@@ -246,7 +260,7 @@ function agariInfo(e: Ev): unknown[] {
   if (d.points != null) {
     const limit = d.yakuman ? '役満' : han >= 13 ? '数え役満' : han >= 11 ? '三倍満' : han >= 8 ? '倍満' : han >= 6 ? '跳満'
       : han >= 5 || (han === 4 && fu >= 40) || (han === 3 && fu >= 70) ? '満貫' : '';
-    text = limit ? `${limit}${d.points}点` : `${fu}符${han}飜${d.points}点`;
+    text = `${limit || `${fu}符${han}飜`}${payText(d.points, e.actor === e.target, e.actor === dealer)}`;
   }
   const yaku = (d.yaku ?? []).map((y) => `${YAKU[y.code] ?? y.code}(${y.yakuman ? '役満' : `${y.han}飜`})`);
   return [e.actor, e.target, e.actor, text, ...yaku];
@@ -260,7 +274,7 @@ export function epsilonReview(doc: EpsilonDoc): MiaiReview {
     const evs = roundEvents(r).map((x) => x.ev);
     events.push(...evs);
     const horas = evs.filter((e) => e.type === 'hora');
-    if (horas.length) results.push(['和了', ...horas.flatMap((h) => [h.deltas, agariInfo(h)])]);
+    if (horas.length) results.push(['和了', ...horas.flatMap((h) => [h.deltas, agariInfo(h, r.dealer)])]);
     else {
       const ry = evs.find((e) => e.type === 'ryukyoku');
       results.push([ry && (ry.remaining ?? 0) > 0 ? '途中流局' : '流局', ry?.deltas ?? [0, 0, 0, 0]]);
