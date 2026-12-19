@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { aiName } from '../lib/aiName';
 import { jobLine, onMiaiAttached, useMiaiJob } from '../lib/miaiJob';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { parseTenhou } from '../core/tenhou';
@@ -14,8 +15,8 @@ import { useConfirm } from '../lib/useConfirm';
 import { ACTION_NAME, BAD_P, bestOf, callBad, callMiss, decisionBad, decisionMisses, matchStats, mergeNaga, mjaiTile, riskyTiles, type MatchStat, type NagaCall, type NagaDecision, type NagaLoss, type NagaOther } from '../lib/naga';
 import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
-import { NagaBubble, NagaHud, NagaSituation } from './NagaLook';
-import { REL_NAME, bubbleOf, kanToShow, outlookSeries, wallLeft } from '../lib/nagaLook';
+import { NagaHud, NagaSituation } from './NagaLook';
+import { kanToShow, outlookSeries, wallLeft } from '../lib/nagaLook';
 import { NagaImport } from './SessionDetail';
 import { GameSummary } from './GameSummary';
 import { aiSite, kyokuDifficulty, stars, type Difficulty } from '../lib/difficulty';
@@ -370,13 +371,6 @@ export function ReviewPage() {
               {/* 得点ボード（4家の聴牌率）は卓のすぐ下に出す（上に出すと、局を開いたときヘッダーに隠れる） */}
               {nagaLook && <NagaHud setup={{ ...rs, doraIndicators: dora }} frame={cur} names={names} view={viewOf(cur)} left={wallLeft(cur.seats)}
                 others={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others} />}
-              {nagaLook && naga && (() => {
-                const decision = seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex));
-                const calls = cur.kanStep ? [] : (callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter);
-                const rel = (s: number) => REL_NAME[(s - viewOf(cur) + 4) % 4];
-                const b = bubbleOf({ frame: cur, decision, calls, type: nagaType, typeName: naga.types[nagaType] ?? 'AI', callerName: (s) => `${rel(s)}の${names[s]}` });
-                return b ? <NagaBubble bubble={b} name={naga.types[nagaType] ?? 'AI'} /> : null;
-              })()}
               </>
             );
           })()}
@@ -507,7 +501,7 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
         {decision && calls.length > 0 && <button className="to-calls" onClick={() => callsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>鳴き判断↓</button>}
         {decision?.others && !frame.end && !kanStep && calls.length === 0 && <button className="to-calls" onClick={() => riskRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>危険度↓</button>}
         <select value={type} onChange={(e) => setType(Number(e.target.value))} aria-label="基準のタイプ">
-          {rowsOf((t, i) => <option key={i} value={i}>基準：{t}</option>)}
+          {rowsOf((t, i) => <option key={i} value={i}>基準：{aiName(t)}</option>)}
         </select>
         {naga.types.length > 1 && <button className={`sort-btn ${sorting ? 'on' : ''}`} onClick={() => setSorting(!sorting)} aria-label="AIの並び替え">{sorting ? '完了' : '並び替え'}</button>}
       </div>
@@ -636,9 +630,9 @@ function AiOrderList({ names, onMove }: { names: string[]; onMove: (from: number
             onPointerDown={(e) => start(pos, e)} onPointerMove={moveP} onPointerUp={end} onPointerCancel={() => setDrag(null)}>
             <span className="grip" aria-hidden="true"><IconGrip /></span>
             <span className="no">{pos + 1}</span>
-            <span className="nm">{n}</span>
-            <button onClick={() => onMove(pos, pos - 1)} disabled={pos === 0} aria-label={`${n}を上へ`}><IconUp /></button>
-            <button onClick={() => onMove(pos, pos + 1)} disabled={pos === names.length - 1} aria-label={`${n}を下へ`}><IconDown /></button>
+            <span className="nm">{aiName(n)}</span>
+            <button onClick={() => onMove(pos, pos - 1)} disabled={pos === 0} aria-label={`${aiName(n)}を上へ`}><IconUp /></button>
+            <button onClick={() => onMove(pos, pos + 1)} disabled={pos === names.length - 1} aria-label={`${aiName(n)}を下へ`}><IconDown /></button>
           </li>
         ))}
       </ol>
@@ -869,5 +863,5 @@ function savePrefs(p: Prefs) {
 }
 /** 評価の一覧で、タイプ名を2行に収まる形にする（「Miai（ラス回避）」→「Miai ラス回避」） */
 function shortType(t: string) {
-  return t.replace(/（(.+)）$/, ' $1');
+  return aiName(t).replace(/（(.+)）/, ' $1');
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { aiName } from '../lib/aiName';
 import { errorText, supabase } from '../lib/supabase';
 import { useConfirm } from '../lib/useConfirm';
 import { decisionMisses, type NagaKyoku, type NagaSummary } from '../lib/naga';
@@ -64,7 +65,7 @@ export function Reviews({ roundId, kyoku, honba, copyUrl }: { roundId: string; k
     if (fit.ok === false) throw new Error(misfitText(fit));
     const stored: StoredNaga = { reportId: sum.reportId, types: sum.types, kyoku: k, fetchedAt: new Date().toISOString() };
     const mismatch = k.decisions.filter((d) => decisionMisses(d, 0).length > 0).length;
-    const msg = `取り込みました。${k.decisions.length}打のうち、${sum.types[0]}と違う打牌は${mismatch}打です。振り返りの画面で並べて見られます`
+    const msg = `取り込みました。${k.decisions.length}打のうち、${aiName(sum.types[0])}と違う打牌は${mismatch}打です。振り返りの画面で並べて見られます`
       + (k.kyoku !== kyoku || k.honba !== honba ? `（レポートは${kyokuLabel(k.kyoku, k.honba)}として解析されています）` : '');
     return { stored, msg };
   }

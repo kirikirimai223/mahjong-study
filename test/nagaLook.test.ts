@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { extractNaga, mergeNaga, type NagaDecision } from '../src/lib/naga';
+import { extractNaga, mergeNaga } from '../src/lib/naga';
 import { parseTenhou } from '../src/core/tenhou';
 import { replayFrames } from '../src/core/replay';
-import { bubbleOf, expectedRank, kanBars, kanToShow, outlookSeries, wallLeft } from '../src/lib/nagaLook';
+import { expectedRank, kanBars, kanToShow, outlookSeries, wallLeft } from '../src/lib/nagaLook';
 
 // 実際のNAGAレポート（東2局1本場）。end_type・game_rank・machi を持つ
 const report = JSON.parse(gunzipSync(readFileSync(new URL('./naga-report.json.gz', import.meta.url))).toString());
@@ -61,40 +61,6 @@ describe('表示：NAGA風の、山の残り枚数', () => {
   });
 });
 
-describe('表示：NAGA風の、NAGAの一言', () => {
-  const base = { calls: [], type: 0, typeName: 'ニシキ', callerName: (s: number) => `席${s}` };
-  const dec = (over: Partial<NagaDecision>): NagaDecision => ({ seat: 0, discardIndex: 0, real: '1m', pred: ['1m'], realP: [0.95], top: [[{ tile: '1m', p: 0.95 }]], riichi: [null], ...over });
-  const frame = frames[0];
-  it('同じ打牌なら、選ぶ確率で言い方を変える', () => {
-    expect(bubbleOf({ ...base, frame, decision: dec({}) })).toMatchObject({ tile: '1m', tone: 'ok', text: expect.stringContaining('一択') });
-    expect(bubbleOf({ ...base, frame, decision: dec({ realP: [0.6] }) })?.text).toContain('同じ考え');
-    expect(bubbleOf({ ...base, frame, decision: dec({ realP: [0.3] }) })?.text).toContain('悩ましい');
-  });
-  it('違う打牌なら、AIの推奨と実際の打牌の確率を言い、損失悪手ならそう言う', () => {
-    const d = dec({ real: '9p', pred: ['9s'], realP: [0], top: [[{ tile: '9s', p: 0.96 }]] });
-    expect(bubbleOf({ ...base, frame, decision: d })).toMatchObject({ tile: '9s', tone: 'bad', text: 'ニシキなら9索（96%）。実際の9筒は0%で、悪手です。' });
-    const d2 = dec({ real: '9p', pred: ['9s'], realP: [0.3], top: [[{ tile: '9s', p: 0.6 }]] });
-    expect(bubbleOf({ ...base, frame, decision: d2 })).toMatchObject({ tone: 'ng', text: 'ニシキなら9索（60%）。実際の9筒は30%です。' });
-  });
-  it('立直の判断が違えば、立直のことを言う', () => {
-    expect(bubbleOf({ ...base, frame, decision: dec({ riichi: [0.8], realRiichi: false }) })?.text).toBe('ニシキなら立直します（80%）。');
-    expect(bubbleOf({ ...base, frame, decision: dec({ riichi: [0.2], realRiichi: true }) })?.text).toBe('ニシキならダマにします（立直 20%）。');
-  });
-  it('打牌の判断が無ければ鳴きの判断、それも無ければ何も言わない（誰が切ったかは言わない）', () => {
-    const call = { seat: 2, from: 0, discardIndex: 0, tile: '5m', opts: [{ skip: 0.2, pon: 0.8 }], real: 'skip' };
-    expect(bubbleOf({ ...base, frame, decision: undefined, calls: [call] })).toMatchObject({ tone: 'ng', text: '席2はスルーでした。ニシキならポン（80%）です。' });
-    expect(bubbleOf({ ...base, frame, decision: undefined })).toBeNull();
-    expect(bubbleOf({ ...base, frame: frames[frames.length - 1], decision: undefined })).toBeNull();
-  });
-  it('槓をせずに切ったが、AIは槓をするなら、槓と、槓をしないときの打牌を言う', () => {
-    const d = dec({ real: '9p', pred: ['E'], realP: [0.1], kan: [{ skip: 0.02, ankan: 0.98 }], realKan: 'skip' });
-    expect(bubbleOf({ ...base, frame, decision: d })).toMatchObject({ tone: 'ng', text: 'ニシキなら暗槓（98%）。槓をしないなら東を切ります。' });
-    // 槓をしないのが推奨なら、いつもの打牌の一言
-    const d2 = dec({ kan: [{ skip: 0.9, ankan: 0.1 }], realKan: 'skip' });
-    expect(bubbleOf({ ...base, frame, decision: d2 })?.tone).toBe('ok');
-  });
-});
-
 describe('表示：NAGA風の、槓の棒', () => {
   it('暗槓・加槓だけを棒にする（しないは出さない）', () => {
     expect(kanBars({ skip: 0.01, ankan: 0.99 })).toEqual([{ key: 'ankan', p: 0.99 }]);
@@ -106,5 +72,13 @@ describe('表示：NAGA風の、槓の棒', () => {
     expect(kanToShow({ kan, realKan: 'ankan' }, 0, true)).toEqual({ skip: 0, ankan: 1 });
     expect(kanToShow({ kan, realKan: 'ankan' }, 0, false)).toBeNull();
     expect(kanToShow(undefined, 0, false)).toBeNull();
+  });
+});
+
+describe('AIの名前の出し方', () => {
+  it('jandemy の中で解析したものは「・jandemy」の代わりに小さな印を付ける', async () => {
+    const { aiName, LOCAL_MARK } = await import('../src/lib/aiName');
+    expect(aiName('Miai C（ラス回避）・jandemy')).toBe(`Miai C（ラス回避）${LOCAL_MARK}`);
+    expect(aiName('ニシキ')).toBe('ニシキ');
   });
 });

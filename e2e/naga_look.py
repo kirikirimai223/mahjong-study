@@ -1,4 +1,4 @@
-# 振り返りの「表示：NAGA風」：上の得点ボード（局・4家・聴牌率）、手牌の上の推奨度と下の危険度の棒、NAGAの一言、
+# 振り返りの「表示：NAGA風」：卓の下の得点ボード（局・4家・聴牌率）、手牌の上の推奨度と下の危険度の棒、
 # 終局・順位の見込みと待ち、局面の切り替えの終局の見込みのグラフ、自動で送るボタン
 # （レポートは test/naga-report.json.gz、/api/naga-report は偽装。Bさん（南家）の1打目はニシキと違う打牌）
 import asyncio, sys, os, json, gzip
@@ -37,9 +37,10 @@ async def main():
         out['danger'] = await pg.locator('.rtable .r-hand.naga-look .r-ht').first.locator('.r-danger i').count() == 3
         up = await pg.eval_on_selector('.rtable .r-hand.naga-look .r-ht', 'e => [e.querySelector(".r-bar").getBoundingClientRect().bottom, e.querySelector(".tile").getBoundingClientRect().top]')
         out['above'] = up[0] <= up[1] + 1
-        # NAGAの一言：違う打牌なので、ニシキの推奨を言う
-        bub = await pg.inner_text('.nl-bubble')
-        out['bubble'] = 'ニシキなら9索' in bub and '実際の9筒' in bub
+        # NAGAの一言は出さない（欄が大きすぎるので、なくした）
+        out['no_bubble'] = await pg.locator('.nl-bubble').count() == 0
+        # 得点ボードは卓の下
+        out['hud_below'] = await pg.eval_on_selector('.rv-stage', 'e => e.querySelector(".rtable").getBoundingClientRect().bottom <= e.querySelector(".nl-hud").getBoundingClientRect().top + 1')
         # 状況：手前の家（Bさん）の終局・順位の見込み・待ち
         sit = await pg.inner_text('.nl-sit')
         out['situation'] = 'Bさんの見込み' in sit and '和了' in sit and '流局' in sit and '位' in sit and '待ち' in sit

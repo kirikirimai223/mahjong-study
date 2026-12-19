@@ -1,5 +1,6 @@
 // プレイヤー画面の「弱点レポート」と「雀風」：場面ごとの悪手率（みんなの平均の線つき）、いちばんの課題と代表的な悪手、
 // 次の対局で意識すること、4つの軸の雀風
+import { aiName } from '../lib/aiName';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { roundLabelOf } from '../lib/data';
@@ -36,8 +37,8 @@ export function PlayerWeakness({ data, who, players }: { data: WeaknessData; who
           <div className="row between">
             <span className="quiet small">AIのタイプ</span>
             {types.length > 1
-              ? <select value={t.type} onChange={(e) => setPicked(e.target.value)} aria-label="AIのタイプ">{types.map((x) => <option key={x.type} value={x.type}>{x.type}</option>)}</select>
-              : <b>{t.type}</b>}
+              ? <select value={t.type} onChange={(e) => setPicked(e.target.value)} aria-label="AIのタイプ">{types.map((x) => <option key={x.type} value={x.type}>{aiName(x.type)}</option>)}</select>
+              : <b>{aiName(t.type)}</b>}
           </div>
           <div className="weak-kpi">
             <div><small className="quiet">悪手率</small><b>{pct(rate(t.all))}</b><small className="quiet">{t.all.bad}/{t.all.n} 判断</small></div>
@@ -81,7 +82,7 @@ export function PlayerWeakness({ data, who, players }: { data: WeaknessData; who
       <h3>雀風</h3>
       <section className="weak stack">
         {styleAxes(entry, group, t?.type ?? null).map((a) => <Axis key={a.id} a={a} />)}
-        {near && <p className="small">いちばんよく一致したAIのタイプは <b>{near.type}</b>（一致率 {pct(near.match / near.all.n)}）です。</p>}
+        {near && <p className="small">いちばんよく一致したAIのタイプは <b>{aiName(near.type)}</b>（一致率 {pct(near.match / near.all.n)}）です。</p>}
         <p className="quiet small">
           ●がこの人、縦の線がほかのメンバーの平均です。押し引き：他家の立直のあと（自分は立直していないとき）に、現物でない牌を切った割合。
           手の進め方：鳴いた局の割合。聴牌したら：立直できる局面になった局のうち、立直した局の割合（解析した局だけ）。AIとの近さ：選んだタイプとの一致率。

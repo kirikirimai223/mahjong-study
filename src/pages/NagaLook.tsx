@@ -1,10 +1,10 @@
-// 振り返りの「表示：NAGA風」：NAGAの解析画面のように、卓の下に局と4家の得点ボード（聴牌率の棒）とNAGAの一言、
+// 振り返りの「表示：NAGA風」：NAGAの解析画面のように、卓の下に局と4家の得点ボード（聴牌率の棒）、
 // 終局・順位の見込みと待ちを出す（卓の手牌の棒は ReviewTable、終局の見込みのグラフは ReviewNav）
 import type { ReactNode } from 'react';
 import type { ReplayFrame } from '../core/replay';
 import { Tile } from '../lib/tiles';
 import { mjaiTile, type NagaOther, type NagaOutlook } from '../lib/naga';
-import { END_KINDS, RANK_COLORS, REL_NAME, SEAT_COLORS, expectedRank, type Bubble } from '../lib/nagaLook';
+import { END_KINDS, RANK_COLORS, REL_NAME, SEAT_COLORS, expectedRank } from '../lib/nagaLook';
 import type { TableSetup } from './ReviewTable';
 
 const KYOKU = ['東一局', '東二局', '東三局', '東四局', '南一局', '南二局', '南三局', '南四局', '西一局', '西二局', '西三局', '西四局'];
@@ -49,17 +49,6 @@ export function NagaHud({ setup, frame, names, view, others, left }: {
           </div>
         );
       })}
-    </div>
-  );
-}
-
-/** NAGAの一言（吹き出し）。name は選んでいるAI（タイプ）の名前 */
-export function NagaBubble({ bubble, name }: { bubble: Bubble; name: string }) {
-  const t = bubble.tile ? mjaiTile(bubble.tile) : null;
-  return (
-    <div className={`nl-bubble ${bubble.tone}`}>
-      <span className="nl-who">{name}</span>
-      <p>{bubble.pre}{t != null && <Tile t={t} />}{bubble.text}</p>
     </div>
   );
 }
