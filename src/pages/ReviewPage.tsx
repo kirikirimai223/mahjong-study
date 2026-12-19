@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { parseTenhou } from '../core/tenhou';
 import { replayFrames, type ReplayFrame } from '../core/replay';
+import { findFrame, frameKey, withKanSteps, type ReviewFrame } from '../lib/kanStep';
 import { errorText, supabase, type Member, type StudySession } from '../lib/supabase';
 import { useMember } from '../lib/auth';
 import { roundLabelOf, type RoundRow } from '../lib/data';
@@ -19,7 +20,7 @@ import { IconBack, IconDown, IconGrip, IconUp } from '../components/icons';
 import { dropIndex, reorderTypes } from '../lib/aiOrder';
 import { MiaiPanel } from './MiaiLook';
 import { shownDoraCount } from '../lib/doraShown';
-import { isBlankTap } from '../lib/miaiLook';
+import { evText, isBlankTap, kanChoices, lossText as evLossText } from '../lib/miaiLook';
 
 type Position = { id: string; seat: number; discard_index: number; conclusion: string; conclusion_by: string | null; updated_at: string };
 type Comment = { id: string; position_id: string | null; author_id: string; speaker: string; body: string; tags: string[]; created_at: string };
@@ -173,7 +174,7 @@ export function ReviewPage() {
     if (!round?.tenhou_json) return null;
     try {
       const log = parseTenhou(JSON.stringify(round.tenhou_json));
-      return { log, frames: replayFrames(log) };
+      return { log, frames: withKanSteps(replayFrames(log)) };
     } catch (e) { return { error: (e as Error).message }; }
   }, [round]);
 
@@ -188,15 +189,15 @@ export function ReviewPage() {
     for (const c of naga?.kyoku.calls ?? []) { const k = posKey(c.from, c.discardIndex); map.set(k, [...(map.get(k) ?? []), c]); }
     return map;
   }, [naga]);
-  const frames = replay && 'frames' in replay ? replay.frames! : [];
+  const frames: ReviewFrame[] = replay && 'frames' in replay ? replay.frames! : [];
   // 1人に絞ったときは、その家の打牌に加えて、その家が鳴ける（鳴き・ロンの判断がある）ほかの家の打牌でも止まる
-  const callFor = (f: ReplayFrame, seat: number) => !f.end && (callsOf.get(posKey(f.seat, f.discardIndex)) ?? []).some((c) => c.seat === seat);
+  const callFor = (f: ReviewFrame, seat: number) => !f.end && !f.kanStep && (callsOf.get(posKey(f.seat, f.discardIndex)) ?? []).some((c) => c.seat === seat);
   // 「自分」の判断がある局面（自分の打牌と、自分が鳴ける打牌）。全員のときはすべての局面
   const shown = frames.map((f, i) => ({ f, i })).filter(({ f }) => seatFilter === 'all' || !!f.end || f.seat === seatFilter || callFor(f, seatFilter));
   // 局面は URL の ?p=家-何打目 で持つ（その局面へのリンクを共有できる）
   const indexOf = (q: string | null) => {
     if (q === 'end') return Math.max(0, frames.length - 1);
-    if (q) { const [s, d] = q.split('-').map(Number); const i = frames.findIndex((f) => f.seat === s && f.discardIndex === d); if (i >= 0) return i; }
+    if (q) { const i = findFrame(frames, q); if (i >= 0) return i; }
     return shown[0]?.i ?? 0;
   };
   // 読み込み中は前の局の局面のまま（URL はもう次の局を指している）
@@ -204,7 +205,7 @@ export function ReviewPage() {
   const curIndex = loading ? Math.min(lastIndex.current, Math.max(0, frames.length - 1)) : indexOf(params.get('p'));
   lastIndex.current = curIndex;
   const cur = frames[curIndex];
-  const go = (i: number) => { const f = frames[i]; if (f && !loading) setParams({ p: posKey(f.seat, f.discardIndex) }, { replace: true }); };
+  const go = (i: number) => { const f = frames[i]; if (f && !loading) setParams({ p: frameKey(f) }, { replace: true }); };
 
   const commentCount = useMemo(() => {
     const byPos = new Map<string, number>();
@@ -250,8 +251,14 @@ export function ReviewPage() {
   const marks: Mark[] = naga ? frames.flatMap((f, i): Mark[] => {
     if (f.end) return [];
     const d = nagaOf.get(posKey(f.seat, f.discardIndex));
+    // 槓の直前の局面：槓の判断が違ったとき
+    if (f.kanStep) {
+      const k = d?.kan?.[nagaType];
+      return d && k && (seatFilter === 'all' || f.seat === seatFilter) && bestOf(k) !== (d.realKan ?? 'skip') ? [{ i, kind: '槓', p: k[d.realKan ?? 'skip'] ?? 0 }] : [];
+    }
     if (d && (seatFilter === 'all' || f.seat === seatFilter)) {
-      const miss = decisionMisses(d, nagaType);
+      // 槓の判断は、槓の直前の局面の印にする（槓をしなかったときは、この打牌の局面）
+      const miss = decisionMisses(d, nagaType).filter((x) => x !== '槓' || !d.realKan || d.realKan === 'skip');
       if (miss.length) {
         const p = miss.includes('打牌') ? d.realP[nagaType] : miss.includes('立直') ? (d.realRiichi ? d.riichi[nagaType] : 1 - (d.riichi[nagaType] ?? 0)) : d.realP[nagaType];
         return [{ i, kind: '打', p: markP(p, d.loss?.[nagaType], decisionBad(d, nagaType)) }];
@@ -293,8 +300,8 @@ export function ReviewPage() {
   const setup = replay && 'log' in replay ? replay.log!.setup : null;
   const titleNode = cur && setup ? (
               <div className="rv-title">
-                <b>{cur.end ? endTitle(cur, names) : `${WIND[(cur.seat - setup.kyoku % 4 + 4) % 4]}家 ${names[cur.seat]}・${cur.discardIndex + 1}打目`}</b>
-                <small className="quiet">{cur.end ? cur.end.points : cur.riichi ? '立直宣言' : cur.tsumogiri ? 'ツモ切り' : '手出し'}{seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter) ? `・${names[seatFilter]}の鳴き判断` : ''}</small>
+                <b>{cur.end ? endTitle(cur, names) : `${WIND[(cur.seat - setup.kyoku % 4 + 4) % 4]}家 ${names[cur.seat]}・${cur.kanStep ? '槓の判断' : `${cur.discardIndex + 1}打目`}`}</b>
+                <small className="quiet">{cur.end ? cur.end.points : cur.kanStep ? `${ACTION_NAME[cur.kanStep]}する前` : cur.riichi ? '立直宣言' : cur.tsumogiri ? 'ツモ切り' : '手出し'}{seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter) ? `・${names[seatFilter]}の鳴き判断` : ''}</small>
               </div>
   ) : null;
   const optsNode = (
@@ -338,7 +345,7 @@ export function ReviewPage() {
             const dora = rs.doraIndicators.slice(0, shownDoraCount(frames, curIndex, rs.doraIndicators.length, afterDiscard));
             return (
               <ReviewTable frame={cur} names={names} setup={{ ...rs, doraIndicators: dora }} randomized={round!.randomized_seats}
-                view={viewOf(cur)} naga={nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
+                view={viewOf(cur)} naga={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
                 others={nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others}
                 afterDiscard={afterDiscard} />
             );
@@ -349,7 +356,7 @@ export function ReviewPage() {
             const decision = seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex));
             const panel = (
             <NagaPanel head={titleNode} naga={naga} frame={cur} decision={decision} type={nagaType} setType={chooseType}
-              showHand={viewOf(cur) !== cur.seat} calls={(callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter)}
+              showHand={viewOf(cur) !== cur.seat} calls={cur.kanStep ? [] : (callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter)}
               names={names} order={typeOrder} setOrder={chooseOrder} />
             );
             return look === 'miai'
@@ -375,7 +382,7 @@ export function ReviewPage() {
           {commentCount.size > 0 && (
             <div className="chips">
               <small className="quiet">話した局面：</small>
-              {frames.map((f, i) => ({ f, i })).filter(({ f }) => commentCount.has(posKey(f.seat, f.discardIndex))).map(({ f, i }) => (
+              {frames.map((f, i) => ({ f, i })).filter(({ f }) => !f.kanStep && commentCount.has(posKey(f.seat, f.discardIndex))).map(({ f, i }) => (
                 <button key={i} className={`chip ${i === curIndex ? 'on' : ''}`} onClick={() => go(i)}>
                   {names[f.seat]} {f.discardIndex + 1}打目{commentCount.get(posKey(f.seat, f.discardIndex)) ? `（${commentCount.get(posKey(f.seat, f.discardIndex))}）` : ''}
                 </button>
@@ -434,7 +441,7 @@ function MTile({ p, cls = 'sm' }: { p: string | null; cls?: string }) {
 /** NAGAの推奨と実際の打牌を並べる（卓と一緒に1画面に収まるよう、タイプごとに1行）。違う打牌の局面へも飛べる */
 function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls, names, order, setOrder }: {
   head: ReactNode;
-  naga: StoredNaga; frame: ReplayFrame; decision: NagaDecision | undefined; type: number; setType: (n: number) => void; showHand: boolean;
+  naga: StoredNaga; frame: ReviewFrame; decision: NagaDecision | undefined; type: number; setType: (n: number) => void; showHand: boolean;
   calls: NagaCall[]; names: string[]; order: string[]; setOrder: (o: string[]) => void;
 }) {
   // タイプを、選んだ並び順で上から並べる（ti はレポートの中の番号のまま）
@@ -451,13 +458,16 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
   useEffect(() => { bodyRef.current?.scrollTo({ top: 0 }); }, [bodyKey]);
   const hasRiichi = !!decision && decision.riichi.some((r) => r != null);
   const hasKan = !!decision?.kan?.some((k) => k);
+  // 槓の直前の局面では槓の判断だけ。槓をした打牌の局面では、槓の判断は出さない（槓の直前の局面にある）
+  const kanStep = !!frame.kanStep;
+  const kanDone = !!decision?.realKan && decision.realKan !== 'skip';
   const opts = (o: Record<string, number> | null) => (o ? Object.entries(o).filter(([, p]) => p >= 0.005).sort((a, b) => b[1] - a[1]) : []);
   return (
     <div className="card naga compact" data-kyoku={`${naga.kyoku.kyoku}-${naga.kyoku.honba}`}>
       <div className="naga-head">
         {head}
         {decision && calls.length > 0 && <button className="to-calls" onClick={() => callsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>鳴き判断↓</button>}
-        {decision?.others && !frame.end && calls.length === 0 && <button className="to-calls" onClick={() => riskRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>危険度↓</button>}
+        {decision?.others && !frame.end && !kanStep && calls.length === 0 && <button className="to-calls" onClick={() => riskRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>危険度↓</button>}
         <select value={type} onChange={(e) => setType(Number(e.target.value))} aria-label="基準のタイプ">
           {rowsOf((t, i) => <option key={i} value={i}>基準：{t}</option>)}
         </select>
@@ -465,8 +475,8 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
       </div>
       <div className={`naga-body ${sorting ? 'sorting' : ''}`} ref={bodyRef} style={{ ['--types' as string]: naga.types.length }}>
       {sorting ? <AiOrderList names={idx.map((ti) => naga.types[ti])} onMove={move} /> : <>
-      {decision && !frame.end && showHand && <NagaHand s={frame.seats[frame.seat]} naga={decision} nagaType={type} cutTile={frame.tile} />}
-      {decision ? (
+      {decision && !frame.end && !kanStep && showHand && <NagaHand s={frame.seats[frame.seat]} naga={decision} nagaType={type} cutTile={frame.tile} />}
+      {kanStep ? (hasKan ? null : <p className="quiet small">この槓にはAIの評価がありません</p>) : decision ? (
         <div className="naga-rows">
           {rowsOf((t, ti) => {
             const miss = decisionMisses(decision, ti);
@@ -492,7 +502,7 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
           {decision.loss?.some(Boolean) && <small className="quiet loss-note">−の数字は予測損失（第一候補より損をする見込み）。悪手＝損失悪手</small>}
         </div>
       ) : calls.length > 0 ? null : <p className="quiet small">{frame.end ? '局の終わりです' : 'この打牌にはAIの評価がありません（解析していない家か、打牌が1つしか選べない局面など）'}</p>}
-      {decision && hasRiichi && (
+      {decision && hasRiichi && !kanStep && (
         <div className="naga-sub">
           <div className="sub-head"><b>立直判断</b><span>実際：{decision.realRiichi ? '立直した' : '立直しない'}</span></div>
           {rowsOf((t, ti) => {
@@ -503,18 +513,29 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
           })}
         </div>
       )}
-      {decision && hasKan && (
+      {decision && hasKan && (kanStep || !kanDone) && (
         <div className="naga-sub">
           <div className="sub-head"><b>槓の判断</b><span>実際：{ACTION_NAME[decision.realKan ?? 'skip']}</span></div>
           {rowsOf((t, ti) => {
             const k = decision.kan?.[ti];
             if (!k) return null;
             const ok = bestOf(k) === (decision.realKan ?? 'skip');
-            return <div key={ti} className={`naga-row sub ${ti === type ? 'base' : ''}`} onClick={() => setType(ti)}><span className="nm">{shortType(t)}</span><span className={`mark ${ok ? 'ok' : 'ng'}`}>{ok ? '一致' : '違う'}</span><span>{opts(k).map(([a, p]) => `${ACTION_NAME[a] ?? a} ${pct(p)}`).join('・')}</span><span /></div>;
+            const km = decision.kanMiai?.[ti];
+            // Miai の詳しい評価があれば、加槓・打牌それぞれの確率と期待値（E[V]）。第一候補との差は ▲
+            const body = km
+              ? <span className="kan-evs">{kanChoices(km).map((c) => (
+                <span key={c.key} className={`cand ${c.key === km.real ? 'is-real' : ''}`}>
+                  {mjaiTile(c.key) != null ? <>打<MTile p={c.key} /></> : ACTION_NAME[c.key] ?? c.key} {pct(c.p)}
+                  {c.ev != null && <small className={`kan-ev ${c.loss != null && c.loss < -0.05 ? 'loss' : ''}`}>{c.loss != null && c.loss < -0.05 ? evLossText(c.loss) : evText(c.ev)}</small>}
+                </span>
+              ))}</span>
+              : <span>{opts(k).map(([a, p]) => `${ACTION_NAME[a] ?? a} ${pct(p)}`).join('・')}</span>;
+            return <div key={ti} className={`naga-row sub ${ti === type ? 'base' : ''}`} onClick={() => setType(ti)}><span className="nm">{shortType(t)}</span><span className={`mark ${ok ? 'ok' : 'ng'}`}>{ok ? '一致' : '違う'}</span>{body}<span /></div>;
           })}
+          {decision.kanMiai?.some(Boolean) && <small className="quiet loss-note">数字はMiaiの期待値（E[V]、pt）。▲は第一候補より損をする見込み</small>}
         </div>
       )}
-      {decision?.others && !frame.end && (
+      {decision?.others && !frame.end && !kanStep && (
         <OthersRisk ref={riskRef} others={decision.others} actor={decision.seat} names={names}
           hand={[...frame.seats[frame.seat].hand, ...(frame.seats[frame.seat].drawn !== undefined ? [frame.seats[frame.seat].drawn!] : [])]} />
       )}

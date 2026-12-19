@@ -55,6 +55,8 @@ export type NagaDecision = {
   others?: NagaOther[];
   /** タイプごとの、Miai の詳しい評価（期待値・和了率・放銃率）。Miai のタイプで、2026年12月18日より後に取り込んだものだけ */
   miai?: (MiaiEval | null)[];
+  /** タイプごとの、この打牌の前にした槓（ツモってきた牌での加槓・暗槓）の判断の Miai の詳しい評価。槓をした局面で、Miai のタイプだけ */
+  kanMiai?: (MiaiEval | null)[];
 };
 /**
  * Miai の詳しい評価（Miai風の解析画面で使う）。選択肢の名前は、打牌なら牌（赤五は普通の五）、立直は reach、ほかは hora・ankan など
@@ -460,6 +462,7 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       if (d.lossDist || base.lossDist) base.lossDist = pad(d.lossDist, null, off, len, cur ? base.lossDist : undefined);
       if (d.rawP || base.rawP) base.rawP = pad(d.rawP, null, off, len, cur ? base.rawP : undefined);
       if (d.miai || base.miai) base.miai = pad(d.miai, null, off, len, cur ? base.miai : undefined);
+      if (d.kanMiai || base.kanMiai) base.kanMiai = pad(d.kanMiai, null, off, len, cur ? base.kanMiai : undefined);
       if (d.realRiichi) base.realRiichi = true;
       if (d.others && !base.others) base.others = d.others;
       if (d.realKan && d.realKan !== 'skip') base.realKan = d.realKan; else base.realKan ??= d.realKan;
@@ -484,6 +487,7 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       if (d.lossDist) d.lossDist[i] ??= null;
       if (d.rawP) d.rawP[i] ??= null;
       if (d.miai) d.miai[i] ??= null;
+      if (d.kanMiai) d.kanMiai[i] ??= null;
     }
     if (!d.kan!.some(Boolean)) delete d.kan;
   }

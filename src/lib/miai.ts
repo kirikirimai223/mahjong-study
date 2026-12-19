@@ -147,7 +147,7 @@ export function extractMiai(res: MiaiResult): NagaSummary {
     } else if (e.type === 'ankan' || e.type === 'kakan') {
       if (d && who !== a) { /* 搶槓の判断は使わない */ } else { kanD = pending; pending = d && who === a ? d : null; }
     } else if (e.type === 'dahai') {
-      if (pending || after) kk.decisions.push(toDecision(a, count[a], e, pending ?? after!, pending ? after : null, kanD, evalOf(a, pending ?? after!)));
+      if (pending || after) kk.decisions.push(toDecision(a, count[a], e, pending ?? after!, pending ? after : null, kanD, evalOf(a, pending ?? after!), kanD ? evalOf(a, kanD) : null));
       pending = after = kanD = null;
       // ほかの家の打牌に対する、鳴き・ロンの判断
       if (d && who != null && who !== a) kk.calls!.push(toCall(who, a, count[a], e.pai ?? '', d));
@@ -204,7 +204,7 @@ export function miaiEval(d: Decision, risk: TileRisk | undefined, seat: number, 
   return out;
 }
 
-function toDecision(seat: number, discardIndex: number, m: Ev, d: Decision, after: Decision | null, kanD: Decision | null, mi: MiaiEval | null = null): NagaDecision {
+function toDecision(seat: number, discardIndex: number, m: Ev, d: Decision, after: Decision | null, kanD: Decision | null, mi: MiaiEval | null = null, kanMi: MiaiEval | null = null): NagaDecision {
   const real = m.pai ?? '';
   const dist = new Map<string, number>();
   const add = (p: string, v: number) => dist.set(plain(p), (dist.get(plain(p)) ?? 0) + v);
@@ -233,6 +233,7 @@ function toDecision(seat: number, discardIndex: number, m: Ev, d: Decision, afte
     realRiichi: playedType === 'reach',
   };
   if (mi) out.miai = [mi];
+  if (kanMi) out.kanMiai = [kanMi];
   const kanOf = (x: Decision) => {
     if (!x.options.some((o) => o.event.type === 'ankan' || o.event.type === 'kakan')) return null;
     const o: Record<string, number> = { skip: 0 };

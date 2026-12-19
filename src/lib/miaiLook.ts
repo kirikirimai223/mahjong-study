@@ -72,3 +72,13 @@ export function isBlankTap(target: { closest(sel: string): unknown } | null, sel
   if (!target || selecting) return false;
   return !target.closest(NOT_BLANK) && !!target.closest('.rtable, .miai-look');
 }
+
+/** 槓の判断の行（いつもの表示）：選ぶ確率が高い順に3つまで（0.5%未満は出さない。実際の手は必ず入れる）。loss は第一候補との期待値の差 */
+export function kanChoices(m: MiaiEval, n = 3): { key: string; p: number; ev: number | null; loss: number | null }[] {
+  const keys = Object.keys(m.p).sort((a, b) => (m.p[b] ?? 0) - (m.p[a] ?? 0)).filter((k) => (m.p[k] ?? 0) >= 0.005 || k === m.real);
+  const top = m.ev[m.pick];
+  return keepReal(keys, n, m.real).map((key) => {
+    const ev = m.ev[key] ?? null;
+    return { key, p: m.p[key] ?? 0, ev, loss: ev != null && top != null && key !== m.pick ? ev - top : null };
+  });
+}

@@ -1,7 +1,7 @@
 // Miai風の解析画面：AIの第一候補と実際の打牌を並べたカード、守備（放銃率）と攻撃（和了率）の表
 // 振り返り画面の「表示：Miai風」で、いつもの評価欄の代わりに出す
 import { useState, type ReactNode } from 'react';
-import type { ReplayFrame } from '../core/replay';
+import type { ReviewFrame } from '../lib/kanStep';
 import { Tile } from '../lib/tiles';
 import { MIAI_POINTS, decisionMisses, mjaiTile, type MiaiEval, type NagaDecision } from '../lib/naga';
 import { addCols, attackRows, cardZoom, defenceRows, evText, lossText, miaiType, rate, sum, type Zoom } from '../lib/miaiLook';
@@ -34,28 +34,32 @@ function Bars({ v, max }: { v: number[]; max: number }) {
 }
 
 export function MiaiPanel({ head, naga, frame, decision, type, setType, fallback }: {
-  head: ReactNode; naga: StoredNaga; frame: ReplayFrame; decision: NagaDecision | undefined;
+  head: ReactNode; naga: StoredNaga; frame: ReviewFrame; decision: NagaDecision | undefined;
   type: number; setType: (n: number) => void;
   /** 打牌の判断が無い局面（鳴きの判断・局の終わりなど）では、いつもの評価欄を出す */
   fallback: ReactNode;
 }) {
   // 開いた内訳は、その局面のあいだだけ（局面が変わったら閉じる）
-  const posKey = `${frame.seat}-${frame.discardIndex}-${!!frame.end}`;
+  const posKey = `${frame.seat}-${frame.discardIndex}-${!!frame.end}-${frame.kanStep ?? ''}`;
   const [opened, setOpened] = useState<{ at: string; z: Zoom | null }>({ at: posKey, z: null });
   const zoom = opened.at === posKey ? opened.z : null;
   const setZoom = (z: Zoom | null) => setOpened({ at: posKey, z });
   if (!decision || frame.end) return <>{fallback}</>;
   const mt = miaiType(decision, type);
-  const m = mt >= 0 ? decision.miai![mt] : null;
+  // 槓の直前の局面（ツモってきた牌で加槓・暗槓する前）では、その槓の判断。Miai の詳しい評価が無ければいつもの欄
+  const onKan = !!frame.kanStep;
+  const kanM = mt >= 0 ? decision.kanMiai?.[mt] ?? null : null;
+  if (onKan && !kanM) return <>{fallback}</>;
+  const m = onKan ? kanM : mt >= 0 ? decision.miai![mt] : null;
   const ct = m ? mt : type;
   const name = shortType(naga.types[ct] ?? '');
   const pick = m ? m.pick : (decision.pred[ct] ?? '').replace(/r$/, '');
   const real = m ? m.real : decision.realRiichi ? 'reach' : decision.real.replace(/r$/, '');
   const ok = m ? m.pick === m.real : decisionMisses(decision, ct).length === 0;
-  const bad = !!decision.loss?.[ct]?.bad;
+  const bad = !onKan && !!decision.loss?.[ct]?.bad;
   const ev = m?.ev[pick];
   const loss = m && m.ev[real] != null && ev != null ? m.ev[real] - ev : null;
-  const how = frame.tsumogiri ? 'ツモ切り' : '手出し';
+  const how = onKan ? '' : frame.tsumogiri ? 'ツモ切り' : '手出し';
   // カードを押すと、その手の放銃率・和了率（守備と攻撃の表の合計）を開く。もう一度押すと閉じる
   const hasTables = !!m && (Object.keys(m.def).length > 0 || Object.keys(m.atk).length > 0);
   const side = (label: string, k: string, note: ReactNode, sub: string, cls: string) => {
