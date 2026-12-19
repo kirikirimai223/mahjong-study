@@ -2,6 +2,12 @@
 
 麻雀勉強会の支援アプリ。React 19 + Vite + TypeScript、DB は Supabase、配信は Vercel（main が本番）。構成は README.md。
 
+## これまでの経緯を知りたいとき
+
+- 今の状態・答え待ち・未着手の案：`project-status.md`（先に読む）
+- 機能ごとの経緯と作りのメモ：`docs/handoff/README.md` の索引から、触る機能のものだけ読む（例：NAGA風は `memory/naga-look.md`、Miai は `memory/miai-engine.md`・`memory/miai-look.md`、色や文字は `memory/design.md`）
+- どれも書いた時点の写し。食い違うときは、今のコードとこのファイルを正とする
+
 ## issue を実装するとき
 
 - 1つの issue だけを直す。ついでの改善や、頼まれていないリファクタはしない
