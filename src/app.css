@@ -1193,7 +1193,7 @@ body:has(.tabbar) .players .merge-bar { bottom:calc(84px + env(safe-area-inset-b
 .wi-t.changed, .wi-t.on { z-index:1; }
 /* ドラ表示牌は真ん中のボタンの上に重ねる（4隅は面子の置き場所） */
 .wi-board .wi-center { padding-bottom:9cqw; }
-.wi-dora { position:absolute; left:50%; top:51cqw; transform:translateX(-50%); display:flex; gap:.5cqw; }
+.wi-dora { position:absolute; z-index:3; left:50%; top:51cqw; transform:translateX(-50%); display:flex; gap:.5cqw; }
 .wi-dora .tile { --tw:4.6cqw; }
 .wi-melds { position:absolute; right:1cqw; bottom:1cqw; width:31cqw; display:flex; flex-wrap:wrap-reverse; justify-content:flex-end; gap:.6cqw; }
 .wi-melds .r-meld { margin:0; }

@@ -5,7 +5,7 @@ import { MikiriClient } from '../vendor/mikiri/index';
 import { eastOnlyOf, seatRoundEvents, stepsToSummary, wantsOutcome, type MiaiBot, type MjaiEvent, type StepResult } from './mikiri';
 import { emitMiaiAttached, getMiaiJob, jobTasks, loadMiaiPlan, planWithout, saveMiaiPlan, setMiaiJob, taskKey, type MiaiPlan, type MiaiTask } from './miaiJob';
 
-/** 四麻のモデル（Miai 2612）。置き場所は VITE_MIAI_MODEL_URL で変えられる（ブラウザから読めるよう CORS が要る） */
+/** 四麻のモデル（Miai 2612）。置き場所は VITE_MIAI_MODEL_URL で変えられる（ブラウザから読めるよう CORS が要る）。モデルを替えたら whatIfStore の KEY も上げる */
 export const MIAI_MODEL = {
   url: (import.meta.env.VITE_MIAI_MODEL_URL as string | undefined) || '/mikiri/models/riichi-4p-2612.safetensors',
   sha256: '00c647edef44bccef45b5df36ee5f2181fc6070bd26253968461dcb3892bae04',
