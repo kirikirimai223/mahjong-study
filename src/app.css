@@ -661,6 +661,33 @@ main.quiz { display:flex; flex-direction:column; gap:10px; padding-top:14px; }
 .quiz-main.off { background:var(--surface); border-color:var(--line); color:var(--ink3); box-shadow:none; opacity:1; }
 .quiz-sub { font-size:13px; }
 .quiz-done { display:flex; flex-direction:column; gap:10px; margin-top:20px; }
+.quiz-tabs { display:flex; gap:4px; background:var(--bg2); border-radius:10px; padding:3px; }
+.quiz-tabs a { flex:1; text-align:center; padding:7px 4px; border-radius:8px; font-size:13px; font-weight:700; color:var(--ink2); text-decoration:none; }
+.quiz-tabs a.active { background:var(--surface2); color:var(--ink); }
+/* デュプリケート練習 */
+.dup-filter { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center; }
+.dup-filter label { display:flex; flex-direction:row; align-items:center; gap:6px; margin:0; }
+.dup-filter input { width:auto; }
+.dup-list, .dup-steps { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.dup-item { display:flex; align-items:center; gap:10px; color:var(--ink); text-decoration:none; }
+.dup-item .grow { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.dup-item > small { flex:none; }
+.dup-play p { margin:0; }
+.dup-play .rtable { margin:0 auto; }
+.dup-play .quiz-hand { padding-top:14px; }
+.dup-riichi { min-height:34px; display:flex; justify-content:center; }
+.dup-board { width:100%; border-collapse:collapse; font-size:13px; margin-bottom:6px; }
+.dup-board th, .dup-board td { padding:6px 4px; border-bottom:1px solid var(--line); text-align:right; }
+.dup-board th:first-child { text-align:left; overflow-wrap:anywhere; }
+.dup-board tbody th { font-weight:normal; }
+.dup-board tr.me th, .dup-board tr.me td { font-weight:700; color:var(--accent); }
+.dup-steps .card { display:flex; flex-direction:column; gap:8px; }
+.dup-steps .card.ng { border-color:color-mix(in srgb, var(--sub) 50%, transparent); }
+.dup-steps em { margin-left:8px; font-style:normal; font-size:11px; color:var(--sub); }
+.dup-picks { display:flex; flex-wrap:wrap; gap:6px 12px; }
+.dup-picks > span { display:inline-flex; align-items:center; gap:4px; }
+.dup-picks small { color:var(--ink2); }
+.dup-picks .me small { color:var(--accent); font-weight:700; }
 
 /* ---------- 当日モード（テレビ・大きな画面） ---------- */
 .live { position:relative; min-height:100dvh; overflow:hidden; display:flex; flex-direction:column; gap:2.2vh; padding:3.4vh 3.6vw 3vh; font-size:clamp(14px, 1.25vw, 22px); }
