@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aiSite, kyokuDifficulty, seatDifficulty, stars } from '../src/lib/difficulty';
+import { aiSite, gameDifficulty, kyokuDifficulty, seatDifficulty, stars } from '../src/lib/difficulty';
 import type { NagaDecision, NagaKyoku } from '../src/lib/naga';
 
 /** 2タイプのAIの打牌。preds：タイプごとの1番手、p：1番手の推奨度 */
@@ -46,5 +46,33 @@ describe('局の難しさ', () => {
   });
   it('★の表示', () => {
     expect(stars(3)).toBe('★★★☆☆');
+  });
+});
+
+describe('半荘全体の難しさ', () => {
+  const ai = (decisions: NagaDecision[], sites = ['NAGA', 'Miai']) => ({ types: ['ニシキ', 'Miai'], kyoku: kyokuOf(decisions), sites });
+  const many = (seat: number, split: number, n: number) => Array.from({ length: n }, (_, i) => dec(seat, i, i < split ? ['1m', '2m'] : ['1m', '1m']));
+
+  it('2つ以上のAIにかけた局の打牌をまとめて★を付ける（1つのAIだけの局と、解析の無い局は数えない）', () => {
+    const g = gameDifficulty([
+      ai([...many(0, 1, 5), ...many(1, 3, 3)]),
+      ai([...many(0, 2, 5), ...many(1, 0, 3)]),
+      ai(many(0, 5, 5), ['NAGA']),
+      null,
+    ])!;
+    // 家0：3/10（30%）→ ★2。家1：3/6（50%）→ ★4。家2・3：打牌なし
+    expect(g.seats.map((d) => d && { n: d.n, split: d.split, level: d.level })).toEqual([
+      { n: 10, split: 3, level: 2 }, { n: 6, split: 3, level: 4 }, null, null,
+    ]);
+    // 4人まとめて：6/16（37.5%）→ ★3
+    expect(g.all).toEqual({ n: 16, split: 6, level: 3 });
+    expect([g.kyoku, g.total]).toEqual([2, 4]);
+  });
+  it('局ごとには打牌が少なくても、半荘でまとめて足りれば出す', () => {
+    const g = gameDifficulty([ai(many(0, 2, 2)), ai(many(0, 2, 2))])!;
+    expect(g.seats[0]).toEqual({ seat: 0, n: 4, split: 4, level: 5 });
+  });
+  it('2つ以上のAIにかけた局が無ければ出さない', () => {
+    expect(gameDifficulty([ai(many(0, 3, 6), ['NAGA']), null])).toBeNull();
   });
 });
