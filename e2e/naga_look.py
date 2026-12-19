@@ -44,7 +44,7 @@ async def main():
         # 見込み：卓の名前の下に、手前の家（Bさん）は和了・放銃、ほかの家は聴牌率を出す（下の大きな欄は出さない）。真ん中の局・本場は残る
         infos = await pg.eval_on_selector_all('.rtable .r-info', 'es => es.map(e => e.textContent)')
         cen = await pg.inner_text('.rtable .r-center')
-        out['situation'] = any('和' in x and '放' in x for x in infos) and sum('聴' in x for x in infos) == 3 and '本場' in cen and await pg.locator('.nl-sit').count() == 0
+        out['situation'] = any('和' in x and '放' in x and '横' in x and '流' in x for x in infos) and sum('聴' in x for x in infos) == 3 and '本場' in cen and await pg.locator('.nl-sit').count() == 0
         out['graph'] = await pg.locator('.rv-graph path').count() == 4
         # 自動で送る：再生で局面が進み、止めると止まる
         await pg.click('.rv-btns button.play'); await pg.wait_for_timeout(1300)
