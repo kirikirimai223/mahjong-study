@@ -15,7 +15,7 @@ import { useConfirm } from '../lib/useConfirm';
 import { ACTION_NAME, BAD_P, bestOf, callBad, callMiss, decisionBad, decisionMisses, matchStats, mergeNaga, mjaiTile, riskyTiles, type MatchStat, type NagaCall, type NagaDecision, type NagaLoss, type NagaOther } from '../lib/naga';
 import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
-import { NagaHud, NagaSituation } from './NagaLook';
+import { NagaHud } from './NagaLook';
 import { kanToShow, outlookSeries, wallLeft } from '../lib/nagaLook';
 import { NagaImport } from './SessionDetail';
 import { GameSummary } from './GameSummary';
@@ -367,7 +367,8 @@ export function ReviewPage() {
               <ReviewTable frame={cur} names={names} setup={{ ...rs, doraIndicators: dora }} randomized={round!.randomized_seats}
                 view={viewOf(cur)} naga={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
                 others={nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others}
-                afterDiscard={afterDiscard} nagaLook={nagaLook} kan={nagaLook ? kanToShow(nagaOf.get(posKey(cur.seat, cur.discardIndex)), nagaType, !!cur.kanStep) : undefined} />
+                afterDiscard={afterDiscard} nagaLook={nagaLook} kan={nagaLook ? kanToShow(nagaOf.get(posKey(cur.seat, cur.discardIndex)), nagaType, !!cur.kanStep) : undefined}
+                outlook={nagaLook ? (({ end, rank }) => ({ end: end?.[viewOf(cur)], rank: rank?.[viewOf(cur)] }))(nagaOf.get(posKey(cur.seat, cur.discardIndex))?.outlook ?? {}) : undefined} />
               {/* 得点ボード（4家の聴牌率）は卓のすぐ下に出す（上に出すと、局を開いたときヘッダーに隠れる） */}
               {nagaLook && <NagaHud setup={{ ...rs, doraIndicators: dora }} frame={cur} names={names} view={viewOf(cur)} left={wallLeft(cur.seats)}
                 others={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others} />}
@@ -385,10 +386,7 @@ export function ReviewPage() {
               names={names} order={typeOrder} setOrder={chooseOrder} />
             );
             if (look === 'miai') return <MiaiPanel head={titleNode} naga={naga} frame={cur} decision={decision} type={nagaType} setType={chooseType} fallback={panel} />;
-            // 手前の家の見込み（終局・順位・待ち）。局の終わりでは出さない
-            const sitSeat = viewOf(cur);
-            const outlook = cur.end ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))?.outlook;
-            return <>{outlook && <NagaSituation outlook={outlook} seat={sitSeat} name={names[sitSeat]} />}{panel}</>;
+            return panel;
           })() : <div className="card rv-top">{titleNode}</div>}
           </div>
           {cur.end && hasAi && ordered[ordered.length - 1]?.id === rid && (

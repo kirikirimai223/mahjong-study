@@ -12,8 +12,6 @@ export const END_KINDS = [
   { label: '横移動', color: '#ffe16b' },
   { label: '流局', color: '#8a93ad' },
 ];
-/** 順位の見込みの色（1位から） */
-export const RANK_COLORS = ['#ffffff', '#d6b3ff', '#a36be0', '#6d38b0'];
 
 export const KAN_NAME: Record<string, string> = { ankan: '暗槓', kakan: '加槓' };
 /** 槓の評価（skip・ankan・kakan）から、手牌の右に出す棒（暗槓・加槓）。槓できない局面は無し */

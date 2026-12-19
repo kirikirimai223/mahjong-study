@@ -179,6 +179,12 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rtable .r-mid { display:flex; align-items:center; gap:1.2cqw; }
 .rtable .r-dora { display:flex; gap:.4cqw; --tw: 4cqw; }
 .rtable .r-dora .tile { --tw: 4cqw; }
+.rtable .r-outlook { display:grid; grid-template-columns:auto auto; gap:0 1.4cqw; font-size:2.1cqw; line-height:1.2; white-space:nowrap; }
+.rtable .r-outlook span { display:inline-flex; align-items:baseline; justify-content:space-between; gap:.4cqw; color:var(--c); font-weight:700; }
+.rtable .r-center .r-outlook b { font-size:2.4cqw; color:#fff; font-family:var(--font-num); letter-spacing:0; line-height:1.2; }
+.rtable .r-center .r-exp { font-size:2.1cqw; opacity:1; }
+.rtable .r-center .r-exp b { font-size:2.4cqw; font-family:var(--font-num); letter-spacing:0; }
+.rtable .r-center.with-outlook { gap:.4cqw; }
 .rtable .r-end { font-size:3cqw; font-weight:700; padding:.2cqw 1.4cqw; border-radius:1cqw; background:var(--sub); color:var(--on-sub); }
 .rtable .r-end.ryukyoku { background:var(--ink3); color:var(--bg); }
 .rtable .r-layer { position:absolute; inset:0; pointer-events:none; transform-origin:50% 50%; }
@@ -245,11 +251,11 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .naga-head .real .tile { --tw: 16px; }
 .naga-head select { margin-left:auto; width:auto; font-size:12px; padding:3px 6px; }
 .naga-rows { display:flex; flex-direction:column; }
-.naga-row { display:grid; grid-template-columns:5.4em 2.6em 1fr auto; align-items:center; gap:4px; padding:2px 0; border-top:1px solid var(--line); font-size:12px; cursor:pointer; }
+.naga-row { display:grid; grid-template-columns:5.4em 3.6em 1fr auto; align-items:center; gap:4px; padding:2px 0; border-top:1px solid var(--line); font-size:12px; cursor:pointer; }
 .naga-row.base .nm { font-weight:700; }
 .naga-row.base { background:var(--soft); }
 .naga-row .nm { line-height:1.15; word-break:keep-all; overflow-wrap:break-word; }
-.naga-row .mark { font-size:10px; padding:0 3px; border-radius:4px; text-align:center; }
+.naga-row .mark { font-size:10px; padding:0 2px; border-radius:4px; text-align:center; white-space:nowrap; letter-spacing:-.04em; }
 .naga-row .mark.ok { background:var(--soft); color:var(--accent); }
 .naga-row .mark.ng { background:var(--neg-soft); color:var(--neg); }
 .naga-row .cands { display:flex; flex-wrap:nowrap; gap:4px; min-width:0; overflow:hidden; }
@@ -1063,19 +1069,6 @@ button.gs-open { margin-top:8px; }
 /* NAGAの一言 */
 .nl-who { flex:none; font-size:11px; font-weight:700; padding:3px 6px; border-radius:6px; background:var(--soft); color:var(--ink2); }
 /* 状況：終局・順位の見込みと待ち */
-.nl-sit { display:flex; flex-direction:column; gap:3px; padding:4px 2px 6px; }
-.nl-sit > small { font-size:10px; }
-.nl-sit-row { display:grid; grid-template-columns:2.4em 1fr auto; align-items:center; gap:6px; font-size:11px; }
-.nl-sit-row .k { color:var(--ink2); }
-.nl-stack { display:flex; height:9px; border-radius:3px; overflow:hidden; background:var(--soft); }
-.nl-stack i { display:block; height:100%; }
-.nl-leg { display:flex; flex-wrap:wrap; gap:0 8px; font-size:10px; color:var(--ink2); }
-.nl-leg span::before { content:''; display:inline-block; width:7px; height:7px; border-radius:2px; margin-right:2px; background:var(--c); }
-.nl-leg b { margin-left:2px; color:var(--ink); font-family:var(--font-num); }
-.nl-exp { font-size:18px; font-family:var(--font-num); }
-.nl-exp small { font-size:10px; }
-.nl-waits { display:flex; gap:2px; }
-.nl-waits .tile { --tw: 16px; }
 /* 局面の切り替えの、終局の見込みのグラフ（和了・放銃・横移動・流局を積み上げ） */
 .rv-graph { display:block; width:calc(100% - 16px); margin:0 8px 2px; height:30px; border-radius:6px; background:rgba(255,255,255,.04); }
 .rv-btns.with-play { grid-template-columns:repeat(4, 1fr) 1.2fr repeat(4, 1fr); }

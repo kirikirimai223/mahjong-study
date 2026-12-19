@@ -1,5 +1,5 @@
 # 振り返りの「表示：NAGA風」：卓の下の得点ボード（局・4家・聴牌率）、手牌の上の推奨度と下の危険度の棒、
-# 終局・順位の見込みと待ち、局面の切り替えの終局の見込みのグラフ、自動で送るボタン
+# 卓の真ん中の終局の見込みと期待順位、局面の切り替えの終局の見込みのグラフ、自動で送るボタン
 # （レポートは test/naga-report.json.gz、/api/naga-report は偽装。Bさん（南家）の1打目はニシキと違う打牌）
 import asyncio, sys, os, json, gzip
 sys.path.insert(0, os.path.dirname(__file__))
@@ -41,9 +41,9 @@ async def main():
         out['no_bubble'] = await pg.locator('.nl-bubble').count() == 0
         # 得点ボードは卓の下
         out['hud_below'] = await pg.eval_on_selector('.rv-stage', 'e => e.querySelector(".rtable").getBoundingClientRect().bottom <= e.querySelector(".nl-hud").getBoundingClientRect().top + 1')
-        # 状況：手前の家（Bさん）の終局・順位の見込み・待ち
-        sit = await pg.inner_text('.nl-sit')
-        out['situation'] = 'Bさんの見込み' in sit and '和了' in sit and '流局' in sit and '位' in sit and '待ち' in sit
+        # 見込み：手前の家（Bさん）の終局の％と期待順位を、卓の真ん中に出す（下の大きな欄は出さない）
+        cen = await pg.inner_text('.rtable .r-center')
+        out['situation'] = '和' in cen and '流' in cen and '期待' in cen and await pg.locator('.nl-sit').count() == 0
         out['graph'] = await pg.locator('.rv-graph path').count() == 4
         # 自動で送る：再生で局面が進み、止めると止まる
         await pg.click('.rv-btns button.play'); await pg.wait_for_timeout(1300)
