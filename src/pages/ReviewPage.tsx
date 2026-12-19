@@ -329,7 +329,7 @@ export function ReviewPage() {
   const titleNode = cur && setup ? (
               <div className="rv-title">
                 <b>{cur.end ? endTitle(cur, names) : `${WIND[(cur.seat - setup.kyoku % 4 + 4) % 4]}家 ${names[cur.seat]}・${cur.kanStep ? '槓の判断' : `${cur.discardIndex + 1}打目`}`}</b>
-                <small className="quiet">{cur.end ? cur.end.points : cur.kanStep ? `${ACTION_NAME[cur.kanStep]}する前` : cur.riichi ? '立直宣言' : cur.tsumogiri ? 'ツモ切り' : '手出し'}{seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter) ? `・${names[seatFilter]}の鳴き判断` : ''}</small>
+                <small className="quiet">{cur.end ? cur.end.points : cur.kanStep ? `${ACTION_NAME[cur.kanStep]}する前` : cur.riichi ? '立直宣言' : cur.tsumogiri ? 'ツモ切り' : '手出し'}{seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter) ? '・鳴き判断' : ''}</small>
               </div>
   ) : null;
   const optsNode = (
