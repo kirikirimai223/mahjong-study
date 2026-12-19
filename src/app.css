@@ -990,6 +990,51 @@ main.quiz { display:flex; flex-direction:column; gap:10px; padding-top:14px; }
 .rv-btns button.gs small { color:var(--on-sub); }
 button.gs-open { margin-top:8px; }
 
+/* ---------- 検討ノート（2つの打牌を比べる・AIに相談） ---------- */
+.consider-card summary { cursor:pointer; }
+.consider-card[open] summary { margin-bottom:8px; }
+.consider { gap:10px; }
+.cn-pick { display:flex; flex-direction:column; gap:6px; }
+.cn-modes { display:flex; flex-wrap:wrap; gap:4px; }
+.cn-modes .chip.on { background:var(--soft); border-color:var(--accent); color:var(--accent); }
+.cn-hand { display:flex; align-items:flex-start; gap:2px; overflow-x:auto; padding:6px 4px 4px; background:var(--felt); border-radius:8px; --tw: min(26px, calc((100vw - 64px) / 15.5)); }
+.cn-hand .cn-t { display:flex; flex-direction:column; align-items:center; gap:2px; padding:0; border:0; background:none; border-radius:4px; color:var(--felt-ink); }
+.cn-hand .cn-t.drawn { margin-left:6px; }
+.cn-hand .cn-t.swap .tile { outline:2px dashed var(--accent); outline-offset:1px; }
+.cn-hand .tile { --tw: min(26px, calc((100vw - 64px) / 15.5)); }
+.cn-hand small { font-size:10px; min-height:12px; opacity:.85; }
+.cn-tag { display:flex; gap:1px; min-height:14px; }
+.cn-tag i { font-style:normal; font-size:10px; font-weight:700; line-height:14px; padding:0 3px; border-radius:3px; }
+.cn-tag .ta, .cn-cand.ca b { background:var(--accent); color:var(--on-accent); }
+.cn-tag .tb, .cn-cand.cb b { background:var(--sub); color:var(--on-sub); }
+.cn-palette { display:flex; flex-wrap:wrap; gap:3px; padding:6px; border:1px dashed var(--line); border-radius:8px; }
+.cn-palette .cn-p { padding:1px; border-radius:4px; background:none; }
+.cn-palette .cn-p:disabled { opacity:.3; }
+.cn-cands { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.cn-cand { display:flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:10px; padding:6px 8px; font-size:13px; flex-wrap:wrap; }
+.cn-cand b { font-size:11px; padding:1px 6px; border-radius:5px; }
+.cn-riichi { display:inline-flex; align-items:center; gap:3px; margin-left:auto; }
+.cn-riichi input { width:auto; }
+.cn-whatif summary { cursor:pointer; font-size:13px; color:var(--quiet); }
+.cn-scores { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px; }
+.cn-changed { background:var(--soft); border-radius:8px; padding:6px 8px; display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.cn-table { width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; }
+.cn-table th, .cn-table td { padding:4px 3px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+.cn-table th:first-child { text-align:left; font-weight:normal; color:var(--ink2); white-space:normal; }
+.cn-table thead th { font-weight:700; color:var(--ink); }
+.cn-table tr.sep th, .cn-table tr.sep td { border-top:2px solid var(--line); }
+.cn-table tr.strong td, .cn-table tr.strong th { font-weight:700; color:var(--ink); }
+.cn-table .loss { color:var(--neg); }
+.cn-diff.better { color:var(--pos); font-weight:700; }
+.cn-diff.worse { color:var(--neg); }
+.cn-run { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.cn-honest { margin:0; }
+.cn-consult { border-top:1px solid var(--line); padding-top:10px; gap:6px; }
+.cn-consult .row.wrap { flex-wrap:wrap; gap:6px; }
+.cn-answer { font-size:13px; }
+.cn-table td[colspan] { white-space:normal; text-align:left; }
+.cn-changed button { flex:none; white-space:nowrap; }
+
 /* ---------- Miai風の解析画面（表示：Miai風） ---------- */
 .miai-look .mi-body { display:flex; flex-direction:column; gap:6px; min-height:262px; }
 .mi-card { display:flex; align-items:stretch; gap:6px; }

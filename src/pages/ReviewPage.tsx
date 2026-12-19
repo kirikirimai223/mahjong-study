@@ -20,6 +20,7 @@ import { NagaHud } from './NagaLook';
 import { kanToShow, outlookSeries, seatInfos, wallLeft } from '../lib/nagaLook';
 import { NagaImport } from './SessionDetail';
 import { GameSummary } from './GameSummary';
+import { ConsiderCard } from '../components/ConsiderNote';
 import { aiSite, kyokuDifficulty, stars, type Difficulty } from '../lib/difficulty';
 import { IconBack, IconDown, IconGrip, IconUp } from '../components/icons';
 import { dropIndex, reorderTypes } from '../lib/aiOrder';
@@ -347,6 +348,20 @@ export function ReviewPage() {
     if (f) navigate(`/rounds/${f.r.id}/review?p=${posKey(f.h.s, f.h.i)}`);
     else closeSummary();
   };
+  /** 検討ノートを、その局面のコメントとして残す（局面の行が無ければ作る） */
+  const saveNote = async (seat: number, discardIndex: number, body: string) => {
+    if (!rid) return;
+    let pid = positions.find((x) => x.seat === seat && x.discard_index === discardIndex)?.id;
+    if (!pid) {
+      const { data: row, error } = await supabase.from('study_positions')
+        .upsert({ round_id: rid, seat, discard_index: discardIndex }, { onConflict: 'round_id,seat,discard_index' }).select('id').single();
+      if (error) throw new Error(errorText(error));
+      pid = row.id as string;
+    }
+    const { error } = await supabase.from('study_comments').insert({ round_id: rid, position_id: pid, speaker: me.display_name, body, tags: ['検討ノート'] });
+    if (error) throw new Error(errorText(error));
+    loadNotes();
+  };
   const back = data?.sessionId ? `/sessions/${data.sessionId}` : '/';
   const setup = replay && 'log' in replay ? replay.log!.setup : null;
   const titleNode = cur && setup ? (
@@ -457,6 +472,12 @@ export function ReviewPage() {
             </div>
           )}
           {cur.end && cur.end.yaku.length > 0 && <p className="small">{cur.end.yaku.join('・')}</p>}
+          {!cur.end && !cur.kanStep && (
+            <ConsiderCard key={`cn-${rid}-${posKey(cur.seat, cur.discardIndex)}`} frame={cur} names={names}
+              setup={{ ...replay.log!.setup, doraIndicators: replay.log!.setup.doraIndicators.slice(0, shownDoraCount(frames, curIndex, replay.log!.setup.doraIndicators.length)) }}
+              decision={nagaOf.get(posKey(cur.seat, cur.discardIndex))} types={naga?.types ?? []} lossUnit={naga?.kyoku.lossUnit} baseType={nagaType}
+              onSave={(body) => saveNote(cur.seat, cur.discardIndex, body)} />
+          )}
           {!cur.end && !cur.kanStep && round?.tenhou_json && (
             <Suspense fallback={null}>
               <WhatIfPanel key={`${rid}-${posKey(cur.seat, cur.discardIndex)}`} tenhouJson={round.tenhou_json} seat={cur.seat} discardIndex={cur.discardIndex} names={names} />
