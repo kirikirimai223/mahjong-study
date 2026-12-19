@@ -74,24 +74,6 @@ export function maskEvents(evs: MjaiEvent[], seat: number): MjaiEvent[] {
 /** 局の牌譜（天鳳形式）から、その席に送る出来事（start_kyoku 〜 end_kyoku） */
 export const seatRoundEvents = (tenhouJson: unknown, seat: number) => maskEvents(roundEvents(tenhouJson) as MjaiEvent[], seat);
 
-/**
- * 局を k 個の組に分ける（局どうしは独立しているので、別々のエンジンで同時に解析できる）。
- * 重さ（判断の数）の大きい局から、いちばん軽い組へ入れていく。戻り値は組ごとの局の番号（局の順）
- */
-export function splitRounds(weights: number[], k: number): number[][] {
-  const n = Math.max(1, Math.min(k, weights.length));
-  const groups: number[][] = Array.from({ length: n }, () => []);
-  const load = new Array(n).fill(0);
-  const order = weights.map((_, i) => i).sort((a, b) => weights[b] - weights[a] || a - b);
-  for (const i of order) {
-    let g = 0;
-    for (let j = 1; j < n; j++) if (load[j] < load[g]) g = j;
-    groups[g].push(i);
-    load[g] += weights[i];
-  }
-  return groups.map((g) => g.sort((a, b) => a - b)).filter((g) => g.length);
-}
-
 /** その出来事でエンジンの結果に詳しい評価（outcome）を付けるか：自分のツモ・鳴きの後、ほかの家の打牌・加槓 */
 export const wantsOutcome = (e: MjaiEvent, seat: number) =>
   (e.actor === seat && ['tsumo', 'chi', 'pon'].includes(e.type)) || (e.actor !== seat && (e.type === 'dahai' || e.type === 'kakan'));

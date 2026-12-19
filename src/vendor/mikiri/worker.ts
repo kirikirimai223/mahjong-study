@@ -121,6 +121,20 @@ export class MikiriWorkerController {
           this.post({ id: req.id, ok: true, kind: "ack" });
           return;
         }
+        case "configure": {
+          // jandemy で足した：重みはそのまま、席・モデル（bot）・東風かどうかだけを変えて、対局を始め直す
+          if (!this.wasm || !this.wasmModelPtr) throw new Error("mikiri: configure requires initialized WASM model");
+          const wasm = this.wasm;
+          const next = this.withCString(req.bot, botPtr => wasm._mikiri_session_create_v2(
+            this.wasmModelPtr, req.seat, req.eastOnly ? 1 : 0, botPtr, req.topK ?? 8,
+          ));
+          if (!next) throw new Error(this.wasmLastError());
+          if (this.wasmSessionPtr) wasm._mikiri_session_destroy(this.wasmSessionPtr);
+          this.wasmSessionPtr = next;
+          this.ring?.reset();
+          this.post({ id: req.id, ok: true, kind: "ack" });
+          return;
+        }
         case "close": {
           this.dispose();
           this.post({ id: req.id, ok: true, kind: "ack" });
