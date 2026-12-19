@@ -1,16 +1,17 @@
-// ホームの上の部分：あいさつ・検索・AI一致率のリング・記録した局のグラフ・最新の勉強会のカード
+// ホームの上の部分：あいさつと大きなボタン・AI一致率の一文・今日の局・記録した局のグラフ・最新の勉強会のカード
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { EASE, Rise } from '../components/motion';
 import { useAuth } from '../lib/auth';
-import { aiSummary, greeting, groupReport, linePath, roundBars, scoreLine, type Range } from '../lib/homeStats';
+import { aiSummary, groupReport, linePath, roundBars, scoreLine, type Range } from '../lib/homeStats';
 import { loadPlayerData, type PlayerData } from '../lib/playerData';
 import { buildReports, personResolver } from '../lib/playerStats';
 import { buildQuestions } from '../lib/quiz';
 import { supabase, type StudySession } from '../lib/supabase';
 import { pickToday } from '../lib/todayRounds';
 import { TodayRounds } from '../components/TodayRounds';
+import { HomeHero } from '../components/HomeHero';
 import { fmtDate } from './Sessions';
 
 type Counts = { games: { id: string; session_id: string | null }[]; rounds: { id: string; game_id: string | null; created_at: string }[] };
@@ -73,14 +74,7 @@ export function HomeStats({ sessions }: { sessions: StudySession[] | null }) {
 
   return (
     <div className="home">
-      <header className="home-head">
-        <span className="avatar" aria-hidden="true">{(me || '?').slice(0, 1)}</span>
-        <div className="grow"><small className="quiet">{greeting()}</small><b>{me ? `${me}さん` : 'ようこそ'}</b></div>
-        <Link to="/search" className="search-btn" aria-label="さがす">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          さがす<kbd className="num kbd-hint">⌘K</kbd>
-        </Link>
-      </header>
+      <HomeHero sessions={sessions} analyzed={!!data?.inputs.some((x) => x.ai.length)} />
 
       <Rise className="card summary" delay={0.05}>
         {ai ? <>

@@ -2,7 +2,6 @@ import { InstallHint } from '../lib/install';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { errorText, supabase, type StudySession } from '../lib/supabase';
-import { HomeStats } from './HomeStats';
 import { SessionCarousel } from '../components/SessionCarousel';
 
 const today = () => {
@@ -55,7 +54,6 @@ export function Sessions() {
     <main>
       <InstallHint />
       {rows && rows.length > 0 && <SessionCarousel sessions={rows} counts={counts} />}
-      <HomeStats sessions={rows} />
       <div className="row between list-head">
         <h2>勉強会</h2>
         <button className="primary" onClick={() => setOpen((o) => !o)}>{open ? '閉じる' : '新しい勉強会'}</button>

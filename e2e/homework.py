@@ -41,7 +41,8 @@ async def main():
         await pg.click('.rounds li >> nth=0 >> a:has-text("振り返り")'); await pg.wait_for_selector('.notes')
         await pg.click('.notes >> nth=0 >> button:has-text("宿題にする")'); await pg.wait_for_timeout(400)
         out['from_review'] = len(h) == 2 and h[1]['round_id'] is not None and h[1]['position_key'] is not None and h[1]['title'].endswith('を考えてくる')
-        await pg.click('nav a:has-text("宿題")'); await pg.wait_for_selector('.hw-item >> nth=1')
+        # 振り返りの画面には下のメニューが無いので、宿題の画面を直接開く
+        await pg.goto('http://localhost:5173/homework'); await pg.wait_for_selector('.hw-item >> nth=1')
         out['link'] = await pg.locator('.hw-item a:has-text("局面を開く")').count() == 1
         out['errors'] = errs
         out['ok'] = all(v for k, v in out.items() if k != 'errors') and not errs

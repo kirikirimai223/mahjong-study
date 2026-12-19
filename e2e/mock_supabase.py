@@ -82,5 +82,6 @@ async def open_app(p, origin='http://localhost:5173'):
     sess = {'access_token': 'x.y.z', 'refresh_token': 'r', 'expires_at': exp, 'expires_in': 3600, 'token_type': 'bearer',
             'user': {'id': ME, 'email': 'me@example.com', 'aud': 'authenticated', 'role': 'authenticated'}}
     await pg.evaluate(f"localStorage.setItem('sb-iropkghvywccleympqnv-auth-token', {json.dumps(json.dumps(sess))})")
-    await pg.reload(); await pg.wait_for_selector('h2:has-text("勉強会")')
+    # 勉強会の一覧から始める（ホームは /、一覧は /sessions）
+    await pg.goto(origin + '/sessions'); await pg.wait_for_selector('h2:has-text("勉強会")')
     return b, ctx, pg, errs

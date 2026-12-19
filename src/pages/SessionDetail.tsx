@@ -77,7 +77,7 @@ export function SessionDetail() {
 
   return (
     <main>
-      <p><Link to="/" className="back-link"><IconBack />勉強会の一覧</Link></p>
+      <p><Link to="/sessions" className="back-link"><IconBack />勉強会の一覧</Link></p>
       {err && <p className="bad">{err}</p>}
       {s && (
         <>
@@ -291,7 +291,7 @@ function EditSession({ session, gameIds, onSaved }: { session: StudySession; gam
     }
     const { error } = await supabase.from('study_sessions').delete().eq('id', session.id);
     if (error) return setErr(errorText(error));
-    nav('/');
+    nav('/sessions');
   }
   return (
     <form className="card stack" onSubmit={submit}>

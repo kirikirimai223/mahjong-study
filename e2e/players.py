@@ -28,7 +28,7 @@ async def main():
         await pg.wait_for_selector('.toast:has-text("取り込みました")')
         names = db['study_rounds'][0]['tenhou_json']['name']
         # ① 一覧：4人が並ぶ（解析済みの局だけ）
-        await pg.click('nav a:has-text("プレイヤー")'); await pg.wait_for_selector('.player-row')
+        await pg.click('.tabbar a:has-text("成績")'); await pg.wait_for_selector('.player-row')
         out['four_rows'] = await pg.locator('.player-row').count() == 4
         # ② 2つの名前を選んで、同一人物にまとめる
         await pg.locator('.player-row', has_text=names[0]).locator('input[type=checkbox]').check()
