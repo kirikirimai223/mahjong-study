@@ -68,9 +68,18 @@ async def main():
         await pg.fill('.wi-points input >> nth=0', '50')
         await pg.click('.wi-pop button:has-text("閉じる")')
         await pg.click('.whatif button.primary')
-        await pg.wait_for_selector('.whatif-table th:has-text("もしも（変更2か所）")', timeout=120000)
+        col = lambda n: pg.locator(f'.whatif-table tbody tr td:nth-child({n})').evaluate_all('(xs) => xs.filter((x) => x.textContent.includes("%")).length')
+        await pg.wait_for_function("() => [...document.querySelectorAll('.whatif-table td:nth-child(3)')].some((x) => x.textContent.includes('%'))", timeout=120000)
+        # パターン2：写して、自分の1つ目の鳴きを別の面子にする。パターン1の結果は残ったまま並ぶ
+        await pg.click('.whatif button:has-text("写して追加")')
+        await pg.locator('.wi-melds button[aria-label^="自分の"] >> nth=0').click()
+        await pg.locator('.wi-pick button:not(:disabled):not(.on) >> nth=0').click()
+        await pg.locator('.wi-shapes button >> nth=0').click()
+        await pg.click('.whatif button.primary:has-text("パターン2を解析")')
+        await pg.wait_for_function("() => [...document.querySelectorAll('.whatif-table td:nth-child(4)')].some((x) => x.textContent.includes('%'))", timeout=120000)
         out['head'] = await pg.inner_text('.whatif-table thead')
-        out['alt_filled'] = await pg.locator('.whatif-table tbody tr td:nth-child(3)').evaluate_all('(xs) => xs.filter((x) => x.textContent.includes("%")).length') > 0
+        out['chips'] = await pg.inner_text('.whatif .chips')
+        out['alt_filled'] = await col(3) > 0 and await col(4) > 0 and '2（変更3）' in out['chips']
         if SHOTS: await pg.locator('details.whatif').screenshot(path=f'{SHOTS}/whatif.png')
         out['errors'] = errs
     print(json.dumps(out, ensure_ascii=False, indent=1))

@@ -1191,12 +1191,19 @@ body:has(.tabbar) .players .merge-bar { bottom:calc(84px + env(safe-area-inset-b
 .wi-t.changed .tile { outline:2px solid var(--accent); }
 .wi-t.on .tile { outline:2px solid var(--sub); }
 .wi-t.changed, .wi-t.on { z-index:1; }
-.wi-dora { position:absolute; left:2cqw; top:2cqw; display:flex; flex-direction:column; gap:.6cqw; font-size:2.6cqw; color:var(--felt-ink); }
-.wi-dora > span { display:flex; gap:.5cqw; }
-.wi-dora .tile { --tw:5.3cqw; }
+/* ドラ表示牌は真ん中のボタンの上に重ねる（4隅は面子の置き場所） */
+.wi-board .wi-center { padding-bottom:9cqw; }
+.wi-dora { position:absolute; left:50%; top:51cqw; transform:translateX(-50%); display:flex; gap:.5cqw; }
+.wi-dora .tile { --tw:4.6cqw; }
 .wi-melds { position:absolute; right:1cqw; bottom:1cqw; width:31cqw; display:flex; flex-wrap:wrap-reverse; justify-content:flex-end; gap:.6cqw; }
 .wi-melds .r-meld { margin:0; }
-.wi-melds .tile { --tw:3.3cqw; }
+.wi-melds .tile { --tw:4.1cqw; }
+.wi-melds .wi-t::after { content:''; position:absolute; inset:-3px 0; }
+.wi-shapes { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+.wi-shapes button { display:flex; flex-direction:column; align-items:center; gap:3px; padding:5px 7px; }
+.wi-shapes small { font-size:11px; line-height:1; }
+.wi-shapes .r-meld { display:inline-flex; align-items:flex-end; }
+.wi-shapes .tile { --tw:18px; }
 .wi-hand { display:flex; justify-content:center; gap:2px; padding:8px 0 2px; }
 .wi-hand .tile { --tw: min(30px, calc((100vw - 90px) / 14.5)); }
 .wi-hand .wi-t.drawn { margin-left:6px; }
@@ -1223,7 +1230,13 @@ body:has(.tabbar) .players .merge-bar { bottom:calc(84px + env(safe-area-inset-b
 .whatif .wi-field select { width:100%; font-size:16px; padding:5px 8px; }
 .whatif-reach { display:inline-flex; align-items:center; gap:3px; }
 .whatif-reach .tile, .whatif-table td .tile { --tw: 18px; }
-.whatif-table td, .whatif-table th { font-size:12.5px; white-space:nowrap; }
+.whatif-table { width:100%; }
+.whatif-table td, .whatif-table th { font-size:12px; white-space:nowrap; }
+.whatif-table th.cur { color:var(--accent); }
+.whatif-table td b, .whatif-table td small { display:block; line-height:1.35; }
+.whatif-table td b { font-weight:400; }
+.whatif-table td b.best { font-weight:700; color:var(--accent); }
+.whatif-table td small { font-size:11px; color:var(--quiet); }
 .miai-job { display:flex; flex-direction:column; gap:4px; }
 .miai-job-rounds { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--quiet); }
 .miai-job-rounds li.done { color:inherit; }

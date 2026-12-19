@@ -1,6 +1,6 @@
 // jandemy の中で Miai を動かす画面（試作）
 //   MiaiAnalyze：半荘の牌譜を、選んだ人の目で Miai に解析させ、局ごとの解析として保存する
-//   WhatIfPanel：振り返りの局面で、手・河・ドラ表示牌・点数などを変えて Miai に解析し直す（もしも局面）
+//   WhatIfPanel：振り返りの局面で、牌や点数などを変えて Miai に解析し直し、変え方ごとに比べる（もしも局面）
 // エンジン（約1MB）と重み（約49MB）は、使うときに初めて読み込む
 import { aiName } from '../lib/aiName';
 import { useEffect, useMemo, useState } from 'react';
@@ -166,16 +166,26 @@ const pct = (p: number | null | undefined) => (p == null ? '―' : `${Math.round
 const ptText = (v: number | null | undefined) => (v == null ? '―' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}`);
 
 type Eval = { rows: WhatIfRow[]; ms: number };
+/** かかった時間（ミリ秒）と一緒に返す */
+async function timed<T>(run: () => Promise<T>): Promise<[T, number]> {
+  const t0 = performance.now();
+  const r = await run();
+  return [r, performance.now() - t0];
+}
+/** もしもの変え方1つと、その結果（まだ解析していない・変えた後なら null） */
+type Pattern = { id: number; edits: WhatIfEdits; res: Eval | null };
+/** 並べて比べられる数（スマホの幅に収まる分） */
+const MAX_PATTERNS = 4;
 
-/** もしも局面：手・河・ドラ表示牌・点数などを変えて、Miai に解析し直す。元の局面と並べて比べる */
+/** もしも局面：手・河・鳴き・ドラ表示牌・点数などを変えて、Miai に解析し直す。元の局面と、変え方（パターン）ごとの結果を並べて比べる */
 export function WhatIfPanel({ tenhouJson, seat, discardIndex, names }: { tenhouJson: unknown; seat: number; discardIndex: number; names: string[] }) {
   const evs = useMemo(() => { try { return seatRoundEvents(tenhouJson, seat); } catch { return null; } }, [tenhouJson, seat]);
   const at = useMemo(() => (evs ? decisionAt(evs, seat, discardIndex) : -1), [evs, seat, discardIndex]);
   const [open, setOpen] = useState(false);
-  const [edits, setEdits] = useState<WhatIfEdits>(NO_EDITS);
+  const [patterns, setPatterns] = useState<Pattern[]>([{ id: 1, edits: NO_EDITS, res: null }]);
+  const [curId, setCurId] = useState(1);
   const [bot, setBot] = useState<MiaiBot>('C');
   const [orig, setOrig] = useState<Eval | null>(null);
-  const [alt, setAlt] = useState<Eval | null>(null);
   const [busy, setBusy] = useState(false);
   const [prog, setProg] = useState<EngineProgress | null>(null);
   const [err, setErr] = useState('');
@@ -185,17 +195,16 @@ export function WhatIfPanel({ tenhouJson, seat, discardIndex, names }: { tenhouJ
 
   async function evaluate(events: NonNullable<typeof evs>, b: MiaiBot): Promise<Eval> {
     const eng = await loadEngine();
-    const t0 = performance.now();
-    const r = await eng.evalAt(events, at, seat, b, eastOnly, names, setProg);
+    const [r, ms] = await timed(() => eng.evalAt(events, at, seat, b, eastOnly, names, setProg));
     setBackend(await eng.engineBackend());
     setProg(null);
-    return { rows: whatIfRows(r, b), ms: performance.now() - t0 };
+    return { rows: whatIfRows(r, b), ms };
   }
 
   // 元の局面の評価：開いたとき・モデルを替えたときにする
   async function runOrig(b: MiaiBot) {
     if (!evs) return;
-    setOrig(null); setAlt(null); setErr(''); setBusy(true);
+    setOrig(null); setPatterns((ps) => ps.map((x) => ({ ...x, res: null }))); setErr(''); setBusy(true);
     try { setOrig(await evaluate(evs, b)); } catch (e) { setErr(errorText(e)); setProg(null); }
     setBusy(false);
   }
@@ -208,55 +217,73 @@ export function WhatIfPanel({ tenhouJson, seat, discardIndex, names }: { tenhouJ
     if (open) runOrig(b);
   }
 
-  async function runAlt() {
+  if (!evs || at < 0 || isSanma(tenhouJson)) return null;
+  const count = (x: Pattern) => countEdits(evs, at, x.edits);
+  const no = (x: Pattern) => patterns.indexOf(x) + 1;
+  const cur = patterns.find((x) => x.id === curId)!;
+  // 変えたのにまだ解析していないパターンを、まとめて解析する
+  const todo = patterns.filter((x) => !x.res && count(x) > 0);
+  async function runPatterns() {
     if (!evs) return;
     setBusy(true); setErr('');
-    try { setAlt(await evaluate(applyEdits(evs, seat, at, edits), bot)); } catch (e) { setErr(errorText(e)); setProg(null); }
+    try {
+      for (const x of todo) {
+        const res = await evaluate(applyEdits(evs, seat, at, x.edits), bot);
+        setPatterns((ps) => ps.map((y) => (y.id === x.id ? { ...y, res } : y)));
+      }
+    } catch (e) { setErr(errorText(e)); setProg(null); }
     setBusy(false);
   }
-  // 局面を変えたら、前の「もしも」の結果は消す（違う局面の数字を並べない）
-  const change = (e: WhatIfEdits) => { setEdits(e); setAlt(null); setErr(''); };
+  // 局面を変えたら、そのパターンの前の結果は消す（違う局面の数字を並べない）
+  const change = (edits: WhatIfEdits) => { setPatterns(patterns.map((x) => (x.id === curId ? { ...x, edits, res: null } : x))); setErr(''); };
+  // 新しいパターンは、いまのパターンの写しから始める（1か所だけ違うものを比べやすい）
+  const add = () => { const id = Math.max(...patterns.map((x) => x.id)) + 1; setPatterns([...patterns, { ...cur, id }]); setCurId(id); };
+  const remove = () => { const rest = patterns.filter((x) => x.id !== curId); setPatterns(rest); setCurId(rest[Math.min(no(cur), rest.length) - 1].id); };
 
-  if (!evs || at < 0 || isSanma(tenhouJson)) return null;
-  const n = countEdits(evs, at, edits);
-  const keys = [...new Set([...(orig?.rows ?? []).slice(0, 6), ...(alt?.rows ?? []).slice(0, 6)].map((r) => r.key))];
-  const rowOf = (e: Eval | null, k: string) => e?.rows.find((r) => r.key === k);
+  const runText = !todo.length ? (patterns.some((x) => x.res) ? '解析しました' : '局面を変えてください')
+    : patterns.length === 1 ? 'この局面で解析' : `パターン${todo.map(no).join('・')}を解析`;
+  const cols = [{ id: 0, name: '元の局面', res: orig }, ...patterns.map((x) => ({ id: x.id, name: patterns.length === 1 ? 'もしも' : `もしも${no(x)}`, res: x.res }))];
+  const keys = [...new Set(cols.flatMap((c, i) => (c.res?.rows ?? []).slice(0, i ? 3 : 6)).map((r) => r.key))];
   return (
     <details className="card whatif" open={open} onToggle={(e) => toggle((e.target as HTMLDetailsElement).open)}>
       <summary><b>もしも局面</b> <small className="quiet">牌や点数を変えて解析し直す（試作）</small></summary>
       <div className="stack">
-        <small className="quiet">{names[seat]}の手・4人の河・ドラ表示牌は、牌を押すと替えられます。点数などは卓の真ん中を押してください</small>
-        {open && <WhatIfEditor evs={evs} seat={seat} at={at} names={names} edits={edits} onChange={change} disabled={busy} />}
+        <small className="quiet">{names[seat]}の手・4人の河・鳴いた面子・ドラ表示牌は、押すと替えられます。点数などは卓の真ん中を押してください</small>
+        <div className="chips" role="group" aria-label="もしものパターン">
+          <small className="quiet">パターン</small>
+          {patterns.map((x) => (
+            <button type="button" key={x.id} className={`chip ${x.id === curId ? 'on' : ''}`} aria-pressed={x.id === curId} disabled={busy} onClick={() => setCurId(x.id)}>{no(x)}（変更{count(x)}）</button>
+          ))}
+          {patterns.length < MAX_PATTERNS && <button type="button" className="chip" disabled={busy} onClick={add}>写して追加</button>}
+          {patterns.length > 1 && <button type="button" className="chip" disabled={busy} onClick={remove}>{no(cur)}を消す</button>}
+        </div>
+        {open && <WhatIfEditor key={curId} evs={evs} seat={seat} at={at} names={names} edits={cur.edits} onChange={change} disabled={busy} />}
         <div className="row wrap">
           <BotSelect bot={bot} setBot={chooseBot} disabled={busy} />
-          <button className={`primary${busy ? ' busy' : ''}`} disabled={busy || !n} onClick={runAlt}>
-            {busy ? '解析中…' : n ? 'この局面で解析' : '局面を変えてください'}
+          <button className={`primary${busy ? ' busy' : ''}`} disabled={busy || !todo.length} onClick={runPatterns}>
+            {busy ? '解析中…' : runText}
           </button>
         </div>
         {prog && <small>{progressText(prog)}</small>}
         {err && <p className="bad small">{err}</p>}
         {orig && (
           <table className="naga-table whatif-table">
-            <thead>
-              <tr><th>選択</th><th>元の局面</th><th>{alt ? `もしも（変更${n}か所）` : 'もしも'}</th></tr>
-              <tr className="quiet small"><th /><th>確率・期待値・和了率</th><th>確率・期待値・和了率</th></tr>
-            </thead>
+            <thead><tr><th>選択</th>{cols.map((c) => <th key={c.id} className={c.id === curId ? 'cur' : ''}>{c.name}</th>)}</tr></thead>
             <tbody>
-              {keys.map((k) => {
-                const a = rowOf(orig, k);
-                const b = rowOf(alt, k);
-                return (
-                  <tr key={k}>
-                    <td><RowName k={k} /></td>
-                    <td>{a ? `${pct(a.p)}・${ptText(a.ev)}・${pct(a.win)}` : '―'}</td>
-                    <td>{alt ? (b ? `${pct(b.p)}・${ptText(b.ev)}・${pct(b.win)}` : '―') : ''}</td>
-                  </tr>
-                );
-              })}
+              {keys.map((k) => (
+                <tr key={k}>
+                  <td><RowName k={k} /></td>
+                  {cols.map((c) => {
+                    const r = c.res?.rows.find((x) => x.key === k);
+                    // いちばん選ぶ確率の高いものを目立たせる
+                    return <td key={c.id}>{r ? <><b className={c.res!.rows[0] === r ? 'best' : ''}>{pct(r.p)}</b><small>{ptText(r.ev)}</small><small>{pct(r.win)}</small></> : c.res ? '―' : ''}</td>;
+                  })}
+                </tr>
+              ))}
             </tbody>
           </table>
         )}
-        {orig && <small className="quiet">期待値は順位点の pt（{MIAI_BOTS[bot].label}）。{backendName(backend)}で{secs(alt?.ms ?? orig.ms)}</small>}
+        {orig && <small className="quiet">上から、選ぶ確率・期待値・和了率。期待値は順位点の pt（{MIAI_BOTS[bot].label}）。{backendName(backend)}で{secs(cur.res?.ms ?? orig.ms)}</small>}
         <MiaiCredit />
       </div>
     </details>
