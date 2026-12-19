@@ -29,7 +29,7 @@ CI（.github/workflows/ci.yml: lint・テスト・ビルド）
    - 軽度: まとめて1本の PR（`Closes #番号` を並べる、ラベル「軽度」、変更は300行まで）
    - 重度: 1件1本の PR（ラベル「重度」）。1回に3本まで。残りは issue のまま
    - いいださんが「実装して」ラベルを付けた issue があれば、それも直す
-   - CLAUDE.md の決まりを守り、`npm run lint`・`npm test`・`npm run build` を通してから出す。
+   - `AGENTS.md` の決まりを守り、`npm run lint`・`npm test`・`npm run build` を通してから出す。
      PR には直す前と後の画面を添える
 6. スレッドに「見た画面の数、issue、PR（軽度は自動マージ待ち、重度はレビュー待ち）」を短く報告する
 
@@ -50,7 +50,7 @@ CI（.github/workflows/ci.yml: lint・テスト・ビルド）
   - DB（`supabase/`）、サーバー側（`api/`）、ログイン・権限・保存（`src/lib/auth.tsx`・`supabase.ts`・`data.ts`）
   - 牌譜の中核とエディタ（`src/core/`・`src/editor/`）
   - 依存パッケージ（`package.json`・`package-lock.json`）、ビルド・配信の設定、`public/sw.js`・マニフェスト
-  - 自動化そのもの（`.github/`・`scripts/automation/`・`CLAUDE.md`）、`.env*`
+  - 自動化そのもの（`.github/`・`scripts/automation/`・`CLAUDE.md`・`AGENTS.md`）、`.env*`
   - テストの削除・移動、300行を超える変更
 - 見張り（`.github/workflows/auto-merge.yml`）は main 側のスクリプトで判定するので、PR が見張りを書き換えても効かない
 - 自動マージを止めたい PR は、「軽度」を外して「重度」を付ける
