@@ -1,0 +1,15 @@
+---
+name: design-rollout
+description: New-design PR stack (#6-#9), merge order, migration status, e2e notes
+---
+# New design rollout (2026-12-07)
+- 2026-12-07: ALL of #6-#9 merged to main (merge commits, user asked) and live on production (deploy 38c429f READY).
+- Stacked draft PRs, merge in order: #6 theme/fonts/settings → #7 home+search+Linear round list → #8 login, round-input bar, AI import steps, members → #9 homework, 何切る quiz, 当日モード. User OK'd separate branches 2026-12-07.
+- #9 needs migration supabase/migrations/20261207150000_study_homework_quiz_live.sql (study_homework, study_homework_done, study_quiz_answers, study_sessions.live_round_id/live_updated_at, study_sessions in Realtime) applied to prod BEFORE merge. APPLIED to prod 2026-12-07 (user approved; migration name study_homework_quiz_live), verified 3 tables, 2 cols, realtime, 8 policies.
+- User agreed data designs 2026-12-07: quiz questions are built on the fly from AI-review 悪手 (no question table); live mode = one column on study_sessions + Realtime + 15s poll.
+- Not done (offered as follow-up): mock's fixed-bottom tile keypad for round input (editor DOM rewrite); home "vs last month" comparison.
+- e2e mock (e2e/mock_supabase.py, app_mock.py) db list must include every table the home page reads (study_players, study_player_aliases, study_homework*, study_quiz_answers). e2e/naga_attach.py has a stale button label and fails on main too.
+- 2026-12-10 PR #12 (MERGED same day, merge commit 683e6df, live on prod): hold-to-clear in editor, EdgeGlow on save/next, ImportDeck stage cards for AI import (onStep added to attach*ToRounds). e2e/motion.py. Cloud e2e: wrapper must override executable_path even when passed as None (kw.get(...) or path). EdgeGlow must sit before the editor host div (app_mock selects `.round-page > div:last-child`).
+- 2026-12-10 PR #13: home SessionCarousel (shrinks to sticky date dots on scroll), SavePill on round input, Live dot wave. User picked only these 3 of row 4 (not source map, not 何切る pack). Motion `layout` on SavePill threw intermittent "reading 'x'" in projection, so removed. e2e/carousel.py added. MERGED 2026-12-10 (7186ce6), live on prod.
+- Mock row 5 (y5120, 2026-12-10): MotionPoints (点棒 fly ron/tsumo), MotionLift (swipe-up live remote), MotionTicket (session-end ticket). Not implemented. Row 6 (y6320): MotionMemories = 今日の局 (cards from 昨日/3日前/1週間前/2週間前/1か月前/2か月前/3か月前, nearest session if none that day), MotionPanels (expanding homework cards), MotionTurns (review spaced by 巡目 + save→next morph button). Row 7 (y7520, 2026-12-11): MotionFilm, MotionDial (翻符), MotionDust, MotionSpark, MotionGlowBtn. PR #14 (MERGED 2026-12-11, 9716756, live on prod) = 今日の局 + row-7 five (FilmStrip import, .ai-glow buttons, quiz sparks, Dust on 半荘削除 (no undo), 翻符 dial in editor result via src/core/score.ts). e2e/motion2.py. Rows 5-6 except 今日の局 still not implemented.
+- Motion (npm `motion`) is the animation base; shared helpers in src/components/motion.tsx (Rise, CountUp, MotionRoot with reducedMotion="user").
