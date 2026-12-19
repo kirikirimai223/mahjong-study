@@ -7,6 +7,7 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 - 決まりごとの正本はリポジトリの `CLAUDE.md`・`AGENTS.md`、構成は `README.md`、自動化は `docs/automation.md`。ここにはそれ以外を書きます
 - 「未確認」は、スレッドには書いてあるが、GitHub や設定画面で確かめられなかったものです
 - 秘密のキー・トークン・パスワード・メールアドレスは書いていません
+- claude.ai に残っていたもの（記憶の全文、スレッドごとの経緯、Claude Docs の写し、ファイルの一覧）は `docs/handoff/` にまとめています
 
 ---
 
@@ -68,7 +69,7 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 | # | 何を待っているか | いいださんが答えること | 元のスレッド | PR・issue | 関係するファイル |
 |---|---|---|---|---|---|
 | D | **Miai を iPhone で動かした結果** | 半荘の解析にかかった秒数と、お知らせに出た「WebGPU／WebAssembly」のどちらだったか。サイト（riichi.miai.moe）と比べるため、同じ半荘をサイトで今解析した URL があれば | MiaiやepsilonをJandemyで動かせるか調べる | PR #52・#53（マージ済み） | `src/lib/mikiri.ts`、`src/lib/miaiJob.ts`、`src/vendor/mikiri/` |
-| E | **iPhone の上のぼかしの帯が直ったか** | ホーム画面のアプリで、上のメニューがぼやけずに見えるか（ぼやけていればスクショ）。その後 PR #51 でメニューの形が変わったので、今の画面で見てほしい | Fix blurry top menu in home-screen app | PR #19・#22 | `src/app.css`（`--top-gap`、`--top-h`） |
+| E | **iPhone の上のぼかしの帯が直ったか** | ホーム画面のアプリで、上のメニューがぼやけずに見えるか（ぼやけていればスクショ）。その後 PR #51 でメニューの形が変わったので、今の画面で見てほしい。12/11 のスクショでは直ったように見えた（Claude の見立てで、いいださんの返事はまだ） | Fix blurry top menu in home-screen app | PR #19・#22 | `src/app.css`（`--top-gap`、`--top-h`） |
 | F | **「Googleドライブから選ぶ」の実機確認** | 本番で epsilon の結果ファイルをドライブから選べたか。Google 側の同意画面が「テスト中」なので、使う人の Google アカウントをテストユーザーに足す必要がある | epsilon の牌譜検討に対応 | PR #5・#11 | `src/lib/drivePicker.ts`、`src/components/FilePickMenu.tsx` |
 | G | **epsilon のツモ和了の点数表示** | 点数が「4000点∀」の形でなく合計（例：11700点）で出る件を直すか。点数の動き自体は正しい。返事があったかはスレッドから確かめられず **未確認** | epsilon の牌譜検討に対応 | PR #2 | `src/lib/epsilon.ts` |
 
@@ -176,6 +177,7 @@ Vercel の環境変数は名前だけ見て確かめました（値は見てい�
 
 claude.ai のリンクは、いいださんのアカウントで開けます（エージェントからは開けないことがあります）。
 
+- claude.ai からの書き出し：`docs/handoff/`（入口は `docs/handoff/README.md`）
 - 本番：https://mahjong-study-theta.vercel.app
 - リポジトリ：https://github.com/kirikirimai223/mahjong-study
 - Vercel のプロジェクト：mahjong-study（`main` を自動で本番に出す）
