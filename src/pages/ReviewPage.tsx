@@ -279,7 +279,8 @@ export function ReviewPage() {
       const t = tb?.getBoundingClientRect();
       if (!t?.width) return;
       const top = document.querySelector('header.top')?.getBoundingClientRect().height ?? 0;
-      setTableW(fitTableWidth({ vh: window.innerHeight, top, others: st.getBoundingClientRect().height - t.height, maxW: st.clientWidth, ratio: t.height / t.width, min: 260 }));
+      // 卓は画面の幅の88%より小さくしない（局面図が読めなくならないように。AIがとても多いときは、スライダーが少し下にはみ出す）
+      setTableW(fitTableWidth({ vh: Math.max(window.innerHeight, document.documentElement.clientHeight), top, others: st.getBoundingClientRect().height - t.height, maxW: st.clientWidth, ratio: t.height / t.width, min: Math.round(st.clientWidth * 0.88) }));
     };
     fit();
     const ro = new ResizeObserver(fit);
