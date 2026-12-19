@@ -54,7 +54,11 @@ export function MiaiJobView({ job }: { job: MiaiJob }) {
   }
   return (
     <div className="miai-job">
-      <small>{jobLine(job)}{job.running && job.total ? `（判断 ${job.done}/${job.total}）` : ''}</small>
+      <div className="row between">
+        <small>{jobLine(job)}{job.running && !job.stopping && job.total ? `（判断 ${job.done}/${job.total}）` : ''}</small>
+        {job.running && !job.stopping && <button type="button" className="link" onClick={() => { void import('../lib/miaiEngine').then((e) => e.stopMiaiJob()); }}>止める</button>}
+      </div>
+      {job.running && <small className="quiet">アプリを閉じても、次に開いたときに続きから再開します</small>}
       <ul className="miai-job-rounds">
         {rows.map((r) => (
           <li key={r.id} className={r.tasks.every((t) => t.state === 'done') ? 'done' : ''}>

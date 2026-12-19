@@ -3,7 +3,7 @@
 // モデルの重み（約49MB、Miai Model License 1.0）は最初の1回だけ読み込み、端末に保存して次からはそれを使う
 import { MikiriClient } from '../vendor/mikiri/index';
 import { eastOnlyOf, seatRoundEvents, stepsToSummary, wantsOutcome, type MiaiBot, type MjaiEvent, type StepResult } from './mikiri';
-import { emitMiaiAttached, getMiaiJob, jobTasks, setMiaiJob, type MiaiTask } from './miaiJob';
+import { emitMiaiAttached, getMiaiJob, jobTasks, loadMiaiPlan, planWithout, saveMiaiPlan, setMiaiJob, taskKey, type MiaiPlan, type MiaiTask } from './miaiJob';
 
 /** 四麻のモデル（Miai 2612）。置き場所は VITE_MIAI_MODEL_URL で変えられる（ブラウザから読めるよう CORS が要る） */
 export const MIAI_MODEL = {
@@ -117,28 +117,36 @@ export type JobRound = { id: string; kyoku: number; honba: number; json: unknown
  * 半荘の解析を始める（画面を移っても続く）。局 × モデルを、東1局A → 東1局B → 東2局A … の順に、
  * 空いたエンジンから取りかかる。1つ終わるたびに局に保存して知らせる。すべて終わったら戻る
  */
-export async function startMiaiJob(opts: { rounds: JobRound[]; seat: number; bots: MiaiBot[]; names: string[]; onProgress?: (p: EngineProgress) => void }) {
+export async function startMiaiJob(opts: { rounds: JobRound[]; seat: number; bots: MiaiBot[]; names: string[]; onProgress?: (p: EngineProgress) => void; left?: string[] }) {
   if (getMiaiJob()?.running) throw new Error('ほかの半荘をMiaiで解析しています。終わってから始めてください');
   const { rounds, seat, bots, names } = opts;
+  // 再開のときは、残っている分だけ（ほかは済み）
   const eastOnly = eastOnlyOf(rounds.map((r) => r.json));
   const start: MjaiEvent = { type: 'start_game', names };
   const byId = new Map(rounds.map((r) => [r.id, r]));
-  const tasks = jobTasks(rounds, bots);
+  const left = opts.left ? new Set(opts.left) : null;
+  const tasks = jobTasks(rounds, bots).map((t) => (left && !left.has(taskKey(t)) ? { ...t, state: 'done' as const } : t));
+  const todo = tasks.flatMap((t, i) => (t.state === 'wait' ? [i] : []));
+  // アプリを閉じても続きから再開できるよう、残りを端末に覚えておく
+  let plan: MiaiPlan = { roundIds: rounds.map((r) => r.id), seat, bots, names, left: todo.map((i) => taskKey(tasks[i])), startedAt: Date.now() };
+  saveMiaiPlan(plan);
+  const finish = (i: number) => { plan = planWithout(plan, taskKey(tasks[i])); saveMiaiPlan(plan); };
   const evsOf = new Map(rounds.map((r) => [r.id, [start, ...seatRoundEvents(r.json, seat)]]));
-  const total = tasks.reduce((a, t) => a + evsOf.get(t.roundId)!.filter((e) => wantsOutcome(e, seat)).length, 0);
-  setMiaiJob({ roundIds: rounds.map((r) => r.id), seat, name: names[seat], bots, tasks, done: 0, total, running: true, startedAt: Date.now() });
+  const total = todo.reduce((a, i) => a + evsOf.get(tasks[i].roundId)!.filter((e) => wantsOutcome(e, seat)).length, 0);
+  setMiaiJob({ roundIds: rounds.map((r) => r.id), seat, name: names[seat], bots, tasks, done: 0, total, running: true, startedAt: Date.now(), resumed: !!left });
   const mark = (i: number, t: Partial<MiaiTask>) => setMiaiJob((j) => ({ ...j, tasks: j.tasks.map((x, k) => (k === i ? { ...x, ...t } : x)) }));
   const tick = () => setMiaiJob((j) => ({ ...j, done: j.done + 1 }));
   try {
     await ensureFirst({ seat, bot: bots[0], eastOnly }, opts.onProgress);
-    void grow(Math.min(poolSize(), tasks.length), { seat, bot: bots[0], eastOnly });
+    const width = Math.min(poolSize(), todo.length);
+    void grow(width, { seat, bot: bots[0], eastOnly });
     const { attachSummaryToRounds } = await import('./naga');
     let next = 0;
     const saves: Promise<void>[] = [];
     const runner = async () => {
       for (;;) {
-        const i = next++;
-        if (i >= tasks.length) return;
+        if (getMiaiJob()?.stopping || next >= todo.length) return;
+        const i = todo[next++];
         const t = tasks[i];
         const conf = { seat, bot: t.bot, eastOnly };
         mark(i, { state: 'run' });
@@ -153,24 +161,53 @@ export async function startMiaiJob(opts: { rounds: JobRound[]; seat: number; bot
           saves.push(attachSummaryToRounds('other', sum, '', [r], undefined, true).then((n) => {
             if (!n.attached) throw new Error('牌譜と合わず、付けられませんでした');
             mark(i, { state: 'done' });
+            finish(i);
             emitMiaiAttached(t.roundId);
-          }).catch((e) => mark(i, { state: 'error', error: e instanceof Error ? e.message : String(e) })));
+          }).catch((e) => { finish(i); mark(i, { state: 'error', error: e instanceof Error ? e.message : String(e) }); }));
         } catch (e) {
           if (slot) release(slot);
+          finish(i);
           mark(i, { state: 'error', error: e instanceof Error ? e.message : String(e) });
         }
       }
     };
     // 走らせる数はエンジンの数（増えるのを待たずに、1つ目から取りかかる）
-    const runners = Array.from({ length: Math.min(poolSize(), tasks.length) }, runner);
+    const runners = Array.from({ length: width }, runner);
     await Promise.all(runners);
     await Promise.all(saves);
+    // 止めたときは、残りを忘れる（次に開いても再開しない）
+    if (getMiaiJob()?.stopping) saveMiaiPlan(null);
     setMiaiJob((j) => ({ ...j, running: false, finishedAt: Date.now(), backend: slots[0]?.client.backend ?? null, engines: slots.length }));
   } catch (e) {
     setMiaiJob((j) => ({ ...j, running: false, finishedAt: Date.now(), error: e instanceof Error ? e.message : String(e) }));
     throw e;
   }
   return getMiaiJob()!;
+}
+
+/** 解析を止める（いま解析している局が終わったら止まる。残りは再開しない） */
+export function stopMiaiJob() {
+  if (!getMiaiJob()?.running) return;
+  setMiaiJob((j) => ({ ...j, stopping: true }));
+  saveMiaiPlan(null);
+}
+
+/**
+ * アプリを閉じる前の解析が残っていれば、続きから再開する（アプリを開いたときに呼ぶ）。
+ * 局の牌譜は読み直す。消された局は除く
+ */
+export async function resumeMiaiJob() {
+  const plan = loadMiaiPlan();
+  if (!plan || getMiaiJob()?.running) return null;
+  const { supabase } = await import('./supabase');
+  const r = await supabase.from('study_rounds').select('id, kyoku, honba, tenhou_json').in('id', plan.roundIds);
+  if (r.error) return null;
+  const rounds = ((r.data ?? []) as (Omit<JobRound, 'json'> & { tenhou_json: unknown })[]).filter((x) => x.tenhou_json)
+    .map((x) => ({ id: x.id, kyoku: x.kyoku, honba: x.honba, json: x.tenhou_json }));
+  const ids = new Set(rounds.map((x) => x.id));
+  const left = plan.left.filter((k) => ids.has(k.slice(0, k.lastIndexOf(':'))));
+  if (!left.length) { saveMiaiPlan(null); return null; }
+  return startMiaiJob({ rounds, seat: plan.seat, bots: plan.bots, names: plan.names, left });
 }
 
 /** 局の出来事（start_kyoku から）の upto 番目の局面だけを評価する（もしも局面用） */
