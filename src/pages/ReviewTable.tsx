@@ -4,7 +4,7 @@ import type { ReplayFrame, ReplaySeat } from '../core/replay';
 import { kindOf } from '../core/types';
 import { Tile } from '../lib/tiles';
 import { probOf, tileToMjai, type NagaDecision, type NagaOther } from '../lib/naga';
-import { KAN_NAME, SEAT_COLORS, kanBars } from '../lib/nagaLook';
+import { END_KINDS, KAN_NAME, SEAT_COLORS, expectedRank, kanBars } from '../lib/nagaLook';
 
 const WIND = ['東', '南', '西', '北'];
 const KYOKU = ['東一局', '東二局', '東三局', '東四局', '南一局', '南二局', '南三局', '南四局', '西一局', '西二局', '西三局', '西四局'];
@@ -22,7 +22,7 @@ function afterCut(s: ReplaySeat, f: ReplayFrame): ReplaySeat {
   return { ...s, hand, drawn: undefined, river: [...s.river, { tile: f.tile, tsumogiri: f.tsumogiri, riichi: f.riichi, called: false }] };
 }
 
-export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaType, afterDiscard = false, others, nagaLook = false, kan }: {
+export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaType, afterDiscard = false, others, nagaLook = false, kan, outlook }: {
   frame: ReplayFrame; names: string[]; setup: TableSetup; view: number; randomized: number[];
   naga?: NagaDecision; nagaType: number;
   /** 打牌する家から見た、ほかの家の聴牌率（NAGA）。あれば名前の下に出す */
@@ -33,18 +33,27 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
   nagaLook?: boolean;
   /** NAGA風：打牌する家の槓の評価（skip・ankan・kakan の 0〜1）。手牌の右に「暗槓」「加槓」の棒を出す */
   kan?: Record<string, number> | null;
+  /** NAGA風：手前の家の見込み。卓の真ん中に、この局の終わり方（和了・放銃・横移動・流局）の％と期待順位だけ出す */
+  outlook?: { end?: number[]; rank?: number[] };
 }) {
   const dealer = setup.kyoku % 4;
   const end = frame.end;
   return (
     <div className="rtable" data-view={view}>
-      <div className="r-center">
+      <div className={`r-center ${!end && outlook?.end ? 'with-outlook' : ''}`}>
         <b>{KYOKU[setup.kyoku] ?? ''}</b>
-        <small>{setup.honba}本場・供託{setup.kyotaku}</small>
+        {/* 見込みを出すときは、本場・供託は卓の下の得点ボードにあるので省く */}
+        {!(!end && outlook?.end) && <small>{setup.honba}本場・供託{setup.kyotaku}</small>}
         <span className="r-mid">
           <span className="r-dora">{setup.doraIndicators.map((t, i) => <Tile key={i} t={t} />)}</span>
           {end && <span className={`r-end ${end.kind}`}>{end.kind === 'tsumo' ? 'ツモ' : end.kind === 'ron' ? 'ロン' : end.points}</span>}
         </span>
+        {!end && outlook?.end && (
+          <span className="r-outlook" title="この局の終わり方の見込み（和了・放銃・横移動・流局）">
+            {END_KINDS.map((k, c) => <span key={k.label} style={{ ['--c' as string]: k.color }}>{k.label[0]}<b>{Math.round((outlook.end![c] ?? 0) * 100)}</b></span>)}
+          </span>
+        )}
+        {!end && outlook?.rank && <small className="r-exp" title="期待順位">期待 <b>{expectedRank(outlook.rank).toFixed(2)}</b>位</small>}
       </div>
       {[0, 1, 2, 3].map((seat) => {
         const rel = (seat - view + 4) % 4;

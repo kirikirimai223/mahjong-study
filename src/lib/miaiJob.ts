@@ -75,6 +75,12 @@ export function jobLine(j: MiaiJob): string {
   return `${j.resumed ? '続きから再開しました。' : ''}${head}（${fin}/${n}）。終わった局から順に見られます`;
 }
 
+/** 画面の上（ヘッダーの中）に出す短い進み具合：「Miai解析中 4/16」 */
+export function jobShort(j: MiaiJob): string {
+  const fin = j.tasks.filter((t) => t.state === 'done').length;
+  return `${j.stopping ? 'Miai停止中' : 'Miai解析中'} ${fin}/${j.tasks.length}`;
+}
+
 /**
  * 解析の残り（アプリを閉じても、次に開いたときに続きから再開するため）。端末に保存する。
  * keys は残っている「局id:モデル」

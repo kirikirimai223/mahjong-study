@@ -82,3 +82,12 @@ describe('AIの名前の出し方', () => {
     expect(aiName('ニシキ')).toBe('ニシキ');
   });
 });
+
+describe('Miaiの解析中の短い表示', () => {
+  it('終わった数と全部の数だけを出す', async () => {
+    const { jobShort } = await import('../src/lib/miaiJob');
+    const j = { running: true, tasks: [{ state: 'done' }, { state: 'run' }, { state: 'wait' }] } as unknown as Parameters<typeof jobShort>[0];
+    expect(jobShort(j)).toBe('Miai解析中 1/3');
+    expect(jobShort({ ...j, stopping: true })).toBe('Miai停止中 1/3');
+  });
+});

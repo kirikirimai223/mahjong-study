@@ -36,15 +36,17 @@ async def main():
         r0 = next(x for x in db['study_rounds'] if x['kyoku'] == 0 and x['honba'] == 0)
         await pg.keyboard.press('Escape')
         await pg.locator(f'a[href="/rounds/{r0["id"]}/review"]').first.click()
-        await pg.wait_for_selector('.miai-job-line', timeout=30000)
-        out['line_before'] = await pg.inner_text('.miai-job-line')
+        await pg.wait_for_selector('.miai-job-pill', timeout=30000)
+        out['line_before'] = await pg.get_attribute('.miai-job-pill', 'title')
         if SHOTS: await pg.screenshot(path=f'{SHOTS}/review-running.png')
         had = len([x for x in db['study_ai_reviews'] if x['round_id'] == r0['id'] and x['naga']['types'][0].endswith('・jandemy')])
         out['before_attached'] = had
         # 付いたら、開き直さなくても AI の名前に出る
-        await pg.wait_for_function("() => document.querySelector('main.review') && document.querySelector('main.review').innerText.includes('Miai A・jandemy') && document.querySelector('main.review').innerText.includes('Miai C（ラス回避）・jandemy')", timeout=300000)
+        await pg.wait_for_function("() => document.querySelector('main.review') && document.querySelector('main.review').innerText.includes('Miai Aⓙ') && document.querySelector('main.review').innerText.includes('ラス回避ⓙ')", timeout=300000)
         out['live_listed'] = True
-        await pg.wait_for_selector('.miai-job-line', state='detached', timeout=300000)
+        await pg.wait_for_selector('.miai-job-pill', state='detached', timeout=300000)
+        # 全部終わったら、短いお知らせ（トースト）が出る
+        out['done_toast'] = '終わりました' in await pg.inner_text('.toast-viewport')
         if SHOTS: await pg.screenshot(path=f'{SHOTS}/review-live.png')
         mine = [x for x in db['study_ai_reviews'] if x['round_id'] == r0['id'] and x['naga']['types'] == ['Miai C（ラス回避）・jandemy']]
         out['stored_a'] = any(x['round_id'] == r0['id'] and x['naga']['types'] == ['Miai A・jandemy'] for x in db['study_ai_reviews'])

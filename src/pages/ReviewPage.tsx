@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
 import { aiName } from '../lib/aiName';
-import { jobLine, onMiaiAttached, useMiaiJob } from '../lib/miaiJob';
+import { jobLine, jobShort, onMiaiAttached, useMiaiJob } from '../lib/miaiJob';
+import { useFlash } from '../components/ui';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { parseTenhou } from '../core/tenhou';
 import { replayFrames, type ReplayFrame } from '../core/replay';
@@ -15,7 +16,7 @@ import { useConfirm } from '../lib/useConfirm';
 import { ACTION_NAME, BAD_P, bestOf, callBad, callMiss, decisionBad, decisionMisses, matchStats, mergeNaga, mjaiTile, riskyTiles, type MatchStat, type NagaCall, type NagaDecision, type NagaLoss, type NagaOther } from '../lib/naga';
 import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
-import { NagaHud, NagaSituation } from './NagaLook';
+import { NagaHud } from './NagaLook';
 import { kanToShow, outlookSeries, wallLeft } from '../lib/nagaLook';
 import { NagaImport } from './SessionDetail';
 import { GameSummary } from './GameSummary';
@@ -149,6 +150,14 @@ export function ReviewPage() {
   // jandemy の中で Miai が解析を続けているとき、この半荘の局に付くたびに読み直す（開き直さなくても出る）
   const miaiJob = useMiaiJob();
   const miaiHere = !!miaiJob && gameRounds.some((r) => miaiJob.roundIds.includes(r.id));
+  // 解析が全部終わったら、短いお知らせを出す（すぐ消える）
+  const flash = useFlash();
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    const running = !!(miaiHere && miaiJob?.running);
+    if (wasRunning.current && !running && miaiJob) flash(jobLine(miaiJob));
+    wasRunning.current = running;
+  }, [miaiHere, miaiJob, flash]);
   useEffect(() => onMiaiAttached((roundId) => {
     if (gameRef.current?.gameRounds.some((r) => r.id === roundId)) reloadAi();
   }), [reloadAi]);
@@ -344,6 +353,8 @@ export function ReviewPage() {
 
   return (
     <main className="review">
+      {/* jandemy の中の Miai の解析中：スクショの邪魔にならないよう、ヘッダーの中に小さく出す（詳しくは title） */}
+      {miaiHere && miaiJob.running && <span className="miai-job-pill" role="status" title={jobLine(miaiJob)}>{jobShort(miaiJob)}</span>}
       <p className="row between"><Link to={back} className="back-link"><IconBack />勉強会</Link><span className="row">{hasAi && <button className="link" onClick={openSummary}>対局のまとめ</button>}<Link to={`/rounds/${rid ?? id}`}>この局の入力へ</Link></span></p>
       {err && <p className="bad">{err}</p>}
       {round && <h2>{label}の振り返り <small className="quiet">{round.summary}</small></h2>}
@@ -364,17 +375,17 @@ export function ReviewPage() {
             const dora = rs.doraIndicators.slice(0, shownDoraCount(frames, curIndex, rs.doraIndicators.length, afterDiscard));
             return (
               <>
+              {/* 得点ボード（局・4家の点数と聴牌率）は卓の上。局を開いたときはヘッダーのすぐ下に来るよう送る（.rv-stage の scroll-margin-top） */}
+              {nagaLook && <NagaHud setup={{ ...rs, doraIndicators: dora }} frame={cur} names={names} view={viewOf(cur)} left={wallLeft(cur.seats)}
+                others={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others} />}
               <ReviewTable frame={cur} names={names} setup={{ ...rs, doraIndicators: dora }} randomized={round!.randomized_seats}
                 view={viewOf(cur)} naga={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
                 others={nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others}
-                afterDiscard={afterDiscard} nagaLook={nagaLook} kan={nagaLook ? kanToShow(nagaOf.get(posKey(cur.seat, cur.discardIndex)), nagaType, !!cur.kanStep) : undefined} />
-              {/* 得点ボード（4家の聴牌率）は卓のすぐ下に出す（上に出すと、局を開いたときヘッダーに隠れる） */}
-              {nagaLook && <NagaHud setup={{ ...rs, doraIndicators: dora }} frame={cur} names={names} view={viewOf(cur)} left={wallLeft(cur.seats)}
-                others={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others} />}
+                afterDiscard={afterDiscard} nagaLook={nagaLook} kan={nagaLook ? kanToShow(nagaOf.get(posKey(cur.seat, cur.discardIndex)), nagaType, !!cur.kanStep) : undefined}
+                outlook={nagaLook ? (({ end, rank }) => ({ end: end?.[viewOf(cur)], rank: rank?.[viewOf(cur)] }))(nagaOf.get(posKey(cur.seat, cur.discardIndex))?.outlook ?? {}) : undefined} />
               </>
             );
           })()}
-          {miaiHere && miaiJob.running && <p className="small quiet miai-job-line">{jobLine(miaiJob)}</p>}
           <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)} play={nagaLook} graph={graph}
             rounds={ordered} roundId={id!} toRound={toRound} onSummary={hasAi ? openSummary : undefined}>{optsNode}</ReviewNav>
           {naga ? (() => {
@@ -385,10 +396,7 @@ export function ReviewPage() {
               names={names} order={typeOrder} setOrder={chooseOrder} />
             );
             if (look === 'miai') return <MiaiPanel head={titleNode} naga={naga} frame={cur} decision={decision} type={nagaType} setType={chooseType} fallback={panel} />;
-            // 手前の家の見込み（終局・順位・待ち）。局の終わりでは出さない
-            const sitSeat = viewOf(cur);
-            const outlook = cur.end ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))?.outlook;
-            return <>{outlook && <NagaSituation outlook={outlook} seat={sitSeat} name={names[sitSeat]} />}{panel}</>;
+            return panel;
           })() : <div className="card rv-top">{titleNode}</div>}
           </div>
           {cur.end && hasAi && ordered[ordered.length - 1]?.id === rid && (
