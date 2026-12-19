@@ -37,6 +37,17 @@ async def main():
         out['danger'] = await pg.locator('.rtable .r-hand.naga-look .r-ht').first.locator('.r-danger i').count() == 3
         up = await pg.eval_on_selector('.rtable .r-hand.naga-look .r-ht', 'e => [e.querySelector(".r-bar").getBoundingClientRect().bottom, e.querySelector(".tile").getBoundingClientRect().top]')
         out['above'] = up[0] <= up[1] + 1
+        # 推奨度の棒は手前の河と重ならない（河が2段になるところまで送って確かめる）
+        clear = []
+        for _ in range(40):
+            if await pg.locator('.rtable .rel0 .r-hand.naga-look .r-bar.up').count():
+                clear.append(await pg.eval_on_selector('.rtable .rel0', 'e => { const rv = e.querySelector(".r-river"); const bars = [...e.querySelectorAll(".r-bar.up")]; return [rv.querySelectorAll(".r-row").length, Math.min(...bars.map((b) => b.getBoundingClientRect().top)) >= rv.getBoundingClientRect().bottom - 1]; }'))
+                if SHOTS and clear[-1][0] >= 2: await pg.locator('.rv-stage').screenshot(path=f'{SHOTS}/naga-band.png')
+            nxt = pg.locator('button[aria-label="次の自分の判断"]')
+            if not await nxt.count() or await nxt.is_disabled(): break
+            await nxt.click(); await pg.wait_for_timeout(150)
+        out["bars_clear"] = all(ok for _, ok in clear) and max(n for n, _ in clear) >= 2
+        await pg.goto(f"http://localhost:5173/rounds/{r['id']}/review?p=1-0"); await pg.wait_for_selector('.nl-hud')
         # NAGAの一言は出さない（欄が大きすぎるので、なくした）
         out['no_bubble'] = await pg.locator('.nl-bubble').count() == 0
         # 得点ボードは卓の上で、局を開いたときヘッダーに隠れない
@@ -45,7 +56,10 @@ async def main():
         infos = await pg.eval_on_selector_all('.rtable .r-info', 'es => es.map(e => e.textContent)')
         cen = await pg.inner_text('.rtable .r-center')
         out['situation'] = any('和' in x and '放' in x and '横' in x and '流' in x for x in infos) and sum('聴' in x for x in infos) == 3 and '本場' in cen and await pg.locator('.nl-sit').count() == 0
-        out['graph'] = await pg.locator('.rv-graph path').count() == 4
+        # 終局の見込みのグラフは、ふだんは閉じていて「グラフ」で開く
+        closed = await pg.locator('.rv-graph').count() == 0
+        await pg.click('.rv-rounds button.gt')
+        out['graph'] = closed and await pg.locator('.rv-graph path').count() == 4
         # 自動で送る：再生で局面が進み、止めると止まる
         await pg.click('.rv-btns button.play'); await pg.wait_for_timeout(1300)
         p1 = pg.url

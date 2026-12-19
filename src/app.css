@@ -301,7 +301,10 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .rv-rounds button { flex:none; padding:2px 8px; font-size:12px; border-radius:999px; }
 .rv-rounds button.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
 /* 結果（対局のまとめ）は、局の並びを横に送っても右端に見えたままにする */
-.rv-rounds button.gs { position:sticky; right:0; margin-left:auto; font-weight:700; color:var(--accent); border-color:var(--accent); background:var(--surface); box-shadow:-8px 0 8px -4px var(--surface); }
+.rv-rounds .rv-end { position:sticky; right:0; margin-left:auto; display:flex; gap:4px; background:var(--surface); box-shadow:-8px 0 8px -4px var(--surface); }
+.rv-rounds button.gs { font-weight:700; color:var(--accent); border-color:var(--accent); background:var(--surface); }
+.rv-rounds button.gt { color:var(--ink2); background:var(--surface); }
+.rv-rounds button.gt.on { color:var(--accent); border-color:var(--accent); }
 .rv-bar { position:relative; padding-top:24px; }
 .rv-marks { position:absolute; left:8px; right:8px; top:0; height:22px; }
 .rv-marks .mk { position:absolute; transform:translateX(-50%); padding:0; width:20px; height:20px; border-radius:5px; border:2px solid var(--bg);
@@ -1148,3 +1151,10 @@ body:has(.tabbar) .players .merge-bar { bottom:calc(84px + env(safe-area-inset-b
 .miai-job-rounds span { margin-left:4px; }
 .miai-job-rounds .mj-run { color:var(--accent); }
 .miai-job-rounds .mj-error { color:var(--bad); }
+/* NAGA風：卓の下を少し伸ばし、手前の手牌と推奨度の棒を河より下に置く（棒が河と重ならない） */
+.rtable.naga-band { aspect-ratio:100/107; }
+.rtable.naga-band .r-layer { inset:auto; top:0; left:0; width:100%; height:100cqw; }
+.rtable.naga-band .r-center { top:33cqw; height:34cqw; }
+.rtable.naga-band .rel0 .r-hand.naga-look { bottom:-1.6cqw; }
+.rtable.naga-band .r-bar.up { height:7cqw; }
+.rtable.naga-band .r-bar.up em { bottom:auto; top:0; transform:translate(-50%, -15%); }
