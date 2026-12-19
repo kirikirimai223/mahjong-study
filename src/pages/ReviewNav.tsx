@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { IconNext, IconNextMiss, IconNextOwn, IconNextRound, IconPause, IconPlay, IconPrev, IconPrevMiss, IconPrevOwn, IconPrevRound } from '../components/icons';
 import { END_KINDS } from '../lib/nagaLook';
 // 振り返りの局面の切り替え（NAGAの解析画面に寄せた操作）
@@ -19,7 +20,7 @@ export function sevColor(p: number | null | undefined) {
   return '#84cc16';
 }
 
-export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, toRound, onSummary, children, graph, play = false }: {
+export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, toRound, onSummary, children, graph, play = false, roundsTarget }: {
   children?: ReactNode; count: number; curIndex: number; go: (i: number) => void;
   marks: Mark[]; own: number[]; rounds: R[]; roundId: string; toRound: (r: R, end?: boolean) => void;
   /** 対局のまとめを開く（局の並びの最後の「結果」と、最後の局の「次局」の代わりに出す） */
@@ -28,6 +29,8 @@ export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, to
   graph?: (number[] | null)[];
   /** 真ん中に自動で送るボタン（再生）を出す（表示：NAGA風） */
   play?: boolean;
+  /** 局の並び（とグラフ・結果）を別の場所に出す（NAGA風で画面1枚に収めるため、下の欄へ移す）。null の間は出さない */
+  roundsTarget?: HTMLElement | null;
 }) {
   const here = rounds.findIndex((r) => r.id === roundId);
   const prevR = here > 0 ? rounds[here - 1] : undefined;
@@ -54,9 +57,7 @@ export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, to
   const btn = (label: ReactNode, sub: string, aria: string, onClick: (() => void) | null, cls = '') => (
     <button className={cls} aria-label={aria} disabled={!onClick} onClick={onClick ?? undefined}>{label}<small>{sub}</small></button>
   );
-  return (
-    <div className="card rv-nav">
-      {(rounds.length > 1 || onSummary || hasGraph) && (
+  const roundsRow = (rounds.length > 1 || onSummary || hasGraph) ? (
         <div className="rv-rounds">
           {rounds.map((r) => (
             <button key={r.id} className={r.id === roundId ? 'on' : ''} onClick={() => r.id !== roundId && toRound(r)}>{shortRound(r)}</button>
@@ -67,7 +68,11 @@ export function ReviewNav({ count, curIndex, go, marks, own, rounds, roundId, to
             {onSummary && <button className="gs" onClick={onSummary}>結果</button>}
           </span>
         </div>
-      )}
+      ) : null;
+  return (
+    <div className="card rv-nav">
+      {roundsTarget === undefined && roundsRow}
+      {roundsTarget && roundsRow && createPortal(roundsRow, roundsTarget)}
       <div className="rv-bar">
         <div className="rv-marks">
           {marks.map((m) => (

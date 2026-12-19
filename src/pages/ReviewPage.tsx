@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
 import { aiName } from '../lib/aiName';
 import { jobLine, jobShort, onMiaiAttached, useMiaiJob } from '../lib/miaiJob';
 import { useFlash } from '../components/ui';
@@ -25,6 +25,7 @@ import { IconBack, IconDown, IconGrip, IconUp } from '../components/icons';
 import { dropIndex, reorderTypes } from '../lib/aiOrder';
 import { MiaiPanel } from './MiaiLook';
 import { shownDoraCount } from '../lib/doraShown';
+import { fitTableWidth } from '../lib/stageFit';
 import { evText, isBlankTap, kanChoices, lossText as evLossText } from '../lib/miaiLook';
 
 // もしも局面（Miai を端末の中で動かす）。エンジンが大きいので、別に読み込む
@@ -265,6 +266,27 @@ export function ReviewPage() {
   const viewOf = (f: ReplayFrame) => (viewMode === 'follow' ? (f.end?.winner ?? f.seat) : viewMode);
   // 表示：NAGA風（NAGAの結果があるときだけ）
   const nagaLook = !!naga && look === 'list';
+  const fitStage = nagaLook;
+  const [tableW, setTableW] = useState<number | null>(null);
+  const [roundsEl, setRoundsEl] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const st = stageRef.current;
+    if (!fitStage || !st) return;
+    const fit = () => {
+      // AIの並び替えの間は欄が伸びるが、卓の大きさは変えない（つかんだ行が動かないように）
+      if (st.querySelector('.naga-body.sorting')) return;
+      const tb = st.querySelector<HTMLElement>('.rtable');
+      const t = tb?.getBoundingClientRect();
+      if (!t?.width) return;
+      const top = document.querySelector('header.top')?.getBoundingClientRect().height ?? 0;
+      setTableW(fitTableWidth({ vh: window.innerHeight, top, others: st.getBoundingClientRect().height - t.height, maxW: st.clientWidth, ratio: t.height / t.width, min: 260 }));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    for (const el of Array.from(st.children)) if (!el.classList.contains('rtable')) ro.observe(el);
+    window.addEventListener('resize', fit);
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
+  }, [fitStage, rid, naga?.types.length]);
   // 終局の見込みのグラフは、自分（絞り込んだ家）か、手前に決めた家、どちらも無ければ入力した人の席の見込み
   const graphSeat = seatFilter !== 'all' ? seatFilter : viewMode !== 'follow' ? viewMode : round?.editor.me ?? 0;
   const graph = useMemo(() => (nagaLook && replay && 'frames' in replay ? outlookSeries(replay.frames!, (s, i) => nagaOf.get(posKey(s, i))?.outlook, graphSeat) : undefined),
@@ -351,6 +373,13 @@ export function ReviewPage() {
             </div>
   );
 
+  // NAGA風：上から 得点ボード → 卓 → AIの評価 → スライダーと操作ボタン を、ヘッダーの下の画面1枚に収める（スクショで共有しやすく）。
+  // AIの評価の欄の高さはAIの数で決まる（局面ごとに変わらない）ので、卓の幅をその残りに合わせる。自分・手前・表示の切り替えは下に置く
+  const navNode = (
+    <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)} play={nagaLook} graph={graph}
+      rounds={ordered} roundId={id!} toRound={toRound} onSummary={hasAi ? openSummary : undefined}
+      roundsTarget={fitStage ? roundsEl : undefined}>{fitStage ? null : optsNode}</ReviewNav>
+  );
   return (
     <main className="review">
       {/* jandemy の中の Miai の解析中：スクショの邪魔にならないよう、ヘッダーの中に小さく出す（詳しくは title） */}
@@ -367,7 +396,8 @@ export function ReviewPage() {
         <>
           {naga && nagaMsg && <p className="small">{nagaMsg}</p>}
           {/* 上から 卓 → 局面の切り替え → AIの評価（卓とボタンは局面・局で動かない） */}
-          <div className={`rv-stage ${loading ? 'loading' : ''}`} ref={stageRef} aria-busy={loading}
+          <div className={`rv-stage ${loading ? 'loading' : ''} ${fitStage ? 'fit' : ''}`} ref={stageRef} aria-busy={loading}
+            style={fitStage && tableW ? { ['--table-w' as string]: `${tableW}px` } : undefined}
             onClick={look === 'miai' ? (e) => { if (isBlankTap(e.target as Element, !!window.getSelection()?.toString())) go(curIndex + 1); } : undefined}>
           {(() => {
             const rs = replay.log!.setup;
@@ -386,8 +416,7 @@ export function ReviewPage() {
               </>
             );
           })()}
-          <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)} play={nagaLook} graph={graph}
-            rounds={ordered} roundId={id!} toRound={toRound} onSummary={hasAi ? openSummary : undefined}>{optsNode}</ReviewNav>
+          {!fitStage && navNode}
           {naga ? (() => {
             const decision = seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex));
             const panel = (
@@ -398,7 +427,9 @@ export function ReviewPage() {
             if (look === 'miai') return <MiaiPanel head={titleNode} naga={naga} frame={cur} decision={decision} type={nagaType} setType={chooseType} fallback={panel} />;
             return panel;
           })() : <div className="card rv-top">{titleNode}</div>}
+          {fitStage && navNode}
           </div>
+          {fitStage && <div className="card rv-opts-card"><div ref={setRoundsEl} />{optsNode}</div>}
           {cur.end && hasAi && ordered[ordered.length - 1]?.id === rid && (
             <button className="primary wide gs-open" onClick={openSummary}>対局のまとめを見る</button>
           )}
