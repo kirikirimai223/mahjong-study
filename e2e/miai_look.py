@@ -45,6 +45,30 @@ async def main():
         out['def_zoom'] = z.replace('\n', ' ')
         out['def_ok'] = '総合放銃率' in z and await pg.inner_text('.mi-zoom-head b') not in ('<1%', '0%')
         if SHOTS: await pg.locator('.miai-look').screenshot(path=f'{SHOTS}/miai-defence.png')
+        # 一致・不一致のカードを押すと、その手の総合放銃率・総合和了率が両方の表で開く。もう一度押すと閉じる
+        await pg.click('.miai-look'); await pg.wait_for_timeout(100)  # 開いた内訳を閉じる（内訳を押すと閉じる）
+        await pg.goto(f'http://localhost:5173/rounds/{r0["id"]}/review?p=1-5'); await pg.wait_for_selector('.miai-look')
+        await pg.click('.mi-side.real')
+        heads = await pg.locator('.mi-zoom-head').all_inner_texts()
+        out['card_zoom'] = [h.replace('\n', ' ') for h in heads]
+        out['card_zoom_ok'] = len(heads) == 2 and '総合放銃率' in heads[0] and '総合和了率' in heads[1]
+        if SHOTS: await pg.locator('.rv-stage').screenshot(path=f'{SHOTS}/miai-card-tap.png')
+        await pg.click('.mi-side.real'); await pg.wait_for_timeout(100)
+        out['card_close'] = await pg.locator('.mi-zoom').count() == 0
+        # 基準の選び方に、どのMiai（モデル）か出る
+        out['type_name'] = await pg.inner_text('.miai-look select[aria-label="基準のタイプ"]')
+        out['type_ok'] = 'Miai C（ラス回避）' in out['type_name']
+        # 卓の何もないところを押すと次の手番へ。ボタンを押しても進まない
+        # 評価欄の余白（枠の端）を押しても次の手番へ
+        before = pg.url
+        await pg.locator('.miai-look').click(position={'x': 3, 'y': 3}); await pg.wait_for_timeout(200)
+        out['blank_panel'] = pg.url != before
+        after = pg.url
+        await pg.locator('.rtable .r-center').click(); await pg.wait_for_timeout(200)
+        out['advanced'] = pg.url != after
+        cur = pg.url
+        await pg.click('select[aria-label="評価の見せ方"]'); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(200)
+        out['button_stays'] = pg.url == cur
         # 次の局面に移ると内訳は閉じる。一致の局面は1枚のカード
         await pg.goto(f'http://localhost:5173/rounds/{r0["id"]}/review?p=1-0'); await pg.wait_for_selector('.miai-look')
         out['same'] = await pg.locator('.mi-card.same').count() == 1 and await pg.locator('.mi-zoom').count() == 0
@@ -55,6 +79,6 @@ async def main():
         out['back'] = await pg.locator('.miai-look').count() == 0 and await pg.locator('.naga-rows').count() == 1
         out['errors'] = errs
         await b.close()
-    keys = ('stored', 'card_ok', 'rows_ok', 'real_in_atk', 'zoom_ok', 'def_ok', 'same', 'kept', 'back')
+    keys = ('stored', 'card_ok', 'rows_ok', 'real_in_atk', 'zoom_ok', 'def_ok', 'card_zoom_ok', 'card_close', 'type_ok', 'advanced', 'blank_panel', 'button_stays', 'same', 'kept', 'back')
     print(json.dumps({'ok': all(out[k] is True for k in keys) and not out['errors'], **out}, ensure_ascii=False))
 asyncio.run(main())
