@@ -77,12 +77,13 @@ export function MiaiAnalyze({ rounds, onDone }: { rounds: RoundRef[]; onDone: (m
       const sum = stepsToSummary(evs, steps, seat, bot, names);
       const ms = performance.now() - t0;
       const backend = await eng.engineBackend();
+      const k = eng.engineCount();
       setProg(null);
       setMsg('解析した結果を半荘の局に付けています');
       const { attachSummaryToRounds } = await import('../lib/naga');
       const n = await attachSummaryToRounds('other', sum, '', rounds);
       if (!n.attached) throw new Error('解析した結果を付けられる局がありませんでした');
-      onDone(`${n.attached}局に ${sum.types[0]} の解析（${names[seat]}）を付けました（${backendName(backend)}で${secs(ms)}）`);
+      onDone(`${n.attached}局に ${sum.types[0]} の解析（${names[seat]}）を付けました（${backendName(backend)}${k > 1 ? `・${k}つ同時` : ''}で${secs(ms)}）`);
       setMsg('');
     } catch (e) { setErr(errorText(e)); setProg(null); setMsg(''); }
     setBusy(false);

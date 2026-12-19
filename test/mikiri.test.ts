@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { extractMiai, miaiTenhou, type MiaiResult } from '../src/lib/miai';
-import { dangerRow, dangerSeats, localTypeName, maskEvents, optionValues, seatRoundEvents, stepsToReview, stepsToSummary, wantsOutcome, type MjaiEvent, type StepResult } from '../src/lib/mikiri';
+import { dangerRow, dangerSeats, localTypeName, maskEvents, optionValues, seatRoundEvents, splitRounds, stepsToReview, stepsToSummary, wantsOutcome, type MjaiEvent, type StepResult } from '../src/lib/mikiri';
 
 // Miai のサイトの解析結果（東1・東2）と、同じ出来事を Mikiri（公開版の重み riichi-4p-2612・Miai C・上位32手）に
 // 1つずつ送ったときの結果（席から見えない牌は ? にした。outcome 付き）
@@ -135,5 +135,24 @@ describe('東風戦・三人麻雀の見分け', () => {
     expect(eastOnlyOf([{ rule: { disp: '般東喰赤' }, log: [[[4, 0, 0]]] }])).toBe(false);
     expect(isSanma({ rule: { disp: '三般南喰赤' }, name: ['a', 'b', 'c', ''] })).toBe(true);
     expect(isSanma({ rule: { disp: '般南喰赤' }, name: ['a', 'b', 'c', 'd'] })).toBe(false);
+  });
+});
+
+describe('局を分けて同時に解析する', () => {
+  it('どの局もちょうど1つの組に入り、組の中は局の順', () => {
+    const w = [30, 12, 25, 8, 20, 18, 27, 10];
+    const g = splitRounds(w, 3);
+    expect(g).toHaveLength(3);
+    expect(g.flat().sort((a, b) => a - b)).toEqual(w.map((_, i) => i));
+    for (const x of g) expect(x).toEqual([...x].sort((a, b) => a - b));
+  });
+  it('重さ（判断の数）がなるべく揃うように分ける', () => {
+    const w = [30, 12, 25, 8, 20, 18, 27, 10];
+    const loads = splitRounds(w, 3).map((x) => x.reduce((s, i) => s + w[i], 0));
+    expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(8);
+  });
+  it('局が組の数より少なければ、局の数だけの組にする', () => {
+    expect(splitRounds([5, 9], 4)).toEqual([[1], [0]]);
+    expect(splitRounds([], 3)).toEqual([]);
   });
 });
