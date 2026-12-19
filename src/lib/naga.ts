@@ -396,7 +396,11 @@ export async function attachNagaToRounds(reportUrl: string, rounds: { id: string
 const hostOf = (u: string) => { try { return new URL(u).host; } catch { return 'URL'; } };
 
 /** 読み込んだ解析結果を、半荘の局（局・本場が同じもの）それぞれに付ける。reportUrl：結果の場所（ファイルから読んだときは無いので '' にする） */
-export async function attachSummaryToRounds(engine: string, sum: NagaSummary, reportUrl: string, rounds: { id: string; kyoku: number; honba: number }[], onStep?: (s: AttachStep) => void) {
+/**
+ * replaceSameType：同じ名前（タイプ）の解析が局にもうあれば、レポートが違っても置き換える
+ * （jandemy の中で動かした Miai を解析し直したとき、同じモデルの解析を重ねないため）
+ */
+export async function attachSummaryToRounds(engine: string, sum: NagaSummary, reportUrl: string, rounds: { id: string; kyoku: number; honba: number }[], onStep?: (s: AttachStep) => void, replaceSameType = false) {
   const { supabase } = await import('./supabase');
   const rid = sum.reportId;
   onStep?.({ stage: 'match', msg: `${sum.types.join('・')} の結果：${sum.kyokus.length}局を半荘と照合しています` });
@@ -422,7 +426,8 @@ export async function attachSummaryToRounds(engine: string, sum: NagaSummary, re
     // 同じレポートを取り込み直したときは、前の分を置き換える
     const old = await supabase.from('study_ai_reviews').select('id, naga').eq('round_id', r.id).eq('engine', engine);
     if (old.error) throw old.error;
-    const same = (old.data ?? []).find((x) => (x.naga as { reportId?: string } | null)?.reportId === rid);
+    const same = (old.data ?? []).find((x) => (x.naga as { reportId?: string } | null)?.reportId === rid)
+      ?? (replaceSameType ? (old.data ?? []).find((x) => sameTypes((x.naga as { types?: string[] } | null)?.types, sum.types)) : undefined);
     const res = same
       ? await supabase.from('study_ai_reviews').update({ naga, report_url: reportUrl }).eq('id', same.id)
       : await supabase.from('study_ai_reviews').insert({ round_id: r.id, engine, report_url: reportUrl, note: '', naga });
@@ -432,6 +437,7 @@ export async function attachSummaryToRounds(engine: string, sum: NagaSummary, re
   }
   return { attached, unmatched, misfit, types: sum.types };
 }
+const sameTypes = (a: string[] | undefined, b: string[]) => !!a && a.length === b.length && a.every((t, i) => t === b[i]);
 const kyokuName = (k: number, h: number) => `${['東', '南', '西', '北'][Math.floor(k / 4)]}${(k % 4) + 1}局${h ? `${h}本場` : ''}`;
 
 /** チーの形：鳴いた牌が順子のいちばん下・真ん中・上のどれか */

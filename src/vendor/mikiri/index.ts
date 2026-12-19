@@ -194,6 +194,11 @@ export class MikiriClient {
     await this.send({ kind: "reset_hand" });
   }
 
+  /** jandemy で足した：重みを読み直さずに、席・モデル（bot）・東風かどうかを変える */
+  public async configure(options: { seat: number; eastOnly?: boolean; bot: string; topK?: number }): Promise<void> {
+    await this.send({ kind: "configure", ...options });
+  }
+
   public async close(): Promise<void> {
     try {
       await this.send({ kind: "close" });

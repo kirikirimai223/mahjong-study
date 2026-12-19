@@ -1149,3 +1149,9 @@ body:has(.tabbar) .players .merge-bar { bottom:calc(84px + env(safe-area-inset-b
 .whatif-reach { display:inline-flex; align-items:center; gap:3px; }
 .whatif-reach .tile, .whatif-table td .tile { --tw: 18px; }
 .whatif-table td, .whatif-table th { font-size:12.5px; white-space:nowrap; }
+.miai-job { display:flex; flex-direction:column; gap:4px; }
+.miai-job-rounds { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--quiet); }
+.miai-job-rounds li.done { color:inherit; }
+.miai-job-rounds span { margin-left:4px; }
+.miai-job-rounds .mj-run { color:var(--accent); }
+.miai-job-rounds .mj-error { color:var(--bad); }

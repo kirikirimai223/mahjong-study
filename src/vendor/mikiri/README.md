@@ -6,6 +6,7 @@ Miai の推論エンジン [Mikiri](https://github.com/nanomena/mikiri)（MIT Li
 変えたところ：
 
 - `worker.ts`：WebAssembly のモジュールを読む `import()` に `/* @vite-ignore */` を付けた（Vite の警告を出さないため）
+- `worker.ts`・`worker_protocol.ts`・`index.ts`：`configure`（重みを読み直さずに席・モデル・東風かどうかを変える）を足した
 
 `public/mikiri/` の `mikiri.mjs`・`mikiri.wasm`・`mikiri.json`・`mikiri_v1.wgsl` は同じタグから作ったもの
 （`bindings/web/build_wasm.sh` を、新しい Emscripten で通るよう `emcc` を `em++` にして実行。`mikiri.json` と WGSL はそのまま）。

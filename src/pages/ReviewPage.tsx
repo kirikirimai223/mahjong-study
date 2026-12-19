@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import { jobLine, onMiaiAttached, useMiaiJob } from '../lib/miaiJob';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { parseTenhou } from '../core/tenhou';
 import { replayFrames, type ReplayFrame } from '../core/replay';
@@ -144,6 +145,12 @@ export function ReviewPage() {
       setData((d) => (d && d.gameId === g.gameId ? { ...d, ai } : d));
     } catch (e) { setErr(errorText(e)); }
   }, []);
+  // jandemy の中で Miai が解析を続けているとき、この半荘の局に付くたびに読み直す（開き直さなくても出る）
+  const miaiJob = useMiaiJob();
+  const miaiHere = !!miaiJob && gameRounds.some((r) => miaiJob.roundIds.includes(r.id));
+  useEffect(() => onMiaiAttached((roundId) => {
+    if (gameRef.current?.gameRounds.some((r) => r.id === roundId)) reloadAi();
+  }), [reloadAi]);
   useEffect(() => {
     supabase.from('study_members').select('id, display_name').then((m) => {
       if (m.data) setMembers(Object.fromEntries((m.data as Member[]).map((x) => [x.id, x.display_name])));
@@ -373,6 +380,7 @@ export function ReviewPage() {
               </>
             );
           })()}
+          {miaiHere && miaiJob.running && <p className="small quiet miai-job-line">{jobLine(miaiJob)}</p>}
           <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)} play={nagaLook} graph={graph}
             rounds={ordered} roundId={id!} toRound={toRound} onSummary={hasAi ? openSummary : undefined}>{optsNode}</ReviewNav>
           {naga ? (() => {
