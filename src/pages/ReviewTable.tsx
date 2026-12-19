@@ -39,7 +39,7 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
   const dealer = setup.kyoku % 4;
   const end = frame.end;
   return (
-    <div className={`rtable ${!frame.end && nagaLook && info ? 'with-info' : ''}`} data-view={view}>
+    <div className={`rtable ${nagaLook ? 'naga-band' : ''} ${!frame.end && nagaLook && info ? 'with-info' : ''}`} data-view={view}>
       <div className="r-center">
         <b>{KYOKU[setup.kyoku] ?? ''}</b>
         <small>{setup.honba}本場・供託{setup.kyotaku}</small>
