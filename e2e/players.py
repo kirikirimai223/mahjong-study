@@ -44,6 +44,9 @@ async def main():
         out['rounds'] = '1 半荘（20 局）' in body
         out['sections'] = all(s in body for s in ['和了率', '流局時聴牌率', '先制率', '良形率', '放銃時', '判定率'])
         out['ai_rows'] = await pg.locator('table.stats.ai tbody tr').count() >= 1
+        # 弱点レポート（場面ごとの悪手率）と雀風（4つの軸）
+        out['weakness'] = all(s in body for s in ['弱点レポート', '他家の立直のあと', 'オーラス', '雀風', '押し引き', '手の進め方'])
+        out['weak_bars'] = await pg.locator('.weak-bars li').count() == 8 and await pg.locator('.weak-axis').count() == 4
         if SHOT: await pg.screenshot(path=SHOT, full_page=True)
         # ④ 名前を1つ外すと10局に戻る
         await pg.locator('.chip-static', has_text=names[1]).locator('button').click()
