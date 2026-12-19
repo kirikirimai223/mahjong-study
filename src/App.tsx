@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { Login, NotInvited } from './pages/Login';
@@ -16,7 +16,8 @@ import { Quiz } from './pages/Quiz';
 import { Live } from './pages/Live';
 import { Logo } from './components/Logo';
 import { MotionRoot } from './components/motion';
-import { ToastHost } from './components/ui';
+import { ToastHost, useFlash } from './components/ui';
+import { getMiaiJob, loadMiaiPlan } from './lib/miaiJob';
 import { TabBar } from './components/TabBar';
 import { IconMembers, IconSearch, IconSettings } from './components/icons';
 import { showTabBar } from './lib/tabs';
@@ -30,6 +31,26 @@ function useSearchShortcut(on: boolean) {
     window.addEventListener('keydown', f);
     return () => window.removeEventListener('keydown', f);
   }, [on, nav]);
+}
+
+/** アプリを閉じる前の Miai の解析が残っていれば、開いたときに続きから再開する */
+function MiaiResume() {
+  const flash = useFlash();
+  // 開いたときに1回だけ（お知らせを出すと flash が変わるので、もう一度は走らせない）
+  const tried = useRef(false);
+  useEffect(() => {
+    if (tried.current) return;
+    tried.current = true;
+    const plan = loadMiaiPlan();
+    if (!plan || getMiaiJob()?.running) return;
+    import('./lib/miaiEngine').then(async (eng) => {
+      const p = eng.resumeMiaiJob();
+      flash(`Miaiの解析を続きから再開します（残り${plan.left.length}）`);
+      const j = await p;
+      if (j) flash(`Miaiの解析が終わりました（${j.name}）`);
+    }).catch(() => {});
+  }, [flash]);
+  return null;
 }
 
 function Shell() {
@@ -68,6 +89,7 @@ function Shell() {
         <Route path="*" element={<main><p>ページが見つかりません。<Link to="/">ホームへ</Link></p></main>} />
       </Routes>
       {showTabBar(loc.pathname) && <TabBar />}
+      <MiaiResume />
     </>
   );
 }

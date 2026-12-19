@@ -18,22 +18,38 @@ async def main():
         await pg.fill('details.import textarea', f'https://riichi.miai.moe/r/{GID}')
         await pg.click('details.import button:has-text("取り込む")')
         await pg.wait_for_selector('.toast:has-text("取り込みました")')
-        # 半荘の「AI解析を取り込む」→「jandemyの中でMiaiに解析させる」：kirigiri（南家）を Miai C で
+        # 半荘の「AI解析を取り込む」→「jandemyの中でMiaiに解析させる」：kirigiri（南家）を Miai A と C で
         await pg.click('button:has-text("AI解析（NAGA・極雀・Miai・epsilon）を取り込む")')
         await pg.click('details.miai-local summary')
         await pg.wait_for_selector('.miai-run select[aria-label="解析する人"]')
         await pg.select_option('.miai-run select[aria-label="解析する人"]', label='kirigiri')
         out['credit'] = 'Miai Mahjong by nanomena' in await pg.inner_text('.miai-run')
-        await pg.click('.miai-run button:has-text("Miaiで解析する")')
-        if SHOTS:
-            await pg.wait_for_selector('.miai-run small:has-text("解析しています")', timeout=120000)
-            await pg.locator('.naga-import').screenshot(path=f'{SHOTS}/analyze-running.png')
-        t = await pg.wait_for_selector('.toast:has-text("Miai C（ラス回避）・jandemy")', timeout=300000)
-        out['toast'] = await t.inner_text()
-        out['attached'] = bool(re.search(r'2局に', out['toast']))
+        # モデルは複数選べる：C（最初から選択）に A を足して、続けて解析する
+        await pg.click('.miai-run button.chip:has-text("Miai A")')
+        if SHOTS: await pg.locator('.miai-run').screenshot(path=f'{SHOTS}/pick-bots.png')
+        await pg.click('.miai-run button:has-text("Miai A・C で解析する")')
+        # 東1局A → 東1局C → 東2局A … の順に進み、局ごとの印が出る
+        await pg.wait_for_selector('.miai-job-rounds li', timeout=120000)
+        out['job_rows'] = await pg.locator('.miai-job-rounds li').all_inner_texts()
+        if SHOTS: await pg.locator('.naga-import').screenshot(path=f'{SHOTS}/analyze-running.png')
+        # 解析を待たずに、画面の中の移動で東1局の振り返りへ（解析は続く）
         r0 = next(x for x in db['study_rounds'] if x['kyoku'] == 0 and x['honba'] == 0)
+        await pg.keyboard.press('Escape')
+        await pg.locator(f'a[href="/rounds/{r0["id"]}/review"]').first.click()
+        await pg.wait_for_selector('.miai-job-line', timeout=30000)
+        out['line_before'] = await pg.inner_text('.miai-job-line')
+        if SHOTS: await pg.screenshot(path=f'{SHOTS}/review-running.png')
+        had = len([x for x in db['study_ai_reviews'] if x['round_id'] == r0['id'] and x['naga']['types'][0].endswith('・jandemy')])
+        out['before_attached'] = had
+        # 付いたら、開き直さなくても AI の名前に出る
+        await pg.wait_for_function("() => document.querySelector('main.review') && document.querySelector('main.review').innerText.includes('Miai A・jandemy') && document.querySelector('main.review').innerText.includes('Miai C（ラス回避）・jandemy')", timeout=300000)
+        out['live_listed'] = True
+        await pg.wait_for_selector('.miai-job-line', state='detached', timeout=300000)
+        if SHOTS: await pg.screenshot(path=f'{SHOTS}/review-live.png')
         mine = [x for x in db['study_ai_reviews'] if x['round_id'] == r0['id'] and x['naga']['types'] == ['Miai C（ラス回避）・jandemy']]
+        out['stored_a'] = any(x['round_id'] == r0['id'] and x['naga']['types'] == ['Miai A・jandemy'] for x in db['study_ai_reviews'])
         out['stored'] = len(mine) == 1 and all('miai' in d for d in mine[0]['naga']['kyoku']['decisions'])
+        out['attached'] = all(any(x['round_id'] == r['id'] and x['naga']['types'] == [t] for x in db['study_ai_reviews']) for r in db['study_rounds'] for t in ['Miai A・jandemy', 'Miai C（ラス回避）・jandemy'])
         # 振り返り：基準に jandemy の Miai が並ぶ
         await pg.goto(f'http://localhost:5173/rounds/{r0["id"]}/review?p=1-3'); await pg.wait_for_selector('.naga')
         out['types'] = await pg.inner_text('select[aria-label="基準のタイプ"]') if await pg.locator('select[aria-label="基準のタイプ"]').count() else await pg.inner_text('.naga')
@@ -53,7 +69,7 @@ async def main():
         if SHOTS: await pg.locator('details.whatif').screenshot(path=f'{SHOTS}/whatif.png')
         out['errors'] = errs
     print(json.dumps(out, ensure_ascii=False, indent=1))
-    ok = out['credit'] and out['attached'] and out['stored'] and out['type_listed'] and out['orig_rows'] > 0 and out['alt_filled'] and out['disabled_some'] and not out['errors']
+    ok = out['credit'] and out['live_listed'] and out['before_attached'] == 0 and out['attached'] and out['stored'] and out['stored_a'] and out['type_listed'] and out['orig_rows'] > 0 and out['alt_filled'] and out['disabled_some'] and not out['errors']
     print('OK' if ok else 'NG')
     sys.exit(0 if ok else 1)
 asyncio.run(main())

@@ -22,6 +22,7 @@
 - `python3 e2e/pwa.py` … 本番ビルド（`npm run build && npx vite preview --port 4173`）で、ホーム画面に追加（マニフェスト・アイコン・サービスワーカー・オフラインで画面が開く）と、招待の案内文（登録リンクつき）
 - `python3 e2e/naga_look.py` … 振り返りの「表示：NAGA風」：上の得点ボード（局・残り枚数・4家・聴牌率）、手牌の上の推奨度と下の危険度の棒、NAGAの一言、終局・順位の見込みと待ち、終局の見込みのグラフ、自動で送るボタン。`SHOTS=ディレクトリ` で画面を保存
 - `python3 e2e/miai_local.py` … jandemyの中でMiaiを動かす（試作）：半荘の「AI解析を取り込む」からMiaiに解析させて局に付ける／振り返りの「もしも局面」で手の牌を替えて解析し直す。モデルの重みを `public/mikiri/models/riichi-4p-2612.safetensors` に置いて動かす（Mikiri v2612 のリリースから）。`SHOTS=ディレクトリ` で画面を保存
+- `python3 e2e/miai_resume.py` … jandemyの中のMiaiの解析：途中でページを読み込み直しても、開いたときに残りから自動で再開する（重みは miai_local.py と同じ）
 - `python3 e2e/naga.py` … NAGAのレポートURLを貼ると結果を取り込み（/api/naga-report は偽装、レポートは test/naga-report.json.gz）、振り返りで推奨打牌と並べ、違う打牌へ飛べる
 - `python3 e2e/epsilon.py` … epsilonの共有リンクを貼る（/api/epsilon は偽装）・結果のファイルを選ぶ（牌譜ごと／半荘の局に付ける）・Googleドライブのリンクを貼る、で取り込み、振り返りにタイプ名と違う打牌の印が出る
 - `python3 e2e/drive_picker.py` … 「ファイルを選ぶ」のメニュー（ファイルから／Googleドライブから）の開け閉めと、「Googleドライブから選ぶ」：Google のログイン・選択画面・ドライブの読み込みを偽装し、選んだepsilonの結果ファイルを牌譜ごと取り込む（vite は VITE_GOOGLE_CLIENT_ID・VITE_GOOGLE_API_KEY・VITE_GOOGLE_APP_ID に何か入れて起動）

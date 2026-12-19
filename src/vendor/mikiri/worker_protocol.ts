@@ -59,6 +59,7 @@ export type WorkerRequestPayload =
   | { kind: "probe"; events: MjaiEvent | MjaiEvent[]; withOutcome?: boolean }
   | { kind: "analyze_log"; events: MjaiEvent[]; withOutcome?: boolean }
   | { kind: "reset_hand" }
+  | { kind: "configure"; seat: number; eastOnly?: boolean; bot: string; topK?: number }
   | { kind: "close" };
 
 export type WorkerRequest = WorkerRequestPayload & { id: number };

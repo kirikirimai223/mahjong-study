@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Tile } from '../lib/tiles';
 import { mjaiTile } from '../lib/naga';
 import { errorText } from '../lib/supabase';
-import { eastOnlyOf, isSanma, MIAI_BOTS, seatRoundEvents, stepsToSummary, type MiaiBot } from '../lib/mikiri';
+import { eastOnlyOf, isSanma, localTypeName, MIAI_BOTS, seatRoundEvents, toggleBot, type MiaiBot } from '../lib/mikiri';
+import { jobLine, roundLabel, useMiaiJob, type MiaiJob } from '../lib/miaiJob';
 import { ALL_PAI, decisionAt, handAt, seenCount, swapTile, whatIfRows, type WhatIfRow } from '../lib/whatIf';
 import type { EngineProgress } from '../lib/miaiEngine';
 
@@ -43,15 +44,46 @@ function BotSelect({ bot, setBot, disabled }: { bot: MiaiBot; setBot: (b: MiaiBo
 
 type RoundRef = { id: string; kyoku: number; honba: number };
 
+const MARK = { wait: '・', run: '…', done: '✓', error: '×' } as const;
+/** 解析の進み具合：局ごとに、モデルの印（✓ 済み、… 解析中、× 失敗） */
+export function MiaiJobView({ job }: { job: MiaiJob }) {
+  const rows: { id: string; label: string; tasks: MiaiJob['tasks'] }[] = [];
+  for (const t of job.tasks) {
+    const last = rows[rows.length - 1];
+    if (last?.id === t.roundId) last.tasks.push(t);
+    else rows.push({ id: t.roundId, label: roundLabel(t.kyoku, t.honba), tasks: [t] });
+  }
+  return (
+    <div className="miai-job">
+      <div className="row between">
+        <small>{jobLine(job)}{job.running && !job.stopping && job.total ? `（判断 ${job.done}/${job.total}）` : ''}</small>
+        {job.running && !job.stopping && <button type="button" className="link" onClick={() => { void import('../lib/miaiEngine').then((e) => e.stopMiaiJob()); }}>止める</button>}
+      </div>
+      {job.running && <small className="quiet">アプリを閉じても、次に開いたときに続きから再開します</small>}
+      <ul className="miai-job-rounds">
+        {rows.map((r) => (
+          <li key={r.id} className={r.tasks.every((t) => t.state === 'done') ? 'done' : ''}>
+            {r.label} {r.tasks.map((t) => <span key={t.bot} className={`mj-${t.state}`} title={t.error}>{t.bot}{MARK[t.state]}</span>)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** 半荘の牌譜を、jandemy の中で Miai に解析させて、局ごとの解析として付ける */
 export function MiaiAnalyze({ rounds, onDone }: { rounds: RoundRef[]; onDone: (msg: string) => void }) {
-  const [games, setGames] = useState<{ id: string; json: unknown }[] | null>(null);
+  const [games, setGames] = useState<(RoundRef & { json: unknown })[] | null>(null);
   const [seat, setSeat] = useState(0);
-  const [bot, setBot] = useState<MiaiBot>('C');
-  const [busy, setBusy] = useState(false);
+  const [bots, setBots] = useState<MiaiBot[]>(['C']);
+  const [starting, setStarting] = useState(false);
   const [prog, setProg] = useState<EngineProgress | null>(null);
-  const [msg, setMsg] = useState('');
+  // 解析は画面を移っても続く。この半荘の解析なら、進み具合をここに出す
+  const job = useMiaiJob();
+  const mine = !!job && !!games?.length && job.roundIds.includes(games[0].id);
+  const busy = starting || !!job?.running;
   const [err, setErr] = useState('');
+  const toggle = (b: MiaiBot) => setBots((xs) => toggleBot(xs, b));
   useEffect(() => {
     let live = true;
     (async () => {
@@ -60,7 +92,7 @@ export function MiaiAnalyze({ rounds, onDone }: { rounds: RoundRef[]; onDone: (m
       if (!live) return;
       if (r.error) { setErr(errorText(r.error)); return; }
       const list = ((r.data ?? []) as (RoundRef & { tenhou_json: unknown })[]).filter((x) => x.tenhou_json)
-        .sort((a, b) => a.kyoku - b.kyoku || a.honba - b.honba).map((x) => ({ id: x.id, json: x.tenhou_json }));
+        .sort((a, b) => a.kyoku - b.kyoku || a.honba - b.honba).map((x) => ({ id: x.id, kyoku: x.kyoku, honba: x.honba, json: x.tenhou_json }));
       setGames(list);
     })();
     return () => { live = false; };
@@ -68,25 +100,24 @@ export function MiaiAnalyze({ rounds, onDone }: { rounds: RoundRef[]; onDone: (m
   const names = useMemo(() => ((games?.[0]?.json as { name?: string[] } | undefined)?.name ?? []).map((n, i) => n || `${'東南西北'[i]}家`), [games]);
   const sanma = !!games?.length && isSanma(games[0].json);
 
+  /** 選んだモデルで、局ごとに解析して付けていく（東1局A → 東1局B → 東2局A …。終わった局から振り返りで見られる） */
   async function run() {
-    if (!games?.length) return;
-    setBusy(true); setErr(''); setMsg('');
-    const t0 = performance.now();
+    if (!games?.length || !bots.length) return;
+    setStarting(true); setErr('');
     try {
       const eng = await loadEngine();
-      const { evs, steps } = await eng.analyzeGame(games.map((g) => g.json), seat, bot, names, setProg);
-      const sum = stepsToSummary(evs, steps, seat, bot, names);
-      const ms = performance.now() - t0;
-      const backend = await eng.engineBackend();
+      const p = eng.startMiaiJob({ rounds: games, seat, bots, names, onProgress: setProg });
+      setStarting(false);
+      const j = await p;
       setProg(null);
-      setMsg('解析した結果を半荘の局に付けています');
-      const { attachSummaryToRounds } = await import('../lib/naga');
-      const n = await attachSummaryToRounds('other', sum, '', rounds);
-      if (!n.attached) throw new Error('解析した結果を付けられる局がありませんでした');
-      onDone(`${n.attached}局に ${aiName(sum.types[0])} の解析（${names[seat]}）を付けました（${backendName(backend)}で${secs(ms)}）`);
-      setMsg('');
-    } catch (e) { setErr(errorText(e)); setProg(null); setMsg(''); }
-    setBusy(false);
+      const fin = j.tasks.filter((t) => t.state === 'done');
+      const bad = j.tasks.filter((t) => t.state === 'error');
+      const roundsDone = new Set(fin.map((t) => t.roundId)).size;
+      if (!fin.length) throw new Error(bad[0]?.error ?? '解析した結果を付けられる局がありませんでした');
+      const types = [...new Set(fin.map((t) => aiName(localTypeName(t.bot))))];
+      onDone(`${roundsDone}局に ${types.join('、')} の解析（${names[seat]}）を付けました（${backendName(j.backend ?? null)}${(j.engines ?? 0) > 1 ? `・${j.engines}つ同時` : ''}で${secs((j.finishedAt ?? Date.now()) - j.startedAt)}）${bad.length ? `。${bad.length}つは失敗しました（${bad[0].error}）` : ''}`);
+    } catch (e) { setErr(errorText(e)); setProg(null); }
+    setStarting(false);
   }
 
   if (!games) return <small className="quiet">牌譜を読んでいます…</small>;
@@ -99,10 +130,21 @@ export function MiaiAnalyze({ rounds, onDone }: { rounds: RoundRef[]; onDone: (m
         <select value={seat} disabled={busy} onChange={(e) => setSeat(Number(e.target.value))} aria-label="解析する人">
           {names.map((n, i) => <option key={i} value={i}>{n}</option>)}
         </select>
-        <BotSelect bot={bot} setBot={setBot} disabled={busy} />
-        <button className={`primary${busy ? ' busy' : ''}`} disabled={busy} onClick={run}>{busy ? '解析中…' : 'Miaiで解析する'}</button>
       </div>
-      {(prog || msg) && <small>{progressText(prog) || msg}</small>}
+      <div className="chips" role="group" aria-label="Miaiのモデル（複数選べます）">
+        <small className="quiet">モデル（複数選べます）</small>
+        {BOTS.map((b) => (
+          <button type="button" key={b} className={`chip ${bots.includes(b) ? 'on' : ''}`} aria-pressed={bots.includes(b)} disabled={busy} onClick={() => toggle(b)}>{MIAI_BOTS[b].label}</button>
+        ))}
+      </div>
+      <div className="row wrap">
+        <button className={`primary${busy ? ' busy' : ''}`} disabled={busy || !bots.length} onClick={run}>
+          {busy ? '解析中…' : bots.length > 1 ? `Miai ${bots.join('・')} で解析する` : bots.length ? 'Miaiで解析する' : 'モデルを選んでください'}
+        </button>
+      </div>
+      {prog && prog.stage !== 'analyze' && <small>{progressText(prog)}</small>}
+      {job && mine && <MiaiJobView job={job} />}
+      {job?.running && !mine && <small className="quiet">ほかの半荘をMiaiで解析しています。終わってから始められます</small>}
       {err && <p className="bad small">{err}</p>}
       <MiaiCredit />
     </div>
