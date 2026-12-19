@@ -3,8 +3,8 @@
 import type { ReplayFrame, ReplaySeat } from '../core/replay';
 import { kindOf } from '../core/types';
 import { Tile } from '../lib/tiles';
-import { probOf, tileToMjai, type NagaDecision, type NagaOther } from '../lib/naga';
-import { END_KINDS, KAN_NAME, SEAT_COLORS, expectedRank, kanBars } from '../lib/nagaLook';
+import { mjaiTile, probOf, tileToMjai, type NagaDecision, type NagaOther } from '../lib/naga';
+import { KAN_NAME, SEAT_COLORS, kanBars, type SeatInfo } from '../lib/nagaLook';
 
 const WIND = ['東', '南', '西', '北'];
 const KYOKU = ['東一局', '東二局', '東三局', '東四局', '南一局', '南二局', '南三局', '南四局', '西一局', '西二局', '西三局', '西四局'];
@@ -22,7 +22,7 @@ function afterCut(s: ReplaySeat, f: ReplayFrame): ReplaySeat {
   return { ...s, hand, drawn: undefined, river: [...s.river, { tile: f.tile, tsumogiri: f.tsumogiri, riichi: f.riichi, called: false }] };
 }
 
-export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaType, afterDiscard = false, others, nagaLook = false, kan, outlook }: {
+export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaType, afterDiscard = false, others, nagaLook = false, kan, info }: {
   frame: ReplayFrame; names: string[]; setup: TableSetup; view: number; randomized: number[];
   naga?: NagaDecision; nagaType: number;
   /** 打牌する家から見た、ほかの家の聴牌率（NAGA）。あれば名前の下に出す */
@@ -33,27 +33,20 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
   nagaLook?: boolean;
   /** NAGA風：打牌する家の槓の評価（skip・ankan・kakan の 0〜1）。手牌の右に「暗槓」「加槓」の棒を出す */
   kan?: Record<string, number> | null;
-  /** NAGA風：手前の家の見込み。卓の真ん中に、この局の終わり方（和了・放銃・横移動・流局）の％と期待順位だけ出す */
-  outlook?: { end?: number[]; rank?: number[] };
+  /** NAGA風：席ごとの見込み。名前の下に、ほかの家は聴牌率（NAGA）といちばん危ない牌（Miai）、手前の家は和了・放銃の見込み（NAGA）を出す */
+  info?: SeatInfo[];
 }) {
   const dealer = setup.kyoku % 4;
   const end = frame.end;
   return (
-    <div className="rtable" data-view={view}>
-      <div className={`r-center ${!end && outlook?.end ? 'with-outlook' : ''}`}>
+    <div className={`rtable ${!frame.end && nagaLook && info ? 'with-info' : ''}`} data-view={view}>
+      <div className="r-center">
         <b>{KYOKU[setup.kyoku] ?? ''}</b>
-        {/* 見込みを出すときは、本場・供託は卓の下の得点ボードにあるので省く */}
-        {!(!end && outlook?.end) && <small>{setup.honba}本場・供託{setup.kyotaku}</small>}
+        <small>{setup.honba}本場・供託{setup.kyotaku}</small>
         <span className="r-mid">
           <span className="r-dora">{setup.doraIndicators.map((t, i) => <Tile key={i} t={t} />)}</span>
           {end && <span className={`r-end ${end.kind}`}>{end.kind === 'tsumo' ? 'ツモ' : end.kind === 'ron' ? 'ロン' : end.points}</span>}
         </span>
-        {!end && outlook?.end && (
-          <span className="r-outlook" title="この局の終わり方の見込み（和了・放銃・横移動・流局）">
-            {END_KINDS.map((k, c) => <span key={k.label} style={{ ['--c' as string]: k.color }}>{k.label[0]}<b>{Math.round((outlook.end![c] ?? 0) * 100)}</b></span>)}
-          </span>
-        )}
-        {!end && outlook?.rank && <small className="r-exp" title="期待順位">期待 <b>{expectedRank(outlook.rank).toFixed(2)}</b>位</small>}
       </div>
       {[0, 1, 2, 3].map((seat) => {
         const rel = (seat - view + 4) % 4;
@@ -64,7 +57,7 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
         const ronFrom = end && end.kind === 'ron' && end.from === seat && end.from !== end.winner;
         return (
           <div key={seat} className={`r-layer rel${rel} ${acting ? 'acting' : ''} ${winner ? 'winner' : ''}`} style={{ transform: `rotate(${ROT[rel]}deg)` }}>
-            <div className="r-label">
+            <div className={`r-label ${!end && nagaLook && info ? 'with-info' : ''}`}>
               <span><span className="w">{WIND[(seat - dealer + 4) % 4]}</span>{names[seat]}</span>
               <span>
                 <span className="sc">{setup.scores[seat]}</span>
@@ -72,6 +65,7 @@ export function ReviewTable({ frame, names, setup, view, randomized, naga, nagaT
                 {randomized.includes(seat) && <span className="guess">仮</span>}
                 {!end && !nagaLook && (() => { const o = others?.find((x) => x.seat === seat); return o?.tenpai != null ? <span className={`tp ${o.tenpai >= 0.5 ? 'hot' : ''}`} title="打牌する家から見た聴牌率">聴{Math.round(o.tenpai * 100)}%</span> : null; })()}
               </span>
+              {!end && nagaLook && info && <SeatLine x={info[seat]} me={rel === 0} />}
             </div>
             <River s={s} ronTile={ronFrom ? s.river.length - 1 : -1} cutTile={cutInRiver ? s.river.length - 1 : -1} />
             <Hand s={s} big={rel === 0} cutTile={acting && !cutInRiver ? frame.tile : undefined}
@@ -178,5 +172,22 @@ export function NagaHand({ s, naga, nagaType, cutTile }: { s: ReplaySeat; naga: 
       {s.hand.map((t, i) => cell(t, i === cutAt, i))}
       {s.drawn !== undefined && cell(s.drawn, cutDrawn, 'd', true)}
     </div>
+  );
+}
+
+const pc = (p: number) => (p > 0 && p < 0.01 ? '<1' : String(Math.round(p * 100)));
+/** NAGA風：名前の下の1行。ほかの家は「聴12% 危[牌]8%」、手前の家は「和54% 放11%」 */
+function SeatLine({ x, me }: { x: SeatInfo; me: boolean }) {
+  if (me) {
+    if (x.win == null) return null;
+    return <span className="r-info" title="この局の見込み（和了・放銃）"><em className="win">和</em>{pc(x.win)}%<em className="deal">放</em>{pc(x.deal ?? 0)}%</span>;
+  }
+  if (x.tenpai == null && !x.danger) return null;
+  const t = x.danger ? mjaiTile(x.danger.tile) : null;
+  return (
+    <span className="r-info">
+      {x.tenpai != null && <span className={x.tenpai >= 0.5 ? 'hot' : ''} title="打牌する家から見た聴牌率"><em>聴</em>{pc(x.tenpai)}%</span>}
+      {x.danger && t != null && <span className={x.danger.p >= 0.05 ? 'hot' : ''} title="打牌する家の牌で、この家にいちばん危ない牌と放銃率（Miai）"><em>危</em><Tile t={t} />{pc(x.danger.p)}%</span>}
+    </span>
   );
 }
