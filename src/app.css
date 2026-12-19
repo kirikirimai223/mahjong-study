@@ -1158,3 +1158,19 @@ body:has(.tabbar) .players .merge-bar { bottom:calc(84px + env(safe-area-inset-b
 .rtable.naga-band .rel0 .r-hand.naga-look { bottom:-1.6cqw; }
 .rtable.naga-band .r-bar.up { height:7cqw; }
 .rtable.naga-band .r-bar.up em { bottom:auto; top:0; transform:translate(-50%, -15%); }
+/* NAGA風：得点ボード・卓・AIの評価・スライダーをヘッダーの下の画面1枚に収める（卓の幅は --table-w、ReviewPage が計算） */
+.review .rv-stage.fit .rtable { width:var(--table-w, min(100%, max(320px, calc(100dvh - 420px)))); }
+.rv-opts-card { padding:6px 8px; margin-top:6px; }
+.rv-opts-card { display:flex; flex-direction:column; gap:6px; }
+/* 画面1枚に収めるため、NAGA風ではAIの行・印・評価の欄を少し詰める */
+.rv-stage.fit { gap:5px; }
+.rv-stage.fit .naga.compact { padding:4px 8px; gap:2px; }
+.rv-stage.fit .naga-head { min-height:28px; }
+.rv-stage.fit .naga-body { height:calc(max(var(--types, 3), 3) * 22px + 4px); }
+.rv-stage.fit .naga-body.sorting { height:auto; overflow:visible; }
+.rv-stage.fit .naga-row { padding:1px 0; min-height:21px; }
+.rv-stage.fit .naga-row .cand .tile { --tw: 13px; }
+.rv-stage.fit .rv-nav { padding:4px 8px 6px; gap:4px; }
+.rv-stage.fit .rv-bar { padding-top:20px; }
+.rv-stage.fit .rv-marks { height:18px; }
+.rv-stage.fit .rv-marks .mk { width:18px; height:18px; font-size:10px; line-height:14px; }

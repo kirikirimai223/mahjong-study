@@ -68,6 +68,15 @@ async def main():
         if SHOTS:
             await pg.goto(f"http://localhost:5173/rounds/{r['id']}/review?p=1-0"); await pg.wait_for_selector('.nl-hud')
             await pg.locator('.rv-stage').screenshot(path=f'{SHOTS}/naga-look.png')
+        # 得点ボード・卓（真ん中の局・本場も）・AIの評価・スライダーと操作ボタンが、ヘッダーの下の画面1枚に収まる。自分・手前・表示は下に置く
+        await pg.goto(f"http://localhost:5173/rounds/{r['id']}/review?p=1-0"); await pg.wait_for_selector('.nl-hud'); await pg.wait_for_timeout(400)
+        fit = await pg.evaluate("""() => { const st = document.querySelector('.rv-stage').getBoundingClientRect(), hd = document.querySelector('header.top').getBoundingClientRect();
+          const q = (s) => document.querySelector(s); const order = ['.nl-hud', '.rtable', '.naga', '.rv-nav'].map((s) => q(s).getBoundingClientRect().top);
+          return { top: Math.abs(st.top - hd.bottom) < 8, bottom: st.bottom <= innerHeight + 1, order: order.every((y, i) => i === 0 || y > order[i - 1]),
+            slider: !!q('.rv-stage .rv-nav input[type=range]'), opts: !!q('.rv-opts-card select') && !q('.rv-nav .rv-opts') }; }""")
+        if SHOTS: await pg.screenshot(path=f'{SHOTS}/naga-fit.png')
+        out['one_screen'] = all(fit.values())
+        if not out['one_screen']: out['one_screen_detail'] = fit
         # Miai風に切り替えると、得点ボードと棒の向きは元のまま
         await pg.select_option('select[aria-label="評価の見せ方"]', 'miai')
         out['miai_plain'] = await pg.locator('.nl-hud').count() == 0 and await pg.locator('.rtable .r-bar.up').count() == 0
