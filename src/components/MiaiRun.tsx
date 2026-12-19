@@ -1,6 +1,6 @@
 // jandemy の中で Miai を動かす画面（試作）
 //   MiaiAnalyze：半荘の牌譜を、選んだ人の目で Miai に解析させ、局ごとの解析として保存する
-//   WhatIfPanel：振り返りの局面で、手の牌を1枚替えて Miai に解析し直す（もしも局面）
+//   WhatIfPanel：振り返りの局面で、手・河・ドラ表示牌・点数などを変えて Miai に解析し直す（もしも局面）
 // エンジン（約1MB）と重み（約49MB）は、使うときに初めて読み込む
 import { aiName } from '../lib/aiName';
 import { useEffect, useMemo, useState } from 'react';
@@ -9,7 +9,8 @@ import { mjaiTile } from '../lib/naga';
 import { errorText } from '../lib/supabase';
 import { eastOnlyOf, isSanma, localTypeName, MIAI_BOTS, seatRoundEvents, toggleBot, type MiaiBot } from '../lib/mikiri';
 import { jobLine, roundLabel, useMiaiJob, type MiaiJob } from '../lib/miaiJob';
-import { ALL_PAI, decisionAt, handAt, seenCount, swapTile, whatIfRows, type WhatIfRow } from '../lib/whatIf';
+import { applyEdits, countEdits, decisionAt, NO_EDITS, whatIfRows, type WhatIfEdits, type WhatIfRow } from '../lib/whatIf';
+import { WhatIfEditor } from './WhatIfEditor';
 import type { EngineProgress } from '../lib/miaiEngine';
 
 const loadEngine = () => import('../lib/miaiEngine');
@@ -166,17 +167,15 @@ const ptText = (v: number | null | undefined) => (v == null ? '―' : `${v >= 0 
 
 type Eval = { rows: WhatIfRow[]; ms: number };
 
-/** もしも局面：手の牌を1枚替えて、Miai に解析し直す。元の局面と並べて比べる */
+/** もしも局面：手・河・ドラ表示牌・点数などを変えて、Miai に解析し直す。元の局面と並べて比べる */
 export function WhatIfPanel({ tenhouJson, seat, discardIndex, names }: { tenhouJson: unknown; seat: number; discardIndex: number; names: string[] }) {
   const evs = useMemo(() => { try { return seatRoundEvents(tenhouJson, seat); } catch { return null; } }, [tenhouJson, seat]);
   const at = useMemo(() => (evs ? decisionAt(evs, seat, discardIndex) : -1), [evs, seat, discardIndex]);
-  const hand = useMemo(() => (evs && at >= 0 ? handAt(evs, seat, at) : []), [evs, seat, at]);
   const [open, setOpen] = useState(false);
-  const [pick, setPick] = useState<number | null>(null);
-  const [to, setTo] = useState<string | null>(null);
+  const [edits, setEdits] = useState<WhatIfEdits>(NO_EDITS);
   const [bot, setBot] = useState<MiaiBot>('C');
   const [orig, setOrig] = useState<Eval | null>(null);
-  const [alt, setAlt] = useState<(Eval & { label: string }) | null>(null);
+  const [alt, setAlt] = useState<Eval | null>(null);
   const [busy, setBusy] = useState(false);
   const [prog, setProg] = useState<EngineProgress | null>(null);
   const [err, setErr] = useState('');
@@ -210,69 +209,28 @@ export function WhatIfPanel({ tenhouJson, seat, discardIndex, names }: { tenhouJ
   }
 
   async function runAlt() {
-    if (!evs || pick == null || !to) return;
-    const s = swapTile(evs, seat, at, pick, to);
-    if ('error' in s) { setErr(s.error); return; }
+    if (!evs) return;
     setBusy(true); setErr('');
-    try {
-      const e = await evaluate(s.events, bot);
-      setAlt({ ...e, label: `${hand[pick].pai}→${to}` });
-    } catch (e) { setErr(errorText(e)); setProg(null); }
+    try { setAlt(await evaluate(applyEdits(evs, seat, at, edits), bot)); } catch (e) { setErr(errorText(e)); setProg(null); }
     setBusy(false);
   }
+  // 局面を変えたら、前の「もしも」の結果は消す（違う局面の数字を並べない）
+  const change = (e: WhatIfEdits) => { setEdits(e); setAlt(null); setErr(''); };
 
   if (!evs || at < 0 || isSanma(tenhouJson)) return null;
-  const limits = pick == null ? null : new Map(ALL_PAI.map((p) => {
-    const max = p.endsWith('r') ? 1 : 4;
-    const same = hand[pick].pai.replace(/r$/, '') === p.replace(/r$/, '') && !p.endsWith('r') ? 1 : 0;
-    return [p, hand[pick].pai === p || seenCount(evs, seat, at, p) - same + 1 > max];
-  }));
+  const n = countEdits(evs, at, edits);
   const keys = [...new Set([...(orig?.rows ?? []).slice(0, 6), ...(alt?.rows ?? []).slice(0, 6)].map((r) => r.key))];
   const rowOf = (e: Eval | null, k: string) => e?.rows.find((r) => r.key === k);
-  // 手は牌の順に並べ、その局面でツモった牌は右に離して置く
-  const drawn = evs[at].type === 'tsumo' ? hand.findIndex((h) => 'at' in h.from && h.from.at === at) : -1;
-  const sortKey = (p: string) => { const t = mjaiTile(p) ?? 99; return t > 50 ? (t - 50) * 10 + 5 : t; };
-  const order = hand.map((_, i) => i).filter((i) => i !== drawn).sort((a, b) => sortKey(hand[a].pai) - sortKey(hand[b].pai)).concat(drawn >= 0 ? [drawn] : []);
-  const pickedTile = pick != null ? mjaiTile(hand[pick].pai) : null;
-  const toTile = to ? mjaiTile(to) : null;
   return (
     <details className="card whatif" open={open} onToggle={(e) => toggle((e.target as HTMLDetailsElement).open)}>
-      <summary><b>もしも局面</b> <small className="quiet">手の牌を1枚替えて、Miaiで解析し直す（試作）</small></summary>
+      <summary><b>もしも局面</b> <small className="quiet">牌や点数を変えて解析し直す（試作）</small></summary>
       <div className="stack">
-        <small className="quiet">{names[seat]}の手：替える牌を選んでください</small>
-        <div className="whatif-hand">
-          {order.map((i) => {
-            const h = hand[i];
-            const t = mjaiTile(h.pai);
-            return t ? (
-              <button key={i} className={`whatif-tile${pick === i ? ' on' : ''}${i === drawn ? ' drawn' : ''}`} disabled={busy} onClick={() => { setPick(i); setTo(null); setAlt(null); setErr(''); }} aria-pressed={pick === i}>
-                <Tile t={t} />
-              </button>
-            ) : null;
-          })}
-        </div>
-        {pick != null && (
-          <>
-            <small className="quiet">何に替えますか</small>
-            <div className="whatif-pick">
-              {ALL_PAI.map((p) => {
-                const t = mjaiTile(p)!;
-                const off = limits?.get(p) ?? false;
-                return (
-                  <button key={p} className={`whatif-tile${to === p ? ' on' : ''}`} disabled={busy || off} onClick={() => { setTo(p); setErr(''); }} aria-pressed={to === p}>
-                    <Tile t={t} />
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
+        <small className="quiet">{names[seat]}の手・4人の河・ドラ表示牌は、牌を押すと替えられます。点数などは卓の真ん中を押してください</small>
+        {open && <WhatIfEditor evs={evs} seat={seat} at={at} names={names} edits={edits} onChange={change} disabled={busy} />}
         <div className="row wrap">
           <BotSelect bot={bot} setBot={chooseBot} disabled={busy} />
-          <button className={`primary${busy ? ' busy' : ''}`} disabled={busy || pick == null || !to} onClick={runAlt}>
-            {pickedTile && toTile ? <>
-              <Tile t={pickedTile} />→<Tile t={toTile} /> で解析
-            </> : '牌を選んでください'}
+          <button className={`primary${busy ? ' busy' : ''}`} disabled={busy || !n} onClick={runAlt}>
+            {busy ? '解析中…' : n ? 'この局面で解析' : '局面を変えてください'}
           </button>
         </div>
         {prog && <small>{progressText(prog)}</small>}
@@ -280,7 +238,7 @@ export function WhatIfPanel({ tenhouJson, seat, discardIndex, names }: { tenhouJ
         {orig && (
           <table className="naga-table whatif-table">
             <thead>
-              <tr><th>選択</th><th>元の局面</th><th>{alt ? `もしも（${alt.label}）` : 'もしも'}</th></tr>
+              <tr><th>選択</th><th>元の局面</th><th>{alt ? `もしも（変更${n}か所）` : 'もしも'}</th></tr>
               <tr className="quiet small"><th /><th>確率・期待値・和了率</th><th>確率・期待値・和了率</th></tr>
             </thead>
             <tbody>
