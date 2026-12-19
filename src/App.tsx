@@ -13,6 +13,7 @@ import { Settings } from './pages/Settings';
 import { Search } from './pages/Search';
 import { Homework } from './pages/Homework';
 import { Quiz } from './pages/Quiz';
+import { Duplicate } from './pages/Duplicate';
 import { Live } from './pages/Live';
 import { Logo } from './components/Logo';
 import { MotionRoot } from './components/motion';
@@ -85,6 +86,7 @@ function Shell() {
         <Route path="/search" element={<Search />} />
         <Route path="/homework" element={<Homework />} />
         <Route path="/quiz" element={<Quiz />} />
+        <Route path="/quiz/duplicate" element={<Duplicate />} />
         <Route path="/rounds/:id/review" element={<ReviewPage />} />
         <Route path="*" element={<main><p>ページが見つかりません。<Link to="/">ホームへ</Link></p></main>} />
       </Routes>

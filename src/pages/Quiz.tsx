@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { EASE } from '../components/motion';
+import { QuizTabs } from '../components/QuizTabs';
 import { tileName, type Tile as T } from '../core/types';
 import { useMember } from '../lib/auth';
 import { roundLabelOf } from '../lib/data';
@@ -126,11 +127,12 @@ export function Quiz() {
 
   if (err) return <main><p className="bad">{err}</p></main>;
   if (!qs) return <main><p className="quiet">問題を作っています…</p></main>;
-  if (!qs.length) return <main className="quiz"><h2>何切る問題集</h2><p className="quiet">AIの解析を取り込んだ局に「悪手」（NAGAの損失悪手か、実際の打牌をAIが選ぶ割合が5%未満の手）があると、ここに問題が出ます。</p></main>;
+  if (!qs.length) return <main className="quiz"><QuizTabs /><h2>何切る問題集</h2><p className="quiet">AIの解析を取り込んだ局に「悪手」（NAGAの損失悪手か、実際の打牌をAIが選ぶ割合が5%未満の手）があると、ここに問題が出ます。</p></main>;
   if (!q) {
     const solved = order.filter((x) => answers.get(x.key)?.correct).length;
     return (
       <main className="quiz">
+        <QuizTabs />
         <div className="quiz-done card">
           <b>{order.length}問のうち <span className="num accent">{solved}</span> 問、AIと同じでした</b>
           <p className="quiet small">ぜんぶで {qs.length} 問あります。まだの問題・あとで解く問題から出します。</p>
@@ -148,6 +150,7 @@ export function Quiz() {
   }
   return (
     <main className="quiz">
+      <QuizTabs />
       <div className="quiz-top">
         <span ref={streakEl} className={`streak num${sparks.length ? ' lit' : ''}`} aria-label={`${streak}問連続`}><motion.b key={shownStreak} initial={{ scale: shownStreak ? 1.45 : 1 }} animate={{ scale: 1 }} transition={{ duration: 0.4, ease: EASE }}>{shownStreak}</motion.b><i aria-hidden="true">問連続</i></span>
         <span className="quiet small">みんなの悪手から出題</span>
