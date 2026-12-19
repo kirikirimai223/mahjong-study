@@ -1030,7 +1030,7 @@ button.gs-open { margin-top:8px; }
 
 /* ---------- 振り返りの「表示：NAGA風」（NAGAの解析画面に寄せる） ---------- */
 /* 上の得点ボード：局＋4家（自家・下家・対面・上家）。席の色は NAGA と同じ（下家 水色・対面 桃色・上家 橙色） */
-.nl-hud { display:grid; grid-template-columns:1.15fr repeat(4, 1fr); gap:3px; margin:4px 0 2px; }
+.nl-hud { display:grid; grid-template-columns:1.15fr repeat(4, 1fr); gap:3px; margin:0; }
 .nl-hud > div { position:relative; min-width:0; border-radius:8px; background:var(--felt2, #10203a); border:1px solid var(--line); color:var(--felt-ink); padding:3px 4px 3px 6px; display:flex; flex-direction:column; justify-content:center; line-height:1.15; }
 .nl-kyoku { flex-direction:row !important; align-items:center; gap:3px; padding:3px 4px !important; }
 .nl-kyoku > span:first-child { display:flex; flex-direction:column; min-width:0; white-space:nowrap; }
@@ -1056,6 +1056,8 @@ button.gs-open { margin-top:8px; }
 .rtable .r-bar.up { top:auto; bottom:100%; height:9cqw; align-items:flex-end; pointer-events:none; }
 .rtable .r-bar.up i { position:relative; border-radius:2px 2px 0 0; background:linear-gradient(rgba(165,180,252,.9), rgba(124,92,255,.85)); }
 .rtable .r-bar.up em { top:auto; bottom:100%; left:50%; transform:translateX(-50%); }
+.rtable .r-kan { margin-left:1.2cqw; }
+.rtable .r-kan > b { display:flex; align-items:center; justify-content:center; width:var(--htw); height:calc(var(--htw) * 1.36); border:1px dashed rgba(165,180,252,.7); border-radius:.6cqw; color:var(--felt-ink, #fff); font-size:2.1cqw; line-height:1.05; writing-mode:vertical-rl; letter-spacing:.1em; }
 .rtable .r-danger { position:absolute; top:100%; margin-top:.5cqw; left:8%; width:84%; display:flex; gap:.3cqw; align-items:flex-start; }
 .rtable .r-danger i { flex:1; display:block; border-radius:0 0 1px 1px; }
 /* NAGAの一言 */

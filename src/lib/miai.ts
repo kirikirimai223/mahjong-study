@@ -208,17 +208,22 @@ function toDecision(seat: number, discardIndex: number, m: Ev, d: Decision, afte
   const real = m.pai ?? '';
   const dist = new Map<string, number>();
   const add = (p: string, v: number) => dist.set(plain(p), (dist.get(plain(p)) ?? 0) + v);
+  // 槓もできる局面（槓をせずに切った）では、打牌の評価を「槓をしないなら」の割合にする（槓が推奨でも、切る牌の推奨が見えるように）
+  const isKan = (o: Option) => o.event.type === 'ankan' || o.event.type === 'kakan';
+  const noKan = d.options.filter((o) => !isKan(o));
+  const rest = noKan.reduce((s, o) => s + o.p, 0);
+  const scale = noKan.length < d.options.length && rest > 0 ? 1 / rest : 1;
   let reachP: number | null = null;
-  for (const o of d.options) {
-    if (o.event.type === 'dahai') add(o.event.pai ?? '', o.p);
-    else if (o.event.type === 'reach') reachP = (reachP ?? 0) + o.p;
+  for (const o of noKan) {
+    if (o.event.type === 'dahai') add(o.event.pai ?? '', o.p * scale);
+    else if (o.event.type === 'reach') reachP = (reachP ?? 0) + o.p * scale;
   }
   const playedType = d.options[d.played]?.event.type;
   if (reachP != null && after) {
     for (const o of after.options) if (o.event.type === 'dahai') add(o.event.pai ?? '', reachP * o.p);
   } else if (reachP != null && playedType === 'reach') add(real, reachP);
   const sorted = [...dist].sort((x, y) => y[1] - x[1]);
-  const best = [...d.options].sort((x, y) => y.p - x.p)[0]?.event;
+  const best = [...noKan].sort((x, y) => y.p - x.p)[0]?.event;
   let pred: string | null = best?.type === 'dahai' ? best.pai ?? null : null;
   if (best?.type === 'reach') {
     const ab = after ? [...after.options].sort((x, y) => y.p - x.p)[0]?.event : null;

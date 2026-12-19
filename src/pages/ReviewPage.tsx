@@ -14,7 +14,7 @@ import { ACTION_NAME, BAD_P, bestOf, callBad, callMiss, decisionBad, decisionMis
 import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
 import { NagaBubble, NagaHud, NagaSituation } from './NagaLook';
-import { REL_NAME, bubbleOf, outlookSeries, wallLeft } from '../lib/nagaLook';
+import { REL_NAME, bubbleOf, kanToShow, outlookSeries, wallLeft } from '../lib/nagaLook';
 import { NagaImport } from './SessionDetail';
 import { GameSummary } from './GameSummary';
 import { aiSite, kyokuDifficulty, stars, type Difficulty } from '../lib/difficulty';
@@ -356,17 +356,18 @@ export function ReviewPage() {
             const dora = rs.doraIndicators.slice(0, shownDoraCount(frames, curIndex, rs.doraIndicators.length, afterDiscard));
             return (
               <>
-              {nagaLook && <NagaHud setup={{ ...rs, doraIndicators: dora }} frame={cur} names={names} view={viewOf(cur)} left={wallLeft(cur.seats)}
-                others={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others} />}
               <ReviewTable frame={cur} names={names} setup={{ ...rs, doraIndicators: dora }} randomized={round!.randomized_seats}
                 view={viewOf(cur)} naga={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
                 others={nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others}
-                afterDiscard={afterDiscard} nagaLook={nagaLook} />
+                afterDiscard={afterDiscard} nagaLook={nagaLook} kan={nagaLook ? kanToShow(nagaOf.get(posKey(cur.seat, cur.discardIndex)), nagaType, !!cur.kanStep) : undefined} />
+              {/* 得点ボード（4家の聴牌率）は卓のすぐ下に出す（上に出すと、局を開いたときヘッダーに隠れる） */}
+              {nagaLook && <NagaHud setup={{ ...rs, doraIndicators: dora }} frame={cur} names={names} view={viewOf(cur)} left={wallLeft(cur.seats)}
+                others={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others} />}
               {nagaLook && naga && (() => {
                 const decision = seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex));
                 const calls = cur.kanStep ? [] : (callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter);
                 const rel = (s: number) => REL_NAME[(s - viewOf(cur) + 4) % 4];
-                const b = bubbleOf({ frame: cur, decision, calls, type: nagaType, typeName: naga.types[nagaType] ?? 'AI', who: rel(cur.seat), callerName: (s) => `${rel(s)}の${names[s]}` });
+                const b = bubbleOf({ frame: cur, decision, calls, type: nagaType, typeName: naga.types[nagaType] ?? 'AI', callerName: (s) => `${rel(s)}の${names[s]}` });
                 return b ? <NagaBubble bubble={b} name={naga.types[nagaType] ?? 'AI'} /> : null;
               })()}
               </>
