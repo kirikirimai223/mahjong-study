@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import type { MiaiResult } from '../src/lib/miai';
 import { maskEvents, type MjaiEvent, type StepResult } from '../src/lib/mikiri';
-import { decisionAt, handAt, seenCount, swapTile, whatIfRows } from '../src/lib/whatIf';
+import { applyEdits, boardAt, countEdits, decisionAt, editCut, editPoints, editTile, handAt, minKyotaku, NO_EDITS, pointsAt, seenCount, sourceKey, tileChoices, whatIfRows, type WhatIfEdits } from '../src/lib/whatIf';
 
 const site: MiaiResult = JSON.parse(gunzipSync(readFileSync(new URL('./miai-full-review.json.gz', import.meta.url))).toString());
 const seat = site.review.seat;
@@ -33,37 +33,94 @@ describe('もしも局面', () => {
 
   it('配牌の牌を替えると配牌を、ツモった牌を替えるとそのツモを書き換える（元の出来事は変えない）', () => {
     const at = decisionAt(evs, seat, 0);
-    const a = swapTile(evs, seat, at, 0, 'S');
-    expect('events' in a).toBe(true);
-    if (!('events' in a)) return;
-    expect((a.events[0].tehais as string[][])[seat][0]).toBe('S');
+    const hand = handAt(evs, seat, at);
+    const put = (i: number, to: string) => applyEdits(evs, seat, at, editTile(evs, seat, NO_EDITS, sourceKey(hand[i]), to));
+    const a = put(0, 'S');
+    expect((a[0].tehais as string[][])[seat][0]).toBe('S');
     expect((evs[0].tehais as string[][])[seat][0]).not.toBe('S');
-    const b = swapTile(evs, seat, at, 13, '9m');
-    if (!('events' in b)) throw new Error(b.error);
-    expect(b.events[at].pai).toBe('9m');
-    expect(handAt(b.events, seat, at).map((x) => x.pai)).toContain('9m');
+    const b = put(13, '9m');
+    expect(b[at].pai).toBe('9m');
+    expect(handAt(b, seat, at).map((x) => x.pai)).toContain('9m');
   });
 
   it('5枚目になる牌・2枚目の赤五には替えられない', () => {
     const at = decisionAt(evs, seat, 0);
     const h = handAt(evs, seat, at);
-    // 手にある牌と同じ種類が4枚見えるようにする：その牌の見えている枚数を数え、足りない分だけ手の別の牌をその牌にする
+    const offOf = (ed: WhatIfEdits, key: string, pai: string) => tileChoices(evs, seat, at, ed, key).find((c) => c.pai === pai)!.off;
+    // 手にある牌と同じ種類が4枚見えるようにする：足りない分だけ手の別の牌をその牌にする
     const target = h[0].pai.replace(/r$/, '');
-    let cur = evs;
-    let n = seenCount(cur, seat, at, target);
-    let i = 1;
-    while (n < 4) {
-      const r = swapTile(cur, seat, at, i++, target);
-      if (!('events' in r)) throw new Error(r.error);
-      cur = r.events;
-      n = seenCount(cur, seat, at, target);
+    let ed = NO_EDITS;
+    for (let i = 1; seenCount(applyEdits(evs, seat, at, ed), seat, at, target) < 4; i++) {
+      expect(offOf(ed, sourceKey(h[i]), target)).toBe(false);
+      ed = editTile(evs, seat, ed, sourceKey(h[i]), target);
     }
-    const bad = swapTile(cur, seat, at, h.length - 1, target);
-    expect('error' in bad && bad.error).toMatch(/4枚まで/);
-    const red = swapTile(evs, seat, at, 1, '5mr');
-    if (!('events' in red)) throw new Error(red.error);
-    const red2 = swapTile(red.events, seat, at, 2, '5mr');
-    expect('error' in red2 && red2.error).toMatch(/赤五は1枚/);
+    expect(offOf(ed, sourceKey(h[h.length - 1]), target)).toBe(true);
+    // 4枚のうちの1枚自身は、その牌のままにできる
+    expect(offOf(ed, sourceKey(h[0]), target)).toBe(false);
+    const red = editTile(evs, seat, NO_EDITS, sourceKey(h[1]), '5mr');
+    expect(offOf(NO_EDITS, sourceKey(h[1]), '5mr')).toBe(false);
+    expect(offOf(red, sourceKey(h[2]), '5mr')).toBe(true);
+  });
+
+  // 局の後ろの方の、自分の打牌の局面（河に牌が並んでいる）
+  const last = (() => { let i = 0; while (decisionAt(evs, seat, i + 1) >= 0) i++; return decisionAt(evs, seat, i); })();
+
+  it('卓：変える前の河・手・ドラ表示牌は、元の牌譜と同じ。鳴かれた牌は変えられない', () => {
+    const b = boardAt(evs, seat, last, NO_EDITS);
+    for (let s = 0; s < 4; s++) expect(b.rivers[s].map((x) => x.pai)).toEqual(evs.slice(0, last + 1).filter((e) => e.type === 'dahai' && e.actor === s).map((e) => e.pai));
+    expect(b.hand.map((x) => x.pai)).toEqual(handAt(evs, seat, last).map((x) => x.pai));
+    expect(b.doras[0].pai).toBe(evs[0].dora_marker);
+    for (const x of b.rivers.flat()) expect(x.key === null).toBe(x.called);
+  });
+
+  it('ほかの家の河：牌と手出し・ツモ切りを変えると、その打牌だけが変わり、見えている枚数も変わる', () => {
+    const b = boardAt(evs, seat, last, NO_EDITS);
+    const x = b.rivers[(seat + 1) % 4].find((r) => r.key && !r.fixedCut)!;
+    const to = tileChoices(evs, seat, last, NO_EDITS, x.key!).find((c) => !c.off && !c.pai.endsWith('r') && c.pai !== x.pai.replace('r', ''))!;
+    const ed = editCut(evs, editTile(evs, seat, NO_EDITS, x.key!, to.pai), x.at, !x.tsumogiri);
+    const now = applyEdits(evs, seat, last, ed);
+    expect(now[x.at]).toMatchObject({ pai: to.pai, tsumogiri: !x.tsumogiri });
+    expect(now.filter((e, i) => JSON.stringify(e) !== JSON.stringify(evs[i]))).toHaveLength(1);
+    expect(seenCount(now, seat, last, to.pai)).toBe(to.seen + 1);
+    expect(countEdits(evs, last, ed)).toBe(1);
+    // 元の牌・元の切り方に戻すと、変えた内容は空になる
+    expect(editCut(evs, editTile(evs, seat, ed, x.key!, x.pai), x.at, x.tsumogiri)).toEqual(NO_EDITS);
+  });
+
+  it('自分の河：打牌と、その牌を引いた元（配牌・ツモ）を一緒に変える。残りの手の牌は変わらない', () => {
+    const before = boardAt(evs, seat, last, NO_EDITS);
+    const mine = before.rivers[seat].filter((r) => r.key);
+    expect(mine.length).toBeGreaterThan(3);
+    for (const x of mine) {
+      const to = tileChoices(evs, seat, last, NO_EDITS, x.key!).find((c) => !c.off && !c.cur)!.pai;
+      const now = applyEdits(evs, seat, last, editTile(evs, seat, NO_EDITS, x.key!, to));
+      expect(now[x.at].pai).toBe(to);
+      expect(handAt(now, seat, last).map((h) => h.pai).sort()).toEqual(before.hand.map((h) => h.pai).sort());
+    }
+  });
+
+  it('ドラ表示牌を変える', () => {
+    const now = applyEdits(evs, seat, last, editTile(evs, seat, NO_EDITS, 'o:0', 'N'));
+    expect(now[0].dora_marker).toBe('N');
+    expect(evs[0].dora_marker).not.toBe('N');
+  });
+
+  it('点数など：その局面の値で入れ、立直で出した1000点の分を戻して局の始めの値にする', () => {
+    const r = (seat + 1) % 4;
+    const after: MjaiEvent[] = [evs[0], { type: 'reach_accepted', actor: r }, ...evs.slice(1)];
+    const st = evs[0] as MjaiEvent & { scores: number[]; kyotaku: number };
+    const p = pointsAt(after, 1);
+    expect(p.scores[r]).toBe(st.scores[r] - 1000);
+    expect(p.kyotaku).toBe(st.kyotaku + 1);
+    expect(minKyotaku(after, 1)).toBe(1);
+    expect(editPoints(after, 1, NO_EDITS, p).points).toBeNull(); // 元と同じなら、変更なし
+    const want = { scores: p.scores.map((v, i) => (i === r ? 5000 : v)), bakaze: 'S', honba: p.honba + 2, kyotaku: 3 };
+    const ed = editPoints(after, 1, NO_EDITS, want);
+    expect(countEdits(after, 1, ed)).toBe(4);
+    const now = applyEdits(after, seat, 1, ed);
+    expect((now[0].scores as number[])[r]).toBe(6000);
+    expect(now[0]).toMatchObject({ bakaze: 'S', honba: want.honba, kyotaku: 2 });
+    expect(pointsAt(now, 1)).toEqual(want);
   });
 
   it('結果の一覧：手出し・ツモ切りはまとめ、立直して打つ牌は「reach:牌」にする', () => {

@@ -53,21 +53,24 @@ async def main():
         out['stored'] = len(mine) == 1 and all('miai' in d for d in mine[0]['naga']['kyoku']['decisions'])
         out['attached'] = all(any(x['round_id'] == r['id'] and x['naga']['types'] == [t] for x in db['study_ai_reviews']) for r in db['study_rounds'] for t in ['Miai A・jandemy', 'Miai C（ラス回避）・jandemy'])
         # 振り返り：基準に jandemy の Miai が並ぶ
-        await pg.goto(f'http://localhost:5173/rounds/{r0["id"]}/review?p=1-3'); await pg.wait_for_selector('.naga')
+        await pg.goto(f'http://localhost:5173/rounds/{r0["id"]}/review?p=1-8'); await pg.wait_for_selector('.naga')
         out['types'] = await pg.inner_text('select[aria-label="基準のタイプ"]') if await pg.locator('select[aria-label="基準のタイプ"]').count() else await pg.inner_text('.naga')
         out['type_listed'] = '・jandemy' in out['types']
-        # もしも局面：開くと元の局面を評価。手の1枚目を 5筒 に替えて解析
+        # もしも局面：開くと元の局面を評価。手の1枚目と自分の点数を変えて解析
         await pg.click('details.whatif summary')
         await pg.wait_for_selector('.whatif-table tbody tr', timeout=120000)
         out['orig_rows'] = await pg.locator('.whatif-table tbody tr').count()
-        await pg.locator('.whatif-hand .whatif-tile >> nth=0').click()  # 手の左端
-        await pg.locator('.whatif-pick .whatif-tile >> nth=13').click()  # 5p
+        await pg.locator('.wi-hand .wi-t >> nth=0').click()  # 手の左端
+        out['disabled_some'] = await pg.locator('.wi-pick button:disabled').count() >= 1  # 5枚目になる牌は選べない
+        await pg.locator('.wi-pick button:not(:disabled):not(.on) >> nth=3').click()
+        # 点数：自分を 5000点 にする
+        await pg.click('.wi-center')
+        await pg.fill('.wi-points input >> nth=0', '50')
+        await pg.click('.wi-pop button:has-text("閉じる")')
         await pg.click('.whatif button.primary')
-        await pg.wait_for_selector('.whatif-table th:has-text("もしも（")', timeout=120000)
+        await pg.wait_for_selector('.whatif-table th:has-text("もしも（変更2か所）")', timeout=120000)
         out['head'] = await pg.inner_text('.whatif-table thead')
         out['alt_filled'] = await pg.locator('.whatif-table tbody tr td:nth-child(3)').evaluate_all('(xs) => xs.filter((x) => x.textContent.includes("%")).length') > 0
-        # 5枚目になる牌は選べない：手にある 7索 の対子 + … は数えにくいので、赤五が手にあるときに別の赤五を選べないことを見る
-        out['disabled_some'] = await pg.locator('.whatif-pick .whatif-tile:disabled').count() >= 1
         if SHOTS: await pg.locator('details.whatif').screenshot(path=f'{SHOTS}/whatif.png')
         out['errors'] = errs
     print(json.dumps(out, ensure_ascii=False, indent=1))
