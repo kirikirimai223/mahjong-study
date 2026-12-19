@@ -14,6 +14,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Miai のモデルの重み（約49MB）は、読み込んだ側（エンジン）が端末に保存するので、ここでは扱わない
+  if (url.pathname.startsWith('/mikiri/models/')) return;
   // 画面の遷移：まずネットから（新しい版を取る）。つながらなければ手元の画面
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/', copy)); return res; })

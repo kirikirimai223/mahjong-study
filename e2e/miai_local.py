@@ -1,0 +1,59 @@
+# jandemy の中で Miai を動かす（試作）：半荘の「AI解析を取り込む」から Miai に解析させて局に付ける／振り返りの「もしも局面」
+# 牌譜は Miai の解析（東1・東2局だけに縮めた本物）を偽装した /api/miai で取り込む。
+# モデルの重みが public/mikiri/models/riichi-4p-2612.safetensors に要る（リポジトリには入れていない。Mikiri の v2612 のリリースから）
+import asyncio, sys, os, json, gzip, re
+sys.path.insert(0, os.path.dirname(__file__))
+from playwright.async_api import async_playwright
+from mock_supabase import db, open_app
+RES = json.loads(gzip.decompress(open('test/miai-full-review.json.gz', 'rb').read()))
+GID = RES['id']
+SHOTS = os.environ.get('SHOTS')
+async def main():
+    out = {}
+    async with async_playwright() as p:
+        b, ctx, pg, errs = await open_app(p)
+        await ctx.route('**/api/miai**', lambda route: route.fulfill(json=RES))
+        await pg.click('button:has-text("新しい勉強会")'); await pg.fill('input[placeholder="例：押し引き"]', 'Miaiを動かす'); await pg.click('button:has-text("作成")')
+        await pg.click('.link-card'); await pg.wait_for_selector('details.import[open] textarea')
+        await pg.fill('details.import textarea', f'https://riichi.miai.moe/r/{GID}')
+        await pg.click('details.import button:has-text("取り込む")')
+        await pg.wait_for_selector('.toast:has-text("取り込みました")')
+        # 半荘の「AI解析を取り込む」→「jandemyの中でMiaiに解析させる」：kirigiri（南家）を Miai C で
+        await pg.click('button:has-text("AI解析（NAGA・極雀・Miai・epsilon）を取り込む")')
+        await pg.click('details.miai-local summary')
+        await pg.wait_for_selector('.miai-run select[aria-label="解析する人"]')
+        await pg.select_option('.miai-run select[aria-label="解析する人"]', label='kirigiri')
+        out['credit'] = 'Miai Mahjong by nanomena' in await pg.inner_text('.miai-run')
+        await pg.click('.miai-run button:has-text("Miaiで解析する")')
+        if SHOTS:
+            await pg.wait_for_selector('.miai-run small:has-text("解析しています")', timeout=120000)
+            await pg.locator('.naga-import').screenshot(path=f'{SHOTS}/analyze-running.png')
+        t = await pg.wait_for_selector('.toast:has-text("Miai C（ラス回避）・jandemy")', timeout=300000)
+        out['toast'] = await t.inner_text()
+        out['attached'] = bool(re.search(r'2局に', out['toast']))
+        r0 = next(x for x in db['study_rounds'] if x['kyoku'] == 0 and x['honba'] == 0)
+        mine = [x for x in db['study_ai_reviews'] if x['round_id'] == r0['id'] and x['naga']['types'] == ['Miai C（ラス回避）・jandemy']]
+        out['stored'] = len(mine) == 1 and all('miai' in d for d in mine[0]['naga']['kyoku']['decisions'])
+        # 振り返り：基準に jandemy の Miai が並ぶ
+        await pg.goto(f'http://localhost:5173/rounds/{r0["id"]}/review?p=1-3'); await pg.wait_for_selector('.naga')
+        out['types'] = await pg.inner_text('select[aria-label="基準のタイプ"]') if await pg.locator('select[aria-label="基準のタイプ"]').count() else await pg.inner_text('.naga')
+        out['type_listed'] = '・jandemy' in out['types']
+        # もしも局面：開くと元の局面を評価。手の1枚目を 5筒 に替えて解析
+        await pg.click('details.whatif summary')
+        await pg.wait_for_selector('.whatif-table tbody tr', timeout=120000)
+        out['orig_rows'] = await pg.locator('.whatif-table tbody tr').count()
+        await pg.locator('.whatif-hand .whatif-tile >> nth=0').click()  # 手の左端
+        await pg.locator('.whatif-pick .whatif-tile >> nth=13').click()  # 5p
+        await pg.click('.whatif button.primary')
+        await pg.wait_for_selector('.whatif-table th:has-text("もしも（")', timeout=120000)
+        out['head'] = await pg.inner_text('.whatif-table thead')
+        out['alt_filled'] = await pg.locator('.whatif-table tbody tr td:nth-child(3)').evaluate_all('(xs) => xs.filter((x) => x.textContent.includes("%")).length') > 0
+        # 5枚目になる牌は選べない：手にある 7索 の対子 + … は数えにくいので、赤五が手にあるときに別の赤五を選べないことを見る
+        out['disabled_some'] = await pg.locator('.whatif-pick .whatif-tile:disabled').count() >= 1
+        if SHOTS: await pg.locator('details.whatif').screenshot(path=f'{SHOTS}/whatif.png')
+        out['errors'] = errs
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+    ok = out['credit'] and out['attached'] and out['stored'] and out['type_listed'] and out['orig_rows'] > 0 and out['alt_filled'] and out['disabled_some'] and not out['errors']
+    print('OK' if ok else 'NG')
+    sys.exit(0 if ok else 1)
+asyncio.run(main())

@@ -24,3 +24,6 @@ dist-ssr
 *.sw?
 e2e/replay-result.json
 e2e/delete-called-result.json
+
+# Miai のモデルの重み（大きいのでリポジトリに入れない）
+public/mikiri/models/

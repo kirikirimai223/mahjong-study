@@ -1129,3 +1129,21 @@ body:has(.tabbar) .toast-viewport { bottom:calc(88px + env(safe-area-inset-botto
 .step-links { display:flex; gap:14px; font-size:13px; font-weight:700; }
 .step-links a { display:inline-flex; align-items:center; gap:2px; }
 body:has(.tabbar) .players .merge-bar { bottom:calc(84px + env(safe-area-inset-bottom)); }
+
+/* jandemy の中で Miai を動かす（解析・もしも局面） */
+.miai-local summary { cursor:pointer; padding:4px 0; }
+.miai-run .row.wrap, .whatif .row.wrap { flex-wrap:wrap; gap:6px; }
+.miai-run select, .whatif select { width:auto; }
+.miai-credit a { color:inherit; text-decoration:underline; }
+.whatif summary { cursor:pointer; }
+.whatif-hand, .whatif-pick { display:flex; flex-wrap:wrap; gap:2px; }
+.whatif-pick { display:grid; grid-template-columns:repeat(9, minmax(0, 1fr)); max-width:340px; }
+.whatif-tile { padding:1px; border-radius:5px; line-height:0; background:var(--surface2); }
+.whatif-tile .tile { --tw: min(24px, calc((100vw - 150px) / 14)); }
+.whatif-hand .whatif-tile.drawn { margin-left:6px; }
+.whatif-tile.on { border-color:var(--accent, #d9a441); box-shadow:0 0 0 2px var(--accent, #d9a441) inset; }
+.whatif-tile:disabled { opacity:.3; }
+.whatif .primary .tile { --tw: 16px; vertical-align:middle; }
+.whatif-reach { display:inline-flex; align-items:center; gap:3px; }
+.whatif-reach .tile, .whatif-table td .tile { --tw: 18px; }
+.whatif-table td, .whatif-table th { font-size:12.5px; white-space:nowrap; }
