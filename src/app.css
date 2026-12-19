@@ -280,6 +280,9 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .naga-risk .cand { display:inline-flex; align-items:center; gap:2px; white-space:nowrap; }
 .naga-risk .loss-note { display:block; font-size:10px; padding-top:2px; }
 .naga-row.sub { grid-template-columns:5.4em 2.6em 1fr auto; border-top:none; }
+.naga-row .kan-evs { display:flex; flex-wrap:wrap; gap:2px 8px; min-width:0; }
+.naga-row .kan-ev { margin-left:3px; color:var(--ink2); font-family:var(--font-num); }
+.naga-row .kan-ev.loss { color:var(--neg); }
 
 /* ---------- 振り返りの局面の切り替え（NAGAの解析画面に寄せる） ---------- */
 .rv-nav { padding:6px 8px 8px; display:flex; flex-direction:column; gap:6px; }

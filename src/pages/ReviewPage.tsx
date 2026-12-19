@@ -19,7 +19,7 @@ import { IconBack, IconDown, IconGrip, IconUp } from '../components/icons';
 import { dropIndex, reorderTypes } from '../lib/aiOrder';
 import { MiaiPanel } from './MiaiLook';
 import { shownDoraCount } from '../lib/doraShown';
-import { isBlankTap } from '../lib/miaiLook';
+import { evText, isBlankTap, kanChoices, lossText as evLossText } from '../lib/miaiLook';
 
 type Position = { id: string; seat: number; discard_index: number; conclusion: string; conclusion_by: string | null; updated_at: string };
 type Comment = { id: string; position_id: string | null; author_id: string; speaker: string; body: string; tags: string[]; created_at: string };
@@ -445,6 +445,7 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
   const move = (from: number, to: number) => setOrder(reorderTypes(idx.map((ti) => naga.types[ti]), order, from, to));
   const callsRef = useRef<HTMLDivElement>(null);
   const riskRef = useRef<HTMLDivElement>(null);
+  const kanRef = useRef<HTMLDivElement>(null);
   // 局面が変わったら評価欄を一番上から
   const bodyKey = `${frame.seat}-${frame.discardIndex}-${!!frame.end}`;
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -457,6 +458,7 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
       <div className="naga-head">
         {head}
         {decision && calls.length > 0 && <button className="to-calls" onClick={() => callsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>鳴き判断↓</button>}
+        {decision?.realKan && decision.realKan !== 'skip' && decision.kan?.some(Boolean) && <button className="to-calls" onClick={() => kanRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>槓判断↓</button>}
         {decision?.others && !frame.end && calls.length === 0 && <button className="to-calls" onClick={() => riskRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>危険度↓</button>}
         <select value={type} onChange={(e) => setType(Number(e.target.value))} aria-label="基準のタイプ">
           {rowsOf((t, i) => <option key={i} value={i}>基準：{t}</option>)}
@@ -504,14 +506,25 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
         </div>
       )}
       {decision && hasKan && (
-        <div className="naga-sub">
-          <div className="sub-head"><b>槓の判断</b><span>実際：{ACTION_NAME[decision.realKan ?? 'skip']}</span></div>
+        <div className="naga-sub" ref={kanRef}>
+          <div className="sub-head"><b>槓の判断</b><span>{decision.realKan && decision.realKan !== 'skip' ? '（この打牌の前、嶺上牌をツモる前）' : ''}実際：{ACTION_NAME[decision.realKan ?? 'skip']}</span></div>
           {rowsOf((t, ti) => {
             const k = decision.kan?.[ti];
             if (!k) return null;
             const ok = bestOf(k) === (decision.realKan ?? 'skip');
-            return <div key={ti} className={`naga-row sub ${ti === type ? 'base' : ''}`} onClick={() => setType(ti)}><span className="nm">{shortType(t)}</span><span className={`mark ${ok ? 'ok' : 'ng'}`}>{ok ? '一致' : '違う'}</span><span>{opts(k).map(([a, p]) => `${ACTION_NAME[a] ?? a} ${pct(p)}`).join('・')}</span><span /></div>;
+            const km = decision.kanMiai?.[ti];
+            // Miai の詳しい評価があれば、加槓・打牌それぞれの確率と期待値（E[V]）。第一候補との差は ▲
+            const body = km
+              ? <span className="kan-evs">{kanChoices(km).map((c) => (
+                <span key={c.key} className={`cand ${c.key === km.real ? 'is-real' : ''}`}>
+                  {mjaiTile(c.key) != null ? <>打<MTile p={c.key} /></> : ACTION_NAME[c.key] ?? c.key} {pct(c.p)}
+                  {c.ev != null && <small className={`kan-ev ${c.loss != null && c.loss < -0.05 ? 'loss' : ''}`}>{c.loss != null && c.loss < -0.05 ? evLossText(c.loss) : evText(c.ev)}</small>}
+                </span>
+              ))}</span>
+              : <span>{opts(k).map(([a, p]) => `${ACTION_NAME[a] ?? a} ${pct(p)}`).join('・')}</span>;
+            return <div key={ti} className={`naga-row sub ${ti === type ? 'base' : ''}`} onClick={() => setType(ti)}><span className="nm">{shortType(t)}</span><span className={`mark ${ok ? 'ok' : 'ng'}`}>{ok ? '一致' : '違う'}</span>{body}<span /></div>;
           })}
+          {decision.kanMiai?.some(Boolean) && <small className="quiet loss-note">数字はMiaiの期待値（E[V]、pt）。▲は第一候補より損をする見込み</small>}
         </div>
       )}
       {decision?.others && !frame.end && (

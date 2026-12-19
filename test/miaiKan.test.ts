@@ -66,3 +66,14 @@ describe('Miai：ツモってきた牌で槓したときの判断', () => {
     expect(d.kanMiai).toBeUndefined();
   });
 });
+
+describe('いつもの表示の槓の判断の行', () => {
+  it('加槓と中切りを、確率と期待値（第一候補との差）で並べる', async () => {
+    const { kanChoices } = await import('../src/lib/miaiLook');
+    const k = extractMiai(res).kyokus[0].decisions[0].kanMiai![0]!;
+    expect(kanChoices(k)).toEqual([
+      { key: 'kakan', p: 0.9, ev: 5.7, loss: null },
+      { key: 'C', p: 0.1, ev: 5.25, loss: expect.closeTo(-0.45, 5) },
+    ]);
+  });
+});
