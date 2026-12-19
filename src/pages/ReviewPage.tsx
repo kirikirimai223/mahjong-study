@@ -18,6 +18,7 @@ import { aiSite, kyokuDifficulty, stars, type Difficulty } from '../lib/difficul
 import { IconBack, IconDown, IconGrip, IconUp } from '../components/icons';
 import { dropIndex, reorderTypes } from '../lib/aiOrder';
 import { MiaiPanel } from './MiaiLook';
+import { shownDoraCount } from '../lib/doraShown';
 import { isBlankTap } from '../lib/miaiLook';
 
 type Position = { id: string; seat: number; discard_index: number; conclusion: string; conclusion_by: string | null; updated_at: string };
@@ -331,10 +332,17 @@ export function ReviewPage() {
           {/* 上から 卓 → 局面の切り替え → AIの評価（卓とボタンは局面・局で動かない） */}
           <div className={`rv-stage ${loading ? 'loading' : ''}`} ref={stageRef} aria-busy={loading}
             onClick={look === 'miai' ? (e) => { if (isBlankTap(e.target as Element, !!window.getSelection()?.toString())) go(curIndex + 1); } : undefined}>
-          <ReviewTable frame={cur} names={names} setup={replay.log!.setup} randomized={round!.randomized_seats}
-            view={viewOf(cur)} naga={nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
-            others={nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others}
-            afterDiscard={seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter)} />
+          {(() => {
+            const rs = replay.log!.setup;
+            const afterDiscard = seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter);
+            const dora = rs.doraIndicators.slice(0, shownDoraCount(frames, curIndex, rs.doraIndicators.length, afterDiscard));
+            return (
+              <ReviewTable frame={cur} names={names} setup={{ ...rs, doraIndicators: dora }} randomized={round!.randomized_seats}
+                view={viewOf(cur)} naga={nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
+                others={nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others}
+                afterDiscard={afterDiscard} />
+            );
+          })()}
           <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)}
             rounds={ordered} roundId={id!} toRound={toRound} onSummary={hasAi ? openSummary : undefined}>{optsNode}</ReviewNav>
           {naga ? (() => {
