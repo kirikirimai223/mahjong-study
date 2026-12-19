@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { parseTenhou } from '../core/tenhou';
 import { replayFrames, type ReplayFrame } from '../core/replay';
@@ -15,7 +15,8 @@ import { NagaHand, ReviewTable } from './ReviewTable';
 import { NagaImport } from './SessionDetail';
 import { GameSummary } from './GameSummary';
 import { aiSite, kyokuDifficulty, stars, type Difficulty } from '../lib/difficulty';
-import { IconBack, IconDown, IconUp } from '../components/icons';
+import { IconBack, IconDown, IconGrip, IconUp } from '../components/icons';
+import { dropIndex, reorderTypes } from '../lib/aiOrder';
 import { MiaiPanel } from './MiaiLook';
 import { isBlankTap } from '../lib/miaiLook';
 
@@ -432,14 +433,8 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
   const idx = orderIdx(naga.types, order);
   const rowsOf = <T,>(f: (t: string, ti: number) => T) => idx.map((ti) => f(naga.types[ti], ti));
   const [sorting, setSorting] = useState(false);
-  const move = (pos: number, d: -1 | 1) => {
-    const cur = idx.map((ti) => naga.types[ti]);
-    const to = pos + d;
-    if (to < 0 || to >= cur.length) return;
-    [cur[pos], cur[to]] = [cur[to], cur[pos]];
-    // この局に無いタイプの順も残す（後ろに付ける）
-    setOrder([...cur, ...order.filter((n) => !cur.includes(n))]);
-  };
+  // この局に無いタイプの順も残す（後ろに付ける）
+  const move = (from: number, to: number) => setOrder(reorderTypes(idx.map((ti) => naga.types[ti]), order, from, to));
   const callsRef = useRef<HTMLDivElement>(null);
   const riskRef = useRef<HTMLDivElement>(null);
   // 局面が変わったら評価欄を一番上から
@@ -460,18 +455,8 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
         </select>
         {naga.types.length > 1 && <button className={`sort-btn ${sorting ? 'on' : ''}`} onClick={() => setSorting(!sorting)} aria-label="AIの並び替え">{sorting ? '完了' : '並び替え'}</button>}
       </div>
-      <div className="naga-body" ref={bodyRef} style={{ ['--types' as string]: naga.types.length }}>
-      {sorting && (
-        <ol className="ai-order">
-          {idx.map((ti, pos) => (
-            <li key={naga.types[ti]}>
-              <span>{naga.types[ti]}</span>
-              <button onClick={() => move(pos, -1)} disabled={pos === 0} aria-label="上へ"><IconUp /></button>
-              <button onClick={() => move(pos, 1)} disabled={pos === idx.length - 1} aria-label="下へ"><IconDown /></button>
-            </li>
-          ))}
-        </ol>
-      )}
+      <div className={`naga-body ${sorting ? 'sorting' : ''}`} ref={bodyRef} style={{ ['--types' as string]: naga.types.length }}>
+      {sorting ? <AiOrderList names={idx.map((ti) => naga.types[ti])} onMove={move} /> : <>
       {decision && !frame.end && showHand && <NagaHand s={frame.seats[frame.seat]} naga={decision} nagaType={type} cutTile={frame.tile} />}
       {decision ? (
         <div className="naga-rows">
@@ -537,8 +522,60 @@ function NagaPanel({ head, naga, frame, decision, type, setType, showHand, calls
           })}
         </div>
       ))}
+      </>}
       </div>
     </div>
+  );
+}
+
+/**
+ * AIの並べ替え。行をつかんで上下に動かす（指でもマウスでも）。上下の矢印でも1つずつ動かせる。
+ * つかんでいる間はほかの行がよけて、離したところに入る
+ */
+function AiOrderList({ names, onMove }: { names: string[]; onMove: (from: number, to: number) => void }) {
+  const [drag, setDrag] = useState<{ from: number; y0: number; dy: number; h: number; id: number } | null>(null);
+  const to = drag ? dropIndex(drag.from, drag.dy, drag.h, names.length) : -1;
+  const start = (from: number, e: ReactPointerEvent<HTMLLIElement>) => {
+    if ((e.target as HTMLElement).closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const li = e.currentTarget;
+    li.setPointerCapture(e.pointerId);
+    // 行の高さ＋行の間（gap）。2行目との差で測る
+    const next = li.parentElement?.children[1] as HTMLElement | undefined;
+    const first = li.parentElement?.children[0] as HTMLElement | undefined;
+    const h = next && first ? next.offsetTop - first.offsetTop : li.offsetHeight;
+    setDrag({ from, y0: e.clientY, dy: 0, h, id: e.pointerId });
+  };
+  const moveP = (e: ReactPointerEvent<HTMLLIElement>) => {
+    if (drag && e.pointerId === drag.id) setDrag({ ...drag, dy: e.clientY - drag.y0 });
+  };
+  const end = (e: ReactPointerEvent<HTMLLIElement>) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (to !== drag.from) onMove(drag.from, to);
+    setDrag(null);
+  };
+  const shift = (pos: number) => {
+    if (!drag || pos === drag.from) return 0;
+    if (drag.from < to && pos > drag.from && pos <= to) return -drag.h;
+    if (drag.from > to && pos >= to && pos < drag.from) return drag.h;
+    return 0;
+  };
+  return (
+    <>
+      <p className="ai-order-hint quiet">行をつかんで上下に動かすと、並び順が変わります</p>
+      <ol className={`ai-order ${drag ? 'dragging' : ''}`}>
+        {names.map((n, pos) => (
+          <li key={n} className={drag?.from === pos ? 'held' : ''}
+            style={{ transform: `translateY(${drag?.from === pos ? drag.dy : shift(pos)}px)` }}
+            onPointerDown={(e) => start(pos, e)} onPointerMove={moveP} onPointerUp={end} onPointerCancel={() => setDrag(null)}>
+            <span className="grip" aria-hidden="true"><IconGrip /></span>
+            <span className="no">{pos + 1}</span>
+            <span className="nm">{n}</span>
+            <button onClick={() => onMove(pos, pos - 1)} disabled={pos === 0} aria-label={`${n}を上へ`}><IconUp /></button>
+            <button onClick={() => onMove(pos, pos + 1)} disabled={pos === names.length - 1} aria-label={`${n}を下へ`}><IconDown /></button>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 

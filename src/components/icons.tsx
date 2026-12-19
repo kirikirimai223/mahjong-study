@@ -21,3 +21,5 @@ export const IconPrevMiss = () => <Svg><path d="m11 18-6-6 6-6" /><circle cx="17
 export const IconNextMiss = () => <Svg><path d="m13 18 6-6-6-6" /><circle cx="7" cy="12" r="3" /></Svg>;
 export const IconUp = () => <Svg size={14}><path d="m6 15 6-6 6 6" /></Svg>;
 export const IconDown = () => <Svg size={14}><path d="m6 9 6 6 6-6" /></Svg>;
+/** つかんで動かせる印（横3本線） */
+export const IconGrip = () => <Svg size={14}><path d="M5 8h14M5 12h14M5 16h14" /></Svg>;
