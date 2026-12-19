@@ -1,5 +1,5 @@
-# 検討ノート：迷った2つの打牌をAIの評価と簡易シミュレーションで比べ、もしもで手牌・点数を変え、考えを書いて Claude に相談し、ノートに残す
-# （レポートは test/naga-eval-report.json.gz の東3局、/api/naga-report と /api/consult は偽装）。SHOTS=ディレクトリ で途中の画面を保存
+# 検討ノート：迷った2つの打牌をAIの評価と簡易シミュレーションで比べ、もしもで手牌・点数を変え、考えを書いて相談の文をコピーし、返事を貼ってノートに残す
+# （レポートは test/naga-eval-report.json.gz の東3局、/api/naga-report は偽装）。SHOTS=ディレクトリ で途中の画面を保存
 import asyncio, sys, os, json, gzip
 sys.path.insert(0, os.path.dirname(__file__))
 from playwright.async_api import async_playwright
@@ -28,11 +28,6 @@ async def main():
         row = db['study_ai_reviews'][0]
         out['import'] = row['naga']['kyoku']['lossUnit'] == ['段位pt', '段位pt', 'pt（+90/+10/-30/-70）']
         rid = r['id']
-        sent = {}
-        async def consult(route):
-            sent['prompt'] = json.loads(route.request.post_data)['prompt']
-            await route.fulfill(json={'text': '## 本人の考えについて\n- 下家の立直への安全度を重く見た点は妥当です。\n- ただし受け入れが4枚減ります。'})
-        await ctx.route('**/api/consult', consult)
         shots = os.environ.get('SHOTS')
         async def shot(name, sel='.consider-card'):
             if shots:
@@ -78,24 +73,19 @@ async def main():
         out['reset'] = await pg.locator('.cn-changed').count() == 0
         # 考えを書いて相談
         await pg.fill('.cn-consult textarea', '推奨は立直だが、下家の仕掛けが怖いのでダマにした方が良いと思った')
-        await pg.click('.cn-consult button:has-text("Claude に相談する")')
-        await pg.wait_for_selector('.cn-answer')
-        ans = await pg.input_value('.cn-answer')
-        p = sent.get('prompt', '')
-        out['consult'] = '受け入れ' in ans and '下家の仕掛けが怖い' in p and '東3局' in p and 'ウロボロス' in p and '簡易シミュレーション' in p
+        await ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
+        await pg.click('.cn-consult button:has-text("相談の文をコピー")')
+        await pg.wait_for_selector('.cn-consult button:has-text("コピーしました")')
+        clip = await pg.evaluate('navigator.clipboard.readText()')
+        out['copy'] = all(x in clip for x in ['下家の仕掛けが怖い', '東3局', 'ウロボロス', '簡易シミュレーション'])
+        await pg.fill('.cn-answer', '受け入れが4枚減ります。')
         await shot('consider_consult.png')
         # ノートに残す → この局面のコメント
         await pg.click('.cn-consult button:has-text("ノートに残す")')
         await pg.wait_for_selector('.cn-consult small:has-text("残しました")')
         cs = db['study_comments']
-        out['saved'] = len(cs) == 1 and cs[0]['body'].startswith('【検討ノート】') and '下家の仕掛け' in cs[0]['body'] and cs[0]['tags'] == ['検討ノート']
+        out['saved'] = len(cs) == 1 and cs[0]['body'].startswith('【検討ノート】') and '下家の仕掛け' in cs[0]['body'] and '受け入れが4枚減ります' in cs[0]['body'] and cs[0]['tags'] == ['検討ノート']
         await pg.wait_for_selector('.comments li:has-text("検討ノート")')
-        # 無料：Claude のアプリで相談（文をコピー）
-        await ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
-        await pg.click('.cn-consult button:has-text("Claude のアプリで相談")')
-        await pg.wait_for_selector('.cn-consult button:has-text("コピーしました")')
-        clip = await pg.evaluate('navigator.clipboard.readText()')
-        out['copy'] = '本人の考え' in clip and '下家の仕掛け' in clip
         # 狭い画面で横にはみ出さない
         w = await pg.evaluate("() => document.querySelector('.consider-card').scrollWidth <= document.querySelector('.consider-card').clientWidth + 1")
         out['fits'] = w

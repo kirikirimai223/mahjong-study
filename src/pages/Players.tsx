@@ -5,6 +5,9 @@ import { errorText } from '../lib/supabase';
 import { BAD_P } from '../lib/naga';
 import { buildReports, GOOD_WAIT, personResolver, type AiRow, type PlayerReport, type PlayerStats, type Ratio } from '../lib/playerStats';
 import { deletePerson, loadPlayerData, mergeNames, removeAlias, renamePerson, type PlayerData } from '../lib/playerData';
+import { IconBack } from '../components/icons';
+import { buildWeakness } from '../lib/weakness';
+import { PlayerWeakness } from './PlayerWeakness';
 
 const PREF = 'players.analyzedOnly';
 const MODE = (n: 3 | 4) => (n === 4 ? '四人打ち' : '三人打ち');
@@ -19,7 +22,7 @@ function usePlayers() {
   const resolve = useMemo(() => (data ? personResolver(data.people, data.aliases) : (x: string) => x), [data]);
   const reports = useMemo(() => (data ? buildReports(data.inputs, resolve, analyzedOnly) : null), [data, resolve, analyzedOnly]);
   const setOnly = (v: boolean) => { setAnalyzedOnly(v); localStorage.setItem(PREF, v ? '1' : '0'); };
-  return { data, err, setErr, reports, analyzedOnly, setOnly, reload };
+  return { data, err, setErr, reports, analyzedOnly, setOnly, reload, resolve };
 }
 
 function OnlyToggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
@@ -187,8 +190,9 @@ export function PlayerPage() {
   const { name = '' } = useParams();
   const key = name;
   const nav = useNavigate();
-  const { data, err, setErr, reports, analyzedOnly, setOnly, reload } = usePlayers();
+  const { data, err, setErr, reports, analyzedOnly, setOnly, reload, resolve } = usePlayers();
   const rep = reports?.get(key);
+  const weak = useMemo(() => (data ? buildWeakness(data.inputs, resolve, analyzedOnly) : null), [data, resolve, analyzedOnly]);
   const [mode, setMode] = useState<3 | 4 | null>(null);
   const [adding, setAdding] = useState('');
   const [rename, setRename] = useState<string | null>(null);
@@ -219,7 +223,7 @@ export function PlayerPage() {
 
   return (
     <main className="players">
-      <p className="small"><Link to="/players">← プレイヤー一覧</Link></p>
+      <p className="small"><Link to="/players" className="back-link"><IconBack />プレイヤー一覧</Link></p>
       <h2>{key}</h2>
       <OnlyToggle value={analyzedOnly} onChange={setOnly} />
       {err && <p className="bad">{err}</p>}
@@ -260,6 +264,7 @@ export function PlayerPage() {
           <p className="quiet small">
             {analyzedOnly ? '解析済みの' : '記録した'} {num(p.stats.games)} 半荘（{num(p.stats.rounds)} 局）に基づく{modes.length === 1 ? `（${MODE(m)}）` : ''}
           </p>
+          {weak && <PlayerWeakness data={weak} who={key} players={m} />}
           <StatsTable st={p.stats} />
           <h3>モデルごとの一致率・悪手率・判定率</h3>
           <AiTable rows={p.ai} discards={p.discards} />

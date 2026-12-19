@@ -1,16 +1,17 @@
-// ホームの上の部分：あいさつ・検索・AI一致率のリング・記録した局のグラフ・最新の勉強会のカード
+// ホームの上の部分：あいさつと大きなボタン・AI一致率の一文・今日の局・記録した局のグラフ・最新の勉強会のカード
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { CountUp, EASE, Rise } from '../components/motion';
+import { EASE, Rise } from '../components/motion';
 import { useAuth } from '../lib/auth';
-import { aiSummary, greeting, groupReport, linePath, roundBars, scoreLine, type Range } from '../lib/homeStats';
+import { aiSummary, groupReport, linePath, roundBars, scoreLine, type Range } from '../lib/homeStats';
 import { loadPlayerData, type PlayerData } from '../lib/playerData';
 import { buildReports, personResolver } from '../lib/playerStats';
 import { buildQuestions } from '../lib/quiz';
 import { supabase, type StudySession } from '../lib/supabase';
 import { pickToday } from '../lib/todayRounds';
 import { TodayRounds } from '../components/TodayRounds';
+import { HomeHero } from '../components/HomeHero';
 import { fmtDate } from './Sessions';
 
 type Counts = { games: { id: string; session_id: string | null }[]; rounds: { id: string; game_id: string | null; created_at: string }[] };
@@ -71,40 +72,21 @@ export function HomeStats({ sessions }: { sessions: StudySession[] | null }) {
     return { games: gids.size, rounds, analyzed: inputs.filter((x) => x.ai.length).length, st, a, line: scoreLine(inputs, (n) => resolve(n) === myKey) };
   }, [latest, counts, data, resolve, myKey]);
 
-  const R = 56, C = 2 * Math.PI * R;
   return (
     <div className="home">
-      <header className="home-head">
-        <span className="avatar" aria-hidden="true">{(me || '?').slice(0, 1)}</span>
-        <div className="grow"><small className="quiet">{greeting()}</small><b>{me ? `${me}さん` : 'ようこそ'}</b></div>
-        <Link to="/search" className="search-btn" aria-label="さがす">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          さがす<kbd className="num">⌘K</kbd>
-        </Link>
-      </header>
+      <HomeHero sessions={sessions} analyzed={!!data?.inputs.some((x) => x.ai.length)} />
 
-      <Rise className="hero card" delay={0.05}>
-        <div className="ring">
-          <svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true">
-            <circle cx="66" cy="66" r={R} className="ring-bg" />
-            <motion.circle cx="66" cy="66" r={R} className="ring-fg" transform="rotate(-90 66 66)" strokeDasharray={C}
-              initial={{ strokeDashoffset: C }} animate={{ strokeDashoffset: C - C * (ai?.match ?? 0) }} transition={{ duration: 1.4, delay: 0.2, ease: [0.16, 1, 0.3, 1] }} />
-          </svg>
-          <div className="ring-text">
-            {ai ? <span className="ring-v"><CountUp value={pct(ai.match)} digits={1} /><small>%</small></span> : <span className="ring-v">—</span>}
-            <small className="quiet">AI 一致率</small>
-          </div>
-        </div>
-        <div className="hero-side">
-          {ai ? <>
-            <span className="pill">{mine ? `${myKey}の成績` : 'グループ全体'}</span>
-            <b>悪手 <span className="num neg">{pct(ai.bad)}%</span></b>
-            <small className="quiet">{ai.type}が判定した <span className="num">{ai.n}</span> 打牌から</small>
-          </> : <>
-            <span className="pill">まだ解析がありません</span>
-            <small className="quiet">NAGA・極雀・Miai・epsilon の解析を取り込むと、AIとの一致率がここに出ます。</small>
-          </>}
-        </div>
+      <Rise className="card summary" delay={0.05}>
+        {ai ? <>
+          <p className="summary-line">
+            {mine ? `${myKey}さんは` : 'グループ全体で'}、AIと同じ牌を切ったのが <b className="num">{pct(ai.match).toFixed(1)}%</b>、
+            悪手は <b className="num neg">{pct(ai.bad)}%</b> でした。
+          </p>
+          <small className="quiet">{ai.type}が判定した <span className="num">{ai.n}</span> 打牌から</small>
+        </> : <>
+          <b>まだ解析がありません</b>
+          <small className="quiet">NAGA・極雀・Miai・epsilon の解析を取り込むと、AIとの一致率がここに出ます。</small>
+        </>}
       </Rise>
 
       {today && today.cards.length > 0 && <Rise delay={0.1} as="div"><TodayRounds cards={today.cards} titleOf={today.titleOf} /></Rise>}
@@ -137,17 +119,15 @@ export function HomeStats({ sessions }: { sessions: StudySession[] | null }) {
               <svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
             </div>
             {latestInfo && (
-              <div className="recs">
+              <p className="recs">
                 {latestInfo.st ? <>
-                  <div><small>和了率</small><b className="num">{latestInfo.st.win.d ? pct(latestInfo.st.win.n / latestInfo.st.win.d) : 0}%</b></div>
-                  <div><small>一致率</small><b className="num accent">{latestInfo.a ? `${pct(latestInfo.a.match)}%` : '—'}</b></div>
-                  <div><small>放銃</small><b className="num neg">{latestInfo.st.dealIn.n}</b></div>
+                  和了率 <b className="num">{latestInfo.st.win.d ? pct(latestInfo.st.win.n / latestInfo.st.win.d) : 0}%</b>
+                  {'　'}一致率 <b className="num">{latestInfo.a ? `${pct(latestInfo.a.match)}%` : '—'}</b>
+                  {'　'}放銃 <b className="num">{latestInfo.st.dealIn.n}回</b>
                 </> : <>
-                  <div><small>局</small><b className="num">{latestInfo.rounds}</b></div>
-                  <div><small>解析済み</small><b className="num accent">{latestInfo.analyzed}</b></div>
-                  <div><small>半荘</small><b className="num">{latestInfo.games}</b></div>
+                  <b className="num">{latestInfo.rounds}</b>局（うち解析済み <b className="num">{latestInfo.analyzed}</b>）
                 </>}
-              </div>
+              </p>
             )}
             {latestInfo && latestInfo.line.length > 1 && (
               <svg viewBox="0 0 320 54" width="100%" height="54" role="img" aria-label="局ごとの点数の動き" className="spark">

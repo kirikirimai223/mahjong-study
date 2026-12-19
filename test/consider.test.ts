@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { countsOf, shanten, ukeire } from '../src/lib/shanten';
-import { consultPrompt, dangerTo, doraOf, simulate, tilesText, type Situation } from '../src/lib/consider';
+import { consultPrompt, dangerTo, doraOf, simulate, situationOf, tilesText, type Situation } from '../src/lib/consider';
+import type { ReplayFrame, ReplaySeat } from '../src/core/replay';
 
 // 牌の書き方：123m → [11,12,13]
 function T(s: string): number[] {
@@ -38,6 +39,20 @@ const base = (): Situation => ({
   seat: 0, hand: T('123m456p78s11z2259m'), melds: 0, meldTiles: [], openTiles: [],
   rivers: [T('9p'), T('1z3z'), T('5z6z'), T('4s7z')], riichiAt: [-1, -1, -1, 1], meldCounts: [0, 0, 0, 0],
   riichi: false, doraIndicators: T('1p'), kyoku: 4, honba: 0, kyotaku: 1, scores: [25000, 25000, 25000, 24000], wall: 50,
+});
+
+describe('局面の取り出し', () => {
+  it('めくれているドラ表示牌を全部使い、立直棒と残りの山を数える', () => {
+    const seat = (river: ReplaySeat['river'], drawn?: number): ReplaySeat => ({ hand: T('123m456p78s11z225m'), drawn, river, melds: [], riichi: river.some((r) => r.riichi) });
+    const d = (tile: number, riichi = false) => ({ tile, tsumogiri: false, riichi, called: false });
+    const frame: ReplayFrame = { seat: 0, discardIndex: 1, tile: 19, tsumogiri: true, riichi: false, seats: [seat([d(41)], 19), seat([d(42)]), seat([d(43)]), seat([d(44, true)])] };
+    const s = situationOf(frame, { kyoku: 0, honba: 0, kyotaku: 0, scores: [25000, 25000, 25000, 25000], doraIndicators: [11, 22] });
+    expect(s.doraIndicators).toEqual([11, 22]);
+    expect(s.hand).toHaveLength(14);
+    expect(s.scores).toEqual([25000, 25000, 25000, 24000]);
+    expect(s.kyotaku).toBe(1);
+    expect(s.wall).toBe(65);
+  });
 });
 
 describe('簡易シミュレーション', () => {

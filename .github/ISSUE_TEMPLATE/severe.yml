@@ -1,0 +1,20 @@
+name: 改善点（重度）
+description: データ・保存・ログイン・牌譜の記録に関わるもの、迷ったらこちら。人がレビューしてからマージ。「実装して」ラベルを付けると、次の定期実行で Claude が直して PR を作ります
+labels: [改善報告, 重度]
+body:
+  - type: input
+    id: screen
+    attributes:
+      label: 画面
+      placeholder: 例）振り返り画面（/reviews/…）
+  - type: textarea
+    id: problem
+    attributes:
+      label: 問題
+      description: 何が困るか。再現の手順があれば番号つきで
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: どうなってほしいか

@@ -1,4 +1,4 @@
-# ホームの勉強会カルーセル：横に選ぶ → 真ん中のカードで開く → 下へスクロールすると丸ボタンの列に縮む → 丸から開く
+# 勉強会の一覧のカルーセル：横に選ぶ → 真ん中のカードで開く → 下へスクロールすると丸ボタンの列に縮む → 丸から開く
 # SHOTS=ディレクトリ を付けると途中の画面を保存する
 import asyncio, sys, os, json
 sys.path.insert(0, os.path.dirname(__file__))
@@ -18,7 +18,7 @@ async def main():
         out['cards'] = await pg.locator('.carousel-card').count() == 8
         out['first_on'] = '押し引き' in await pg.inner_text('.carousel-card.on')
         await pg.click('.carousel-card >> nth=1'); await pg.wait_for_timeout(900)
-        out['side_centers'] = '鳴き判断' in await pg.inner_text('.carousel-card.on') and pg.url.endswith('/')
+        out['side_centers'] = '鳴き判断' in await pg.inner_text('.carousel-card.on') and pg.url.endswith('/sessions')
         await shot(pg, 'carousel-2')
         await pg.click('.carousel-card.on'); await pg.wait_for_timeout(500)
         out['center_opens'] = pg.url.endswith('/sessions/00000000-0000-0000-0000-000000000001')

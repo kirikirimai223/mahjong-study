@@ -90,7 +90,6 @@ export function Live() {
   if (err) return <main><p className="bad">{err}</p><Link to={`/sessions/${id}`}>勉強会へ</Link></main>;
   return (
     <div className="live">
-      <div className="live-glow" aria-hidden="true" />
       {wave > 0 && <div key={wave} className="live-wave" aria-hidden="true"><i /></div>}
       <header className="live-head">
         <span className="live-badge"><i aria-hidden="true" />LIVE</span>

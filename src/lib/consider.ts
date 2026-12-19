@@ -56,7 +56,7 @@ export type SimResult = {
   finalScore?: number;
 };
 
-/** 再生の局面から、手番の家の状況を作る */
+/** 再生の局面から、手番の家の状況を作る（setup.doraIndicators は、その局面でめくれている分だけを渡す） */
 export function situationOf(frame: ReplayFrame, setup: { kyoku: number; honba: number; kyotaku: number; scores: number[]; doraIndicators: Tile[] }): Situation {
   const s = frame.seat;
   const me = frame.seats[s];
@@ -74,7 +74,7 @@ export function situationOf(frame: ReplayFrame, setup: { kyoku: number; honba: n
     meldCounts: frame.seats.map((x) => x.melds.filter((m) => m.kind !== 'ankan').length),
     openTiles: frame.seats.flatMap((x) => x.melds.flatMap((m) => (m.called !== undefined ? m.tiles.slice(1) : m.tiles))),
     riichi: me.riichi,
-    doraIndicators: setup.doraIndicators.slice(0, 1),
+    doraIndicators: setup.doraIndicators,
     kyoku: setup.kyoku,
     honba: setup.honba,
     kyotaku: setup.kyotaku + riichiCount,
@@ -352,7 +352,7 @@ export type ConsultInput = {
 const pct = (p: number | null | undefined) => (p == null ? '―' : `${(p * 100).toFixed(1)}%`);
 const candText = (c: Candidate) => `${tileText(c.tile)}${c.riichi ? '（立直）' : ''}`;
 
-/** 相談の本文（局面・2候補・AIの評価・試算・本人の考え）。アプリ内の相談でも、Claude のアプリに貼るときも同じもの */
+/** 相談の本文（局面・2候補・AIの評価・試算・本人の考え）。Claude のアプリに貼って使う */
 export function consultPrompt(x: ConsultInput): string {
   const { sit, names } = x;
   const round = `${sit.kyoku < 4 ? '東' : '南'}${(sit.kyoku % 4) + 1}局 ${sit.honba}本場 供託${sit.kyotaku}本`;
@@ -392,18 +392,4 @@ export function consultPrompt(x: ConsultInput): string {
     '3. 局面がどう違えば（点数・巡目・他家の動き・手牌）判断が入れ替わるか。',
     '日本語で、見出しと箇条書きを使い、400〜700字程度で答えてください。');
   return lines.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
-}
-
-/** アプリ内で Claude に相談する（サーバーの ANTHROPIC_API_KEY が要る） */
-export async function askClaude(prompt: string): Promise<string> {
-  const { supabase } = await import('./supabase');
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) throw new Error('ログインし直してから使ってください');
-  let res: Response;
-  try {
-    res = await fetch('/api/consult', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ prompt }) });
-  } catch { throw new Error('サーバーに接続できませんでした'); }
-  const body = await res.json().catch(() => ({})) as { text?: string; error?: string };
-  if (!res.ok || !body.text) throw new Error(body.error ?? `相談できませんでした（${res.status}）`);
-  return body.text;
 }

@@ -35,7 +35,7 @@ async def main():
         seen = []
         for _ in range(40):
             head = await pg.inner_text('.rv-title')
-            if 'Dの鳴き判断' in head:
+            if '鳴き判断' in head:
                 t = await pg.inner_text('.naga')
                 seen.append(('Dの鳴き判断' in t, 'ポン' in t or 'スルー' in t or 'チー' in t or 'ロン' in t, 'Aの鳴き判断' not in t and 'Bの鳴き判断' not in t))
             nxt = pg.locator('button[aria-label="次の自分の判断"]')

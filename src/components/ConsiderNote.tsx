@@ -1,12 +1,13 @@
 // 検討ノート：迷った2つの打牌を、AIの評価と簡易シミュレーション（局収支・半荘の着順）で比べ、
-// 自分の考えを書いて Claude に相談する。手牌や点数を「もしも」で変えて試算し直せる
+// 自分の考えを書いて Claude のアプリで相談する（文をコピーして貼る）。手牌や点数を「もしも」で変えて試算し直せる
 import { useEffect, useMemo, useState } from 'react';
 import type { ReplayFrame } from '../core/replay';
 import { kindOf, type RoundSetup, type Tile as TileN } from '../core/types';
 import { Tile } from '../lib/tiles';
 import { mjaiTile, probOf, tileToMjai, type NagaDecision } from '../lib/naga';
 import { copyText } from '../lib/data';
-import { askClaude, consultPrompt, simulate, situationOf, tileText, type AiEval, type Candidate, type Scope, type SimResult } from '../lib/consider';
+import { aiName } from '../lib/aiName';
+import { consultPrompt, simulate, situationOf, tileText, type AiEval, type Candidate, type Scope, type SimResult } from '../lib/consider';
 import { countsOf, shanten } from '../lib/shanten';
 
 const WIND = ['東', '南', '西', '北'];
@@ -31,7 +32,18 @@ type Props = {
   onSave: (body: string) => Promise<void>;
 };
 
-export function ConsiderNote({ frame, setup, names, decision, types, lossUnit, baseType, onSave }: Props) {
+/** 閉じている間は計算しない（局面を送るたびに重くならないように、開いてから中身を作る） */
+export function ConsiderCard(props: Props) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="card consider-card" open={open} onToggle={(e) => { if (e.target === e.currentTarget) setOpen(e.currentTarget.open); }}>
+      <summary><b>検討ノート</b> <small className="quiet">迷った2つの打牌を比べて、考えを残す</small></summary>
+      {open && <ConsiderNote {...props} />}
+    </details>
+  );
+}
+
+function ConsiderNote({ frame, setup, names, decision, types, lossUnit, baseType, onSave }: Props) {
   const orig = useMemo(() => situationOf(frame, setup), [frame, setup]);
   const [hand, setHand] = useState<TileN[]>(orig.hand);
   const [scores, setScores] = useState<number[]>(orig.scores);
@@ -58,8 +70,6 @@ export function ConsiderNote({ frame, setup, names, decision, types, lossUnit, b
   const [sim, setSim] = useState<{ a: SimResult; b: SimResult; scope: Scope; key: string } | null>(null);
   const [reason, setReason] = useState('');
   const [answer, setAnswer] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState('');
 
@@ -116,11 +126,6 @@ export function ConsiderNote({ frame, setup, names, decision, types, lossUnit, b
   };
   const reset = () => { setHand(orig.hand); setScores(orig.scores); setA(initial.a); setB(initial.b); setSwapAt(null); };
 
-  async function consult() {
-    setBusy(true); setErr('');
-    try { setAnswer(await askClaude(prompt())); } catch (e) { setErr((e as Error).message); }
-    setBusy(false);
-  }
   async function save() {
     const lines = [`【検討ノート】A ${tileText(a.tile)}${a.riichi ? '立直' : ''} ／ B ${tileText(b.tile)}${b.riichi ? '立直' : ''}`];
     if (changedText) lines.push(`もしも：${changedText}`);
@@ -134,7 +139,7 @@ export function ConsiderNote({ frame, setup, names, decision, types, lossUnit, b
   const wind = (s: number) => WIND[(s - (setup.kyoku % 4) + 4) % 4];
   return (
     <div className="consider stack">
-      <p className="quiet small">迷った2つの打牌を選ぶと、AIの評価と簡易シミュレーションで比べます。考えを書いて Claude に相談もできます。</p>
+      <p className="quiet small">迷った2つの打牌を選ぶと、AIの評価と簡易シミュレーションで比べます。考えを書いて、Claude のアプリに貼る相談の文も作れます。</p>
 
       <div className="cn-pick">
         <div className="cn-modes" role="radiogroup" aria-label="手牌をタップしたとき">
@@ -187,7 +192,7 @@ export function ConsiderNote({ frame, setup, names, decision, types, lossUnit, b
         <tbody>
           {ai.map((e) => (
             <tr key={e.type}>
-              <th>{e.type}{e.unit && (e.lossA != null || e.lossB != null) ? <small className="quiet"> 損失</small> : ''}</th>
+              <th>{aiName(e.type)}{e.unit && (e.lossA != null || e.lossB != null) ? <small className="quiet"> 損失</small> : ''}</th>
               <td>{pctS(e.a)}{e.lossA != null && e.lossA >= 0.05 && <small className="loss"> −{e.lossA.toFixed(1)}</small>}</td>
               <td>{pctS(e.b)}{e.lossB != null && e.lossB >= 0.05 && <small className="loss"> −{e.lossB.toFixed(1)}</small>}</td>
               <td>{e.lossA != null && e.lossB != null ? <Diff v={e.lossA - e.lossB} digits={2} suffix={` ${shortUnit(e.unit)}`} /> : e.a != null && e.b != null ? <Diff v={(e.b - e.a) * 100} digits={0} suffix="pt" /> : '―'}</td>
@@ -232,11 +237,9 @@ export function ConsiderNote({ frame, setup, names, decision, types, lossUnit, b
         <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)}
           placeholder={`例：推奨は${tileText(a.tile)}だが、下家の染め手が見えるので${tileText(b.tile)}を先に切る方が有利だと思った`} aria-label="自分の考え" />
         <div className="row wrap">
-          <button className="primary" onClick={consult} disabled={busy || !aOk || !bOk}>{busy ? '相談しています…' : 'Claude に相談する'}</button>
-          <button onClick={async () => { setCopied(await copyText(prompt())); }} disabled={!aOk || !bOk}>{copied ? 'コピーしました' : 'Claude のアプリで相談（無料）'}</button>
+          <button className="primary" onClick={async () => { setCopied(await copyText(prompt())); }} disabled={!aOk || !bOk}>{copied ? 'コピーしました' : '相談の文をコピー'}</button>
         </div>
         {copied && <p className="quiet small">claude.ai で新しいチャットを開き、コピーした文を貼って送ってください。返事は下の欄に貼るとノートに残せます。</p>}
-        {err && <p className="bad small">{err}</p>}
         {(answer || copied) && <textarea className="cn-answer" rows={answer ? 10 : 3} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Claude の返事を貼る" aria-label="Claude の返事" />}
         <div className="row between">
           <small className="quiet">{saved}</small>

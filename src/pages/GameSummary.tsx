@@ -1,6 +1,8 @@
 // 半荘の終わりの「対局のまとめ」（NAGAのレポート画面のまとめに寄せた画面）。振り返り画面の上に重ねて開く
+import { aiName } from '../lib/aiName';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TenhouJson } from '../core/tenhou';
+import { gameDifficulty, stars, type Difficulty, type GameDifficulty } from '../lib/difficulty';
 import { aiSummary, analyzedSeats, gameResult, type AiSummary, type GameResult } from '../lib/gameSummary';
 import { errorText, supabase } from '../lib/supabase';
 import type { StoredNaga } from './Reviews';
@@ -11,7 +13,8 @@ const LINE = ['var(--accent)', 'var(--sub)', '#f472b6', '#94a3b8'];
 
 export function GameSummary({ rounds, ai, me, types, initialType, initialSeat, onClose, onStart, onReview }: {
   rounds: R[];
-  ai: Record<string, StoredNaga | null>;
+  /** sites：その局をかけたAI（NAGA・極雀・Miai・epsilon）。2つ以上なら難しさを出す */
+  ai: Record<string, (StoredNaga & { sites?: string[] }) | null>;
   /** 視点の家（入力した人の席） */
   me: number;
   /** AI（タイプ）の名前（並べたい順） */
@@ -52,6 +55,8 @@ export function GameSummary({ rounds, ai, me, types, initialType, initialSeat, o
   }, [list, type, me]);
   const [tab, setTab] = useState<number | 'all'>(() => initialSeat ?? me);
   const seat = tab === 'all' ? null : seats.includes(tab) ? tab : seats.includes(me) ? me : seats[0];
+  // 半荘全体の難しさ（2つ以上のAIにかけた局だけで数える）
+  const diff = useMemo(() => gameDifficulty(rounds.map((r) => ai[r.id])), [rounds, ai]);
   const stats = useMemo(() => [0, 1, 2, 3].map((s) => aiSummary(list, s)), [list]);
   const statOf = (s: number, t = type) => stats[s].find((x) => x.type === t);
   const names = result?.names ?? [];
@@ -69,9 +74,10 @@ export function GameSummary({ rounds, ai, me, types, initialType, initialSeat, o
           <button className="gs-x" onClick={onClose} aria-label="閉じる">×</button>
         </div>
         {err && <p className="bad">{err}</p>}
+        {diff?.all && <GameDiffLine d={diff} />}
         {types.length > 0 && (
           <div className="gs-tabs ai" role="tablist">
-            {types.map((t) => <button key={t} role="tab" aria-selected={t === type} className={t === type ? 'on' : ''} onClick={() => setType(t)}>{t}</button>)}
+            {types.map((t) => <button key={t} role="tab" aria-selected={t === type} className={t === type ? 'on' : ''} onClick={() => setType(t)}>{aiName(t)}</button>)}
           </div>
         )}
         <div className="gs-tabs seat" role="tablist" ref={seatTabs}>
@@ -84,9 +90,9 @@ export function GameSummary({ rounds, ai, me, types, initialType, initialSeat, o
         </div>
 
         {seat != null ? (
-          <PlayerCard seat={seat} me={me} name={nameOf(seat)} result={result} s={statOf(seat)} />
+          <PlayerCard seat={seat} me={me} name={nameOf(seat)} result={result} s={statOf(seat)} diff={diff?.seats[seat] ?? null} />
         ) : (
-          <Compare result={result} me={me} nameOf={nameOf} statOf={statOf} />
+          <Compare result={result} me={me} nameOf={nameOf} statOf={statOf} diff={diff} />
         )}
 
         <div className="gs-tabs chart" role="tablist">
@@ -111,7 +117,19 @@ const fmt = (v: number | null | undefined, suf = '', d = 1) => (v == null ? '―
 const signed = (v: number | null | undefined) => (v == null ? '―' : `${v > 0 ? '+' : ''}${v.toFixed(1)}`);
 const ptUnit = (u: string | null | undefined) => (u && u !== '段位pt' ? u.replace(/（.*）/, '') : 'pt');
 
-function PlayerCard({ seat, me, name, result, s }: { seat: number; me: number; name: string; result: GameResult | null; s: AiSummary | undefined }) {
+/** 半荘全体の難しさ（4人の打牌をまとめて） */
+function GameDiffLine({ d }: { d: GameDifficulty }) {
+  const a = d.all!;
+  return (
+    <p className="rv-difficulty gs-diff small" aria-label="半荘の難しさ" title={`AIの1番手が割れた打牌 ${a.split} / ${a.n}`}>
+      <span className="quiet">この半荘の難しさ</span>
+      <b className="rv-stars" aria-label={`星${a.level}つ`}>{stars(a.level)}</b>
+      <span className="quiet">勝負所 {a.split}/{a.n}{d.kyoku < d.total && `・2つ以上のAIにかけた${d.kyoku}局で数えています`}</span>
+    </p>
+  );
+}
+
+function PlayerCard({ seat, me, name, result, s, diff }: { seat: number; me: number; name: string; result: GameResult | null; s: AiSummary | undefined; diff: Difficulty | null }) {
   const g = result?.seats[seat];
   const uo = result?.umaoka[seat];
   const u = ptUnit(s?.unit);
@@ -153,12 +171,19 @@ function PlayerCard({ seat, me, name, result, s }: { seat: number; me: number; n
           <div><small>打牌選択</small><b className="num">{s?.n ?? g.discards}回</b></div>
         </div>
       )}
+      {diff && (
+        <p className="rv-difficulty gs-diff small" aria-label="この家の難しさ" title={`AIの1番手が割れた打牌 ${diff.split} / ${diff.n}`}>
+          <span className="quiet">この家の難しさ</span>
+          <b className="rv-stars" aria-label={`星${diff.level}つ`}>{stars(diff.level)}</b>
+          <span className="quiet">勝負所 {diff.split}/{diff.n}</span>
+        </p>
+      )}
       {s && s.n === 0 && <p className="quiet small">このAIはこの家の打牌を解析していません</p>}
     </div>
   );
 }
 
-function Compare({ result, me, nameOf, statOf }: { result: GameResult | null; me: number; nameOf: (s: number) => string; statOf: (s: number) => AiSummary | undefined }) {
+function Compare({ result, me, nameOf, statOf, diff }: { result: GameResult | null; me: number; nameOf: (s: number) => string; statOf: (s: number) => AiSummary | undefined; diff: GameDifficulty | null }) {
   const seats = [0, 1, 2, 3].sort((a, b) => (result ? result.rank[a] - result.rank[b] : a - b));
   // 損失の見積もりの無いAIでは、損失の列を出さず「悪手率」だけにする
   const ev = seats.some((s) => statOf(s)?.lossBadRate != null);
@@ -166,7 +191,7 @@ function Compare({ result, me, nameOf, statOf }: { result: GameResult | null; me
     <div className="gs-compare">
       <table>
         <thead>
-          <tr><th className="pl">プレイヤー</th><th>順位</th><th>ウマオカ込</th><th className="hi">類似度</th><th>一致率</th>{ev ? <><th>損失悪手率</th><th>累計予測損失</th><th>平均悪手確信度</th><th>類似度（素）</th><th>打牌推奨度悪手率</th></> : <th>悪手率</th>}</tr>
+          <tr><th className="pl">プレイヤー</th><th>順位</th><th>ウマオカ込</th>{diff && <th>難しさ</th>}<th className="hi">類似度</th><th>一致率</th>{ev ? <><th>損失悪手率</th><th>累計予測損失</th><th>平均悪手確信度</th><th>類似度（素）</th><th>打牌推奨度悪手率</th></> : <th>悪手率</th>}</tr>
         </thead>
         <tbody>
           {seats.map((s) => {
@@ -178,6 +203,7 @@ function Compare({ result, me, nameOf, statOf }: { result: GameResult | null; me
                 <td className="pl"><b>{nameOf(s)}</b><small className="quiet">{REL[(s - me + 4) % 4]}</small></td>
                 <td className="num rk">{result?.rank[s] ?? '―'}</td>
                 <td className={`num ${uo != null && uo < 0 ? 'bad' : 'good'}`}>{signed(uo)}</td>
+                {diff && <td className="rv-stars" title={diff.seats[s] ? `勝負所 ${diff.seats[s]!.split}/${diff.seats[s]!.n}` : undefined}>{diff.seats[s] ? stars(diff.seats[s]!.level) : '―'}</td>}
                 <td className="num hi">{has ? fmt(x!.similarity) : '―'}</td>
                 <td className="num">{has ? fmt(x!.accuracy, '%') : '―'}</td>
                 {ev ? (
@@ -241,7 +267,7 @@ function TypeBars({ rows, cur }: { rows: { t: string; v: number | null }[]; cur:
     <div className="gs-bars">
       {rows.map(({ t, v }) => (
         <div key={t} className={`gs-bar ${t === cur ? 'on' : ''}`}>
-          <span className="nm">{t}</span>
+          <span className="nm">{aiName(t)}</span>
           <span className="track">{v != null && <i style={{ width: w(v) }} />}<b className="line" style={{ left: w(90) }} /></span>
           <span className="num v">{v == null ? '―' : v.toFixed(1)}</span>
         </div>

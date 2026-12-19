@@ -27,12 +27,12 @@ async def main():
             await pg.click(f'.link-card:has-text("{title}")'); await pg.wait_for_selector('details.import[open] textarea')
             await pg.fill('details.import textarea', f'https://epsilon.example.com/?share={RID}')
             await pg.click('details.import button:has-text("取り込む")'); await pg.wait_for_selector('.toast:has-text("取り込みました")')
-            await pg.goto('http://localhost:5173/'); await pg.wait_for_selector('h2:has-text("勉強会")')
+            await pg.goto('http://localhost:5173/sessions'); await pg.wait_for_selector('h2:has-text("勉強会")')
         today = datetime.date.fromisoformat(await pg.evaluate("(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })()"))
         s = {x['title']: x for x in db['study_sessions']}
         s['押し引き']['held_on'] = (today - datetime.timedelta(days=7)).isoformat()
         s['鳴き判断']['held_on'] = (today - datetime.timedelta(days=3)).isoformat()
-        await pg.reload(); await pg.wait_for_selector('.today-card')
+        await pg.goto('http://localhost:5173/'); await pg.wait_for_selector('.today-card')
         await pg.wait_for_timeout(800); await shot(pg, 'today')
         out['two_cards'] = await pg.locator('.today-card').count() == 2
         out['first_is_3days'] = '3日前' in await pg.inner_text('.today-card.on') and '鳴き判断' in await pg.inner_text('.today-card.on')

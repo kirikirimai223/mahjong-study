@@ -1,0 +1,20 @@
+name: 改善点（軽度）
+description: 見た目・文言・小さな使いにくさ。CI が通ると人のレビュー無しで本番に出ます。「実装して」ラベルを付けると、次の定期実行で Claude が直して PR を作ります
+labels: [改善報告, 軽度]
+body:
+  - type: input
+    id: screen
+    attributes:
+      label: 画面
+      placeholder: 例）振り返り画面（/reviews/…）
+  - type: textarea
+    id: problem
+    attributes:
+      label: 問題
+      description: 何が困るか。再現の手順があれば番号つきで
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: どうなってほしいか

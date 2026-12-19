@@ -47,7 +47,7 @@ async def main():
         url = pg.url; await pg.goto(url); await pg.wait_for_selector('.rtable'); await pg.wait_for_timeout(500)
         print('reopen:', await pg.inner_text('.rv-title b'), '| comment shown:', '2件目（直した）' in await pg.inner_text('.notes >> nth=0'))
         await pg.screenshot(path='/tmp/stage4.png', full_page=True)
-        await pg.click('text=← 勉強会'); await pg.wait_for_selector('.game')
+        await pg.click('.back-link:has-text("勉強会")'); await pg.wait_for_selector('.game')
         print('detail row:', await pg.inner_text('.rounds li .rt'))
         print('errs', errs); await b.close()
 asyncio.run(main())

@@ -28,7 +28,7 @@ async def main():
         await pg.wait_for_selector('.toast:has-text("取り込みました")')
         names = db['study_rounds'][0]['tenhou_json']['name']
         # ① 一覧：4人が並ぶ（解析済みの局だけ）
-        await pg.click('nav a:has-text("プレイヤー")'); await pg.wait_for_selector('.player-row')
+        await pg.click('.tabbar a:has-text("成績")'); await pg.wait_for_selector('.player-row')
         out['four_rows'] = await pg.locator('.player-row').count() == 4
         # ② 2つの名前を選んで、同一人物にまとめる
         await pg.locator('.player-row', has_text=names[0]).locator('input[type=checkbox]').check()
@@ -44,6 +44,9 @@ async def main():
         out['rounds'] = '1 半荘（20 局）' in body
         out['sections'] = all(s in body for s in ['和了率', '流局時聴牌率', '先制率', '良形率', '放銃時', '判定率'])
         out['ai_rows'] = await pg.locator('table.stats.ai tbody tr').count() >= 1
+        # 弱点レポート（場面ごとの悪手率）と雀風（4つの軸）
+        out['weakness'] = all(s in body for s in ['弱点レポート', '他家の立直のあと', 'オーラス', '雀風', '押し引き', '手の進め方'])
+        out['weak_bars'] = await pg.locator('.weak-bars li').count() == 8 and await pg.locator('.weak-axis').count() == 4
         if SHOT: await pg.screenshot(path=SHOT, full_page=True)
         # ④ 名前を1つ外すと10局に戻る
         await pg.locator('.chip-static', has_text=names[1]).locator('button').click()

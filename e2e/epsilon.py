@@ -33,7 +33,7 @@ async def main():
         out['types'] = 'Epsilon-Prism-v2' in await pg.inner_text('.naga')
         out['marks'] = await pg.locator('.rv-marks .mk').count() >= 2
         # ② 別の勉強会で、結果のファイルを選んで牌譜ごと取り込む
-        await pg.goto('http://localhost:5173/'); await pg.wait_for_selector('h2:has-text("勉強会")')
+        await pg.goto('http://localhost:5173/sessions'); await pg.wait_for_selector('h2:has-text("勉強会")')
         await pg.click('button:has-text("新しい勉強会")'); await pg.fill('input[placeholder="例：押し引き"]', 'epsilonファイル'); await pg.click('button:has-text("作成")')
         await pg.click('.link-card:has-text("epsilonファイル")'); await pg.wait_for_selector('details.import[open] .epsilon-file input', state='attached')
         await pg.set_input_files('details.import .epsilon-file input', FILE)

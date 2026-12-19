@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { Login, NotInvited } from './pages/Login';
+import { Home } from './pages/Home';
 import { Sessions } from './pages/Sessions';
 import { SessionDetail } from './pages/SessionDetail';
 import { Members } from './pages/Members';
@@ -15,7 +16,11 @@ import { Quiz } from './pages/Quiz';
 import { Live } from './pages/Live';
 import { Logo } from './components/Logo';
 import { MotionRoot } from './components/motion';
-import { ToastHost } from './components/ui';
+import { ToastHost, useFlash } from './components/ui';
+import { getMiaiJob, loadMiaiPlan } from './lib/miaiJob';
+import { TabBar } from './components/TabBar';
+import { IconMembers, IconSearch, IconSettings } from './components/icons';
+import { showTabBar } from './lib/tabs';
 
 /** ⌘K（Ctrl+K）でどこからでも「まとめて探す」を開く */
 function useSearchShortcut(on: boolean) {
@@ -26,6 +31,26 @@ function useSearchShortcut(on: boolean) {
     window.addEventListener('keydown', f);
     return () => window.removeEventListener('keydown', f);
   }, [on, nav]);
+}
+
+/** アプリを閉じる前の Miai の解析が残っていれば、開いたときに続きから再開する */
+function MiaiResume() {
+  const flash = useFlash();
+  // 開いたときに1回だけ（お知らせを出すと flash が変わるので、もう一度は走らせない）
+  const tried = useRef(false);
+  useEffect(() => {
+    if (tried.current) return;
+    tried.current = true;
+    const plan = loadMiaiPlan();
+    if (!plan || getMiaiJob()?.running) return;
+    import('./lib/miaiEngine').then(async (eng) => {
+      const p = eng.resumeMiaiJob();
+      flash(`Miaiの解析を続きから再開します（残り${plan.left.length}）`);
+      const j = await p;
+      if (j) flash(`Miaiの解析が終わりました（${j.name}）`);
+    }).catch(() => {});
+  }, [flash]);
+  return null;
 }
 
 function Shell() {
@@ -42,17 +67,15 @@ function Shell() {
     <>
       <header className="top">
         <Link to="/" className="brand"><Logo size={26} withName /></Link>
-        <nav>
-          <NavLink to="/" end>勉強会</NavLink>
-          <NavLink to="/homework">宿題</NavLink>
-          <NavLink to="/quiz">何切る</NavLink>
-          <NavLink to="/players">プレイヤー</NavLink>
-          <NavLink to="/members">メンバー</NavLink>
-          <NavLink to="/settings" aria-label="設定">設定</NavLink>
+        <nav className="top-icons">
+          <NavLink to="/search" aria-label="さがす" title="さがす"><IconSearch /></NavLink>
+          <NavLink to="/members" aria-label="メンバー" title="メンバー"><IconMembers /></NavLink>
+          <NavLink to="/settings" aria-label="設定" title="設定"><IconSettings /></NavLink>
         </nav>
       </header>
       <Routes>
-        <Route path="/" element={<Sessions />} />
+        <Route path="/" element={<Home />} />
+        <Route path="/sessions" element={<Sessions />} />
         <Route path="/sessions/:id" element={<SessionDetail />} />
         <Route path="/members" element={<Members />} />
         <Route path="/players" element={<Players />} />
@@ -63,8 +86,10 @@ function Shell() {
         <Route path="/homework" element={<Homework />} />
         <Route path="/quiz" element={<Quiz />} />
         <Route path="/rounds/:id/review" element={<ReviewPage />} />
-        <Route path="*" element={<main><p>ページが見つかりません。<Link to="/">一覧へ</Link></p></main>} />
+        <Route path="*" element={<main><p>ページが見つかりません。<Link to="/">ホームへ</Link></p></main>} />
       </Routes>
+      {showTabBar(loc.pathname) && <TabBar />}
+      <MiaiResume />
     </>
   );
 }
