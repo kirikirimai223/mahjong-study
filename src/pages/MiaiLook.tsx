@@ -39,23 +39,27 @@ export function MiaiPanel({ head, naga, frame, decision, type, setType, fallback
   /** 打牌の判断が無い局面（鳴きの判断・局の終わりなど）では、いつもの評価欄を出す */
   fallback: ReactNode;
 }) {
-  // 開いた内訳は、その局面のあいだだけ（局面が変わったら閉じる）
+  // 開いた内訳と、槓の判断を見ているかは、その局面のあいだだけ（局面が変わったら閉じる・打牌の判断に戻す）
   const posKey = `${frame.seat}-${frame.discardIndex}-${!!frame.end}`;
-  const [opened, setOpened] = useState<{ at: string; z: Zoom | null }>({ at: posKey, z: null });
+  const [opened, setOpened] = useState<{ at: string; z: Zoom | null; kan: boolean }>({ at: posKey, z: null, kan: false });
   const zoom = opened.at === posKey ? opened.z : null;
-  const setZoom = (z: Zoom | null) => setOpened({ at: posKey, z });
+  const showKan = opened.at === posKey && opened.kan;
+  const setZoom = (z: Zoom | null) => setOpened({ at: posKey, z, kan: showKan });
   if (!decision || frame.end) return <>{fallback}</>;
   const mt = miaiType(decision, type);
-  const m = mt >= 0 ? decision.miai![mt] : null;
+  // この打牌の前に槓をした（ツモってきた牌で加槓・暗槓した）ときは、その槓の判断にも切り替えられる
+  const kanM = mt >= 0 ? decision.kanMiai?.[mt] ?? null : null;
+  const onKan = showKan && !!kanM;
+  const m = onKan ? kanM : mt >= 0 ? decision.miai![mt] : null;
   const ct = m ? mt : type;
   const name = shortType(naga.types[ct] ?? '');
   const pick = m ? m.pick : (decision.pred[ct] ?? '').replace(/r$/, '');
   const real = m ? m.real : decision.realRiichi ? 'reach' : decision.real.replace(/r$/, '');
   const ok = m ? m.pick === m.real : decisionMisses(decision, ct).length === 0;
-  const bad = !!decision.loss?.[ct]?.bad;
+  const bad = !onKan && !!decision.loss?.[ct]?.bad;
   const ev = m?.ev[pick];
   const loss = m && m.ev[real] != null && ev != null ? m.ev[real] - ev : null;
-  const how = frame.tsumogiri ? 'ツモ切り' : '手出し';
+  const how = onKan ? '' : frame.tsumogiri ? 'ツモ切り' : '手出し';
   // カードを押すと、その手の放銃率・和了率（守備と攻撃の表の合計）を開く。もう一度押すと閉じる
   const hasTables = !!m && (Object.keys(m.def).length > 0 || Object.keys(m.atk).length > 0);
   const side = (label: string, k: string, note: ReactNode, sub: string, cls: string) => {
@@ -77,6 +81,16 @@ export function MiaiPanel({ head, naga, frame, decision, type, setType, fallback
         </select>
       </div>
       <div className="mi-body">
+        {kanM && (
+          <div className="mi-tabs seg-pills" role="tablist" aria-label="どの判断を見るか">
+            <button type="button" role="tab" aria-selected={onKan} className={onKan ? 'on' : ''} onClick={() => setOpened({ at: posKey, z: null, kan: true })}>
+              {kanM.real === 'ankan' ? '暗槓' : kanM.real === 'kakan' ? '加槓' : '槓'}の判断
+            </button>
+            <button type="button" role="tab" aria-selected={!onKan} className={!onKan ? 'on' : ''} onClick={() => setOpened({ at: posKey, z: null, kan: false })}>
+              嶺上牌のあとの打牌
+            </button>
+          </div>
+        )}
         <div className={`mi-card ${ok ? 'same' : 'vs'}`}>
           {ok ? side(`${name}・一致`, pick, ev != null && <span>E[V] = {evText(ev)}pt</span>, how, 'pick')
             : (
