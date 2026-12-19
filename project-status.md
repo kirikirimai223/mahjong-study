@@ -14,10 +14,10 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 
 | 項目 | 状態（2026-12-20 に確認） |
 |---|---|
-| `main` の最新 | `b288f4e`（PR #63 AGENTS.md のマージ）。CI 成功 |
+| `main` の最新 | `3e6f755`（PR #33 検討ノートのマージ） |
 | 本番 | https://mahjong-study-theta.vercel.app （Vercel が `main` を自動で本番に出す） |
-| 開いている PR | #33（下書き・`main` とぶつかっている）だけ |
-| 開いている issue | #36・#37（どちらも軽度。中身は PR #38 で直っている。下の 2-1 を参照） |
+| 開いている PR | #65（デュプリケート練習。下書きのまま見送り中）だけ |
+| 開いている issue | なし（#36・#37 は直っていることを確かめて 2026-12-20 に閉じた） |
 | 本番 DB のマイグレーション | リポジトリの `supabase/migrations/` の5本はすべて本番に適用済み（名前で一致。番号の日時は違う） |
 | 定期で動いているもの | 「jandemy 毎週の画面チェック」1本（毎週月曜 9:41。次は 2026-12-21） |
 
@@ -67,9 +67,6 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 
 | # | 何を待っているか | いいださんが答えること | 元のスレッド | PR・issue | 関係するファイル |
 |---|---|---|---|---|---|
-| A | **検討ノートをどうするか** | ①続けるか閉じるか。②続けるなら、アプリの中で Claude に相談する機能のために `ANTHROPIC_API_KEY` を Vercel に入れるか（入れなくても「Claude のアプリで相談（無料）」のコピーで使える） | AIと相談して打牌を比べる検討ノートを追加 | PR #33 | `src/components/ConsiderNote.tsx`、`src/lib/consider.ts`、`src/lib/shanten.ts`、`api/consult.ts`、`api/_member.ts`、`vercel.json` |
-| B | **デュプリケート練習の4点**（設計案の最後） | ①進め方：実際の進行に戻す形で始めるか（おすすめ）／自分の手で最後まで打ち進める形か。②鳴きの判断も答えるか（おすすめ：最初は打牌と立直だけ）。③NAGA どうしの対局も含めるか（おすすめ：含めて「勉強会の対局だけ」で絞れるように）。④ほかの人の答えを名前つきで見せるか（おすすめ：名前つき）。あわせて、答えを保存する DB の表を1つ足してよいか | 難易度別のデュプリケート練習を考える | （前段の PR #42・#62 はマージ済み） | 設計案：https://claude.ai/artifact/QnskzAQeoKtF8Vyqrk41Hk 。作る予定：`src/lib/duplicate.ts`、`src/pages/Duplicate.tsx`、`supabase/` の新しい表 |
-| C | **issue #36・#37 を閉じてよいか** | 「閉じてよい」か。#37 は、上のメニューが PR #51 でアイコンだけになったので、今の 360px の画面で「設定」が見えるかを一度見てほしい | jandemy 毎週の画面チェック | issue #36・#37、PR #38 | `src/app.css`（`.head-actions`、`max-width:380px` の行）、`src/pages/SessionDetail.tsx`、`src/App.tsx` |
 | D | **Miai を iPhone で動かした結果** | 半荘の解析にかかった秒数と、お知らせに出た「WebGPU／WebAssembly」のどちらだったか。サイト（riichi.miai.moe）と比べるため、同じ半荘をサイトで今解析した URL があれば | MiaiやepsilonをJandemyで動かせるか調べる | PR #52・#53（マージ済み） | `src/lib/mikiri.ts`、`src/lib/miaiJob.ts`、`src/vendor/mikiri/` |
 | E | **iPhone の上のぼかしの帯が直ったか** | ホーム画面のアプリで、上のメニューがぼやけずに見えるか（ぼやけていればスクショ）。その後 PR #51 でメニューの形が変わったので、今の画面で見てほしい | Fix blurry top menu in home-screen app | PR #19・#22 | `src/app.css`（`--top-gap`、`--top-h`） |
 | F | **「Googleドライブから選ぶ」の実機確認** | 本番で epsilon の結果ファイルをドライブから選べたか。Google 側の同意画面が「テスト中」なので、使う人の Google アカウントをテストユーザーに足す必要がある | epsilon の牌譜検討に対応 | PR #5・#11 | `src/lib/drivePicker.ts`、`src/components/FilePickMenu.tsx` |
@@ -79,21 +76,20 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 
 | 何か | どこまで済んだか | 次にすること | 元のスレッド | PR・issue | 関係するファイル |
 |---|---|---|---|---|---|
-| 検討ノート（2つの打牌の比較・簡易シミュレーション・もしも・Claude に相談） | 機能は作り終え、テスト 302件（当時）と画面のテストは通っていた。2026-12-15 から下書きのまま | いいださんの答え（2-1 A）を待つ。続けるなら、`main` を取り込んで `src/app.css`・`src/pages/ReviewPage.tsx` のぶつかりを直す。その後、振り返り画面は NAGA風・Miai風・槓の局面などで大きく変わったので、置き場所を合わせ直す。この PR は `api/`・`vercel.json` に触れるので重度（人のレビューが要る） | AIと相談して打牌を比べる検討ノートを追加 | PR #33 | 上の表のとおり。ブランチ `claude/project-thread-1oqhfo` |
-| issue #36・#37 の後片付け | 直した PR #38 は 2026-12-16 に自動でマージされ、直した CSS は今の `main` にも残っている。ただ PR の `Closes #36 #37` が効かず、issue が開いたまま | いいださんの OK（2-1 C）で閉じる。自動マージで issue が閉じない理由は **未確認**（次の画面チェックでも起きるか見る） | jandemy 毎週の画面チェック | #36・#37・#38 | `.github/workflows/auto-merge.yml`、`scripts/automation/` |
+| デュプリケート練習（**見送り中**） | 4点はおすすめどおりに決まり、PR #65 に作ってある。2026-12-20 にいいださんが「一旦見送り」と決めた。答えの表は本番 DB に足していない | いいださんが「再開して」と言うまで触らない。再開するときは、`main` を取り込む → レビュー → 表の適用（OK を取ってから）→ マージ | 難易度別のデュプリケート練習を考える | PR #65 | `src/lib/duplicate.ts`、`src/pages/Duplicate.tsx`、`supabase/migrations/20261220090000_study_duplicate.sql`（どれも PR #65 の中だけ）。設計案：https://claude.ai/artifact/QnskzAQeoKtF8Vyqrk41Hk |
+| 自動マージで issue が閉じない | PR #38 の `Closes #36 #37` が効かず、2026-12-20 に手で閉じた。理由は **未確認** | 次の画面チェックでも起きるか見る | jandemy 毎週の画面チェック | #36・#37・#38 | `.github/workflows/auto-merge.yml`、`scripts/automation/` |
 
 ### 2-3. 未着手の案・後回しにしたもの
 
 | 案 | 状態・メモ | 元のスレッド | 関係 |
 |---|---|---|---|
-| 難易度別デュプリケート練習の本体 | 設計案まで。2-1 B の答え待ち。DB の表が増えるので重度 | 難易度別のデュプリケート練習を考える | 設計案の URL は 2-1 B |
 | 要復習リスト（納得／要復習の印） | HAIF との比較でおすすめ2番目。DB が要るので重度。いいださんが「進めて」と言ったら始める | haif.jp にあって jandemy にない機能を調べる | 調査：https://claude.ai/artifact/5YePBMVMJB4njS1tsQJeVw |
 | 押し引きドリル | 同上のおすすめ3番目 | 同上 | 同上 |
 | HAIF にあるそのほかの機能 | 悪手の理由の文章（受け入れ枚数など）、7タイプで見た悪手の分類、コンボ数・損益分岐点、和了見込み当て、1局タイムリープ。Mリーグ・ラウンジは合わないので低い | 同上 | 同上 |
 | Miai：3人打ち、天鳳の XML（mjlog）の取り込み | 作っていない | MiaiやepsilonをJandemyで動かせるか調べる | `src/lib/mikiri.ts` |
 | Miai で「他家ごとのいちばん危ない度合い」の棒 | NAGA風の聴牌率の代わりとして提案したが、いいださんの返事なし（Miai には他家の聴牌率が無い） | NAGA風で暗槓推奨の局面も表示する | `src/lib/nagaLook.ts` |
 | Miai 風で、手牌の牌を押すとその牌の損失と％を出す | Miai のサイトにある動き。作っていない | Miai風の振り返りを本家に近づける | `src/pages/ReviewPage.tsx` |
-| 検討ノートの続き | 相手のモデルや役の見方の改良、鳴くかどうかの比較、局面の一覧・検索、もしもの保存 | AIと相談して打牌を比べる検討ノートを追加 | PR #33 |
+| 検討ノートの続き | 本体は PR #33 で `main` に入った（アプリ内で Claude に相談する機能は外し、文のコピーだけ）。残りの案：相手のモデルや役の見方の改良、鳴くかどうかの比較、局面の一覧・検索、もしもの保存 | AIと相談して打牌を比べる検討ノートを追加 | PR #33、`src/components/ConsiderNote.tsx`、`src/lib/consider.ts` |
 | 終局図の写真から牌譜（API で読む方） | 作ってあるが `ANTHROPIC_API_KEY` が無いので本番では動かない。無料の「Claude のアプリで読み取る」は使える。本物の写真を API で読んだ確認はしていない | 終局図の写真から牌譜を作る | `api/board-photo.ts`、`src/lib/photoBoard.ts`、`src/lib/photoPrompt.ts` |
 | 写真の取り込みでできないこと | ツモの順・ツモ切り・伏せた手牌は無作為に埋める。1巡の中の槓の順と槍槓は非対応 | 写真から入れた局の入力を安定させる | `src/core/tiles.ts`、`src/editor/ops.js` |
 | モックの動きの残り | 5・6段目の「点棒が飛ぶ結果」「スワイプで次の局へ」「勉強会チケット」「伸びる宿題カード」「手番で区切る振り返り」。4段目の「出どころの線」「何切るのカードの束」。どれも作っていない | jandemy に使える無料デザイン素材を探す／janly デザインで見た目のモックを作る | モック：https://claude.ai/artifact/CfZFkFUnYWQnz9b6ft9MBx |
@@ -165,7 +161,7 @@ Vercel の環境変数は名前だけ見て確かめました（値は見てい�
 
 | 設定 | 何のため | 状態 |
 |---|---|---|
-| Vercel `ANTHROPIC_API_KEY` | 写真から牌譜を API で読む（`api/board-photo.ts`、`main` にある）、検討ノートのアプリ内相談（`api/consult.ts`、PR #33 だけ） | **未設定**（2026-12-20 に Vercel で確認。本番・プレビューとも無い）。入れるならいいださんが Anthropic のコンソールで鍵を作る。費用の目安は写真1枚 10〜40円ほど |
+| Vercel `ANTHROPIC_API_KEY` | 写真から牌譜を API で読む（`api/board-photo.ts`、`main` にある） | **未設定**（2026-12-20 に Vercel で確認。本番・プレビューとも無い）。入れるならいいださんが Anthropic のコンソールで鍵を作る。費用の目安は写真1枚 10〜40円ほど |
 | Vercel `VITE_SUPABASE_URL`・`VITE_SUPABASE_PUBLISHABLE_KEY` | DB への接続 | 設定済み |
 | Vercel `VITE_GOOGLE_CLIENT_ID`・`VITE_GOOGLE_API_KEY`・`VITE_GOOGLE_APP_ID` | 「Googleドライブから選ぶ」 | 設定済み（Google Cloud のプロジェクト「janly」）。同意画面は「テスト中」のままで、使う人をテストユーザーに足す必要がある。新しいドメインで使うときは OAuth クライアントの「承認済みの JavaScript 生成元」に足す。実機で動いたかは **未確認**（2-1 F） |
 | Vercel `VITE_MIAI_MODEL_URL` と Blob の4つ（`BLOB_*`） | Miai の重みを Vercel Blob から読む | 設定済み（2026-12-19）。Blob のストア名は jandemy-miai-models |
@@ -198,9 +194,6 @@ claude.ai のリンクは、いいださんのアカウントで開けます（�
 
 ## いいださんに答えてほしいこと（まとめ）
 
-1. PR #33（検討ノート）を続けるか閉じるか。続けるなら `ANTHROPIC_API_KEY` を入れるか
-2. デュプリケート練習の4点（進め方・鳴き・NAGA どうしの対局・名前を出すか）と、DB の表を1つ足してよいか
-3. issue #36・#37 を閉じてよいか（今の 360px の画面で「設定」が見えるかも一度見てほしい）
-4. iPhone で Miai を動かしたときの秒数と WebGPU／WebAssembly のどちらだったか、サイトの解析 URL
-5. iPhone の上のぼかしの帯が出ていないか、「Googleドライブから選ぶ」が実機で動くか
-6. epsilon のツモ和了の点数表示を直すか
+1. iPhone で Miai を動かしたときの秒数と WebGPU／WebAssembly のどちらだったか、サイトの解析 URL
+2. iPhone の上のぼかしの帯が出ていないか、「Googleドライブから選ぶ」が実機で動くか
+3. epsilon のツモ和了の点数表示を直すか
