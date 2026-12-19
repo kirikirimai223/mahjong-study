@@ -1,0 +1,61 @@
+# 振り返りの「表示：NAGA風」：上の得点ボード（局・4家・聴牌率）、手牌の上の推奨度と下の危険度の棒、NAGAの一言、
+# 終局・順位の見込みと待ち、局面の切り替えの終局の見込みのグラフ、自動で送るボタン
+# （レポートは test/naga-report.json.gz、/api/naga-report は偽装。Bさん（南家）の1打目はニシキと違う打牌）
+import asyncio, sys, os, json, gzip
+sys.path.insert(0, os.path.dirname(__file__))
+from playwright.async_api import async_playwright
+from mock_supabase import db, open_app
+REPORT = json.loads(gzip.decompress(open(os.path.join(os.path.dirname(__file__), '..', 'test', 'naga-report.json.gz'), 'rb').read()))
+RID = 'e3e4abcd1234567890abcdefv2_2'
+SHOTS = os.environ.get('SHOTS')
+async def main():
+    out = {}
+    async with async_playwright() as p:
+        b, ctx, pg, errs = await open_app(p)
+        async def api(route): await route.fulfill(json=REPORT)
+        await ctx.route('**/api/naga-report**', api)
+        await pg.click('button:has-text("新しい勉強会")'); await pg.fill('input[placeholder="例：押し引き"]', 'NAGA風'); await pg.click('button:has-text("作成")')
+        await pg.click('.link-card'); await pg.click('button:has-text("新しい半荘")'); await pg.click('button:has-text("作って東一局を入力")')
+        await pg.wait_for_url('**/rounds/*'); await pg.wait_for_selector('.round-page')
+        r = db['study_rounds'][0]
+        r.update({'kyoku': 1, 'honba': 1, 'label': '東2局1本場', 'tenhou_json': {'title': ['', ''], 'name': ['Aさん', 'Bさん', 'Cさん', 'Dさん'], 'rule': {'disp': '般南喰赤', 'aka': 1}, 'log': json.loads(REPORT['custom_haihu'][0])}})
+        r['editor']['names'] = ['Aさん', 'Bさん', 'Cさん', 'Dさん']
+        await pg.reload(); await pg.wait_for_selector('.round-page')
+        await pg.click('.roundbar button:has-text("解析")')
+        await pg.fill('.reviews input[type=url]', f'https://naga.dmv.nico/htmls/report_viewer.html?report_id={RID}&tw=0')
+        await pg.click('.reviews button:has-text("追加")')
+        await pg.wait_for_selector('.reviews p.small:has-text("取り込みました")')
+        await pg.goto(f"http://localhost:5173/rounds/{r['id']}/review?p=1-0"); await pg.wait_for_selector('.nl-hud')
+        out['label'] = await pg.locator('select[aria-label="評価の見せ方"] option[value=list]').inner_text() == '表示：NAGA風'
+        # 得点ボード：局（残り枚数）と4家。手前は打牌したBさん、下家Cさん・対面Dさん・上家Aさん
+        hud = await pg.inner_text('.nl-hud')
+        out['hud'] = '東二局' in hud and '残' in hud and await pg.locator('.nl-hud .nl-seat').count() == 4
+        out['hud_order'] = await pg.eval_on_selector_all('.nl-hud .nl-name', 'es => es.map(e => e.textContent)') == ['Bさん', 'Cさん', 'Dさん', 'Aさん']
+        out['acting'] = await pg.locator('.nl-hud .nl-seat.me.acting:has-text("Bさん")').count() == 1
+        # 手牌：推奨度の棒は牌の上、危険度の棒は牌の下（上家・対面・下家の3本）
+        out['bars_up'] = await pg.locator('.rtable .r-hand.naga-look .r-bar.up').count() == 14
+        out['danger'] = await pg.locator('.rtable .r-hand.naga-look .r-ht').first.locator('.r-danger i').count() == 3
+        up = await pg.eval_on_selector('.rtable .r-hand.naga-look .r-ht', 'e => [e.querySelector(".r-bar").getBoundingClientRect().bottom, e.querySelector(".tile").getBoundingClientRect().top]')
+        out['above'] = up[0] <= up[1] + 1
+        # NAGAの一言：違う打牌なので、ニシキの推奨を言う
+        bub = await pg.inner_text('.nl-bubble')
+        out['bubble'] = 'ニシキなら9索' in bub and '実際の9筒' in bub
+        # 状況：手前の家（Bさん）の終局・順位の見込み・待ち
+        sit = await pg.inner_text('.nl-sit')
+        out['situation'] = 'Bさんの見込み' in sit and '和了' in sit and '流局' in sit and '位' in sit and '待ち' in sit
+        out['graph'] = await pg.locator('.rv-graph path').count() == 4
+        # 自動で送る：再生で局面が進み、止めると止まる
+        await pg.click('.rv-btns button.play'); await pg.wait_for_timeout(1300)
+        p1 = pg.url
+        await pg.click('.rv-btns button.play'); await pg.wait_for_timeout(1300)
+        out['play'] = 'p=1-0' not in p1 and pg.url == p1
+        if SHOTS:
+            await pg.goto(f"http://localhost:5173/rounds/{r['id']}/review?p=1-0"); await pg.wait_for_selector('.nl-hud')
+            await pg.locator('.rv-stage').screenshot(path=f'{SHOTS}/naga-look.png')
+        # Miai風に切り替えると、得点ボードと棒の向きは元のまま
+        await pg.select_option('select[aria-label="評価の見せ方"]', 'miai')
+        out['miai_plain'] = await pg.locator('.nl-hud').count() == 0 and await pg.locator('.rtable .r-bar.up').count() == 0
+        out['errs'] = errs
+        await b.close()
+    print(json.dumps(out, ensure_ascii=False))
+asyncio.run(main())

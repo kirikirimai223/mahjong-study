@@ -1,4 +1,4 @@
-# 振り返りで、他家の聴牌率と放銃の危険度（NAGAの tenpai_*・danger_*）が出るか。推奨バーの数字の色と、どの局からでも開ける「結果」も見る
+# 振り返りで、他家の聴牌率と放銃の危険度（NAGAの tenpai_*・danger_*）が出るか（聴牌率は表示：NAGA風の上の得点ボード）。推奨バーの数字の色と、どの局からでも開ける「結果」も見る
 # （レポートは test/naga-report.json.gz、/api/naga-report は偽装。Bさん（南家）が立直した後のCさんの打牌を見る）
 import asyncio, sys, os, json, gzip
 sys.path.insert(0, os.path.dirname(__file__))
@@ -34,7 +34,8 @@ async def main():
         out['risk'] = '上家' in t and 'Bさん' in t and '100%' in t and await pg.locator('.naga-risk .risk-row').count() == 3
         hs = await pg.eval_on_selector_all('.naga-risk .risk-row', 'els => els.map(e => e.getBoundingClientRect().height)')
         out['one_line'] = max(hs) < 30
-        out['table_tp'] = await pg.locator('.rtable .r-label .tp.hot:has-text("聴100%")').count() == 1
+        # 表示：NAGA風では、聴牌率は上の得点ボードに出る（Bさんは上家・リーチ）
+        out['hud_tp'] = await pg.locator('.nl-hud .nl-seat:has-text("Bさん"):has-text("100.0%") .nl-riichi').count() == 1
         out['bar_white'] = await pg.eval_on_selector('.rtable .r-bar em', 'e => getComputedStyle(e).color') == 'rgb(255, 255, 255)'
         # 局が1つでも「結果」が出て、押すと対局のまとめが開く
         await pg.click('.rv-rounds button.gs'); await pg.wait_for_url('**sum=1**')

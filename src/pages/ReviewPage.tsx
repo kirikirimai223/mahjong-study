@@ -13,6 +13,8 @@ import { useConfirm } from '../lib/useConfirm';
 import { ACTION_NAME, BAD_P, bestOf, callBad, callMiss, decisionBad, decisionMisses, matchStats, mergeNaga, mjaiTile, riskyTiles, type MatchStat, type NagaCall, type NagaDecision, type NagaLoss, type NagaOther } from '../lib/naga';
 import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
+import { NagaBubble, NagaHud, NagaSituation } from './NagaLook';
+import { REL_NAME, bubbleOf, outlookSeries, wallLeft } from '../lib/nagaLook';
 import { NagaImport } from './SessionDetail';
 import { GameSummary } from './GameSummary';
 import { aiSite, kyokuDifficulty, stars, type Difficulty } from '../lib/difficulty';
@@ -99,7 +101,7 @@ export function ReviewPage() {
   // AI（タイプ）の並び順（名前の並び）。選んだ順は保存して、ほかの局・半荘でも使う
   const [typeOrder, setTypeOrder] = useState<string[]>(() => loadPrefs().order ?? []);
   const chooseOrder = (o: string[]) => { setTypeOrder(o); savePrefs({ order: o }); };
-  // 評価欄の見せ方：いつもの（AIを並べる）か、Miai風（第一候補と実際・守備と攻撃の表）。選んだものは保存する
+  // 評価欄の見せ方：NAGA風（上に得点ボード・手牌に推奨度と危険度の棒・NAGAの一言、AIを並べる。前の「いつもの」）か、Miai風（第一候補と実際・守備と攻撃の表）。選んだものは保存する
   const [look, setLook] = useState<Look>(() => (loadPrefs().look === 'miai' ? 'miai' : 'list'));
   const chooseLook = (l: Look) => { setLook(l); savePrefs({ look: l }); };
   // 手前に置く家：null＝自家（入力した人の席）、'follow'＝打牌した家に合わせて毎回回す
@@ -241,6 +243,12 @@ export function ReviewPage() {
   // 手前に置く家：NAGAの結果があれば打牌した家（その手牌の下に評価の棒が出る）、なければ選んだ家か自家
   const viewMode: number | 'follow' = viewSeat ?? (seatFilter !== 'all' ? seatFilter : naga ? 'follow' : round?.editor.me ?? 0);
   const viewOf = (f: ReplayFrame) => (viewMode === 'follow' ? (f.end?.winner ?? f.seat) : viewMode);
+  // 表示：NAGA風（NAGAの結果があるときだけ）
+  const nagaLook = !!naga && look === 'list';
+  // 終局の見込みのグラフは、自分（絞り込んだ家）か、手前に決めた家、どちらも無ければ入力した人の席の見込み
+  const graphSeat = seatFilter !== 'all' ? seatFilter : viewMode !== 'follow' ? viewMode : round?.editor.me ?? 0;
+  const graph = useMemo(() => (nagaLook && replay && 'frames' in replay ? outlookSeries(replay.frames!, (s, i) => nagaOf.get(posKey(s, i))?.outlook, graphSeat) : undefined),
+    [nagaLook, replay, nagaOf, graphSeat]);
   const label = round ? roundLabelOf(round.kyoku, round.honba) : '';
   // 局の難しさ（2つ以上のAIにかけた局だけ）
   const difficulty = useMemo(() => kyokuDifficulty(naga), [naga]);
@@ -316,7 +324,7 @@ export function ReviewPage() {
               </select>
               {naga && (
                 <select value={look} onChange={(e) => chooseLook(e.target.value === 'miai' ? 'miai' : 'list')} aria-label="評価の見せ方">
-                  <option value="list">表示：いつもの</option>
+                  <option value="list">表示：NAGA風</option>
                   <option value="miai">表示：Miai風</option>
                 </select>
               )}
@@ -344,13 +352,24 @@ export function ReviewPage() {
             const afterDiscard = seatFilter !== 'all' && cur.seat !== seatFilter && callFor(cur, seatFilter);
             const dora = rs.doraIndicators.slice(0, shownDoraCount(frames, curIndex, rs.doraIndicators.length, afterDiscard));
             return (
+              <>
+              {nagaLook && <NagaHud setup={{ ...rs, doraIndicators: dora }} frame={cur} names={names} view={viewOf(cur)} left={wallLeft(cur.seats)}
+                others={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others} />}
               <ReviewTable frame={cur} names={names} setup={{ ...rs, doraIndicators: dora }} randomized={round!.randomized_seats}
                 view={viewOf(cur)} naga={cur.kanStep ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))} nagaType={nagaType}
                 others={nagaOf.get(posKey(cur.seat, cur.discardIndex))?.others}
-                afterDiscard={afterDiscard} />
+                afterDiscard={afterDiscard} nagaLook={nagaLook} />
+              {nagaLook && naga && (() => {
+                const decision = seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex));
+                const calls = cur.kanStep ? [] : (callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter);
+                const rel = (s: number) => REL_NAME[(s - viewOf(cur) + 4) % 4];
+                const b = bubbleOf({ frame: cur, decision, calls, type: nagaType, typeName: naga.types[nagaType] ?? 'AI', who: rel(cur.seat), callerName: (s) => `${rel(s)}の${names[s]}` });
+                return b ? <NagaBubble bubble={b} name={naga.types[nagaType] ?? 'AI'} /> : null;
+              })()}
+              </>
             );
           })()}
-          <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)}
+          <ReviewNav count={frames.length} curIndex={curIndex} go={go} marks={marks} own={shown.map(({ i }) => i)} play={nagaLook} graph={graph}
             rounds={ordered} roundId={id!} toRound={toRound} onSummary={hasAi ? openSummary : undefined}>{optsNode}</ReviewNav>
           {naga ? (() => {
             const decision = seatFilter !== 'all' && cur.seat !== seatFilter ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex));
@@ -359,9 +378,11 @@ export function ReviewPage() {
               showHand={viewOf(cur) !== cur.seat} calls={cur.kanStep ? [] : (callsOf.get(posKey(cur.seat, cur.discardIndex)) ?? []).filter((c) => seatFilter === 'all' || cur.seat === seatFilter || c.seat === seatFilter)}
               names={names} order={typeOrder} setOrder={chooseOrder} />
             );
-            return look === 'miai'
-              ? <MiaiPanel head={titleNode} naga={naga} frame={cur} decision={decision} type={nagaType} setType={chooseType} fallback={panel} />
-              : panel;
+            if (look === 'miai') return <MiaiPanel head={titleNode} naga={naga} frame={cur} decision={decision} type={nagaType} setType={chooseType} fallback={panel} />;
+            // 手前の家の見込み（終局・順位・待ち）。局の終わりでは出さない
+            const sitSeat = viewOf(cur);
+            const outlook = cur.end ? undefined : nagaOf.get(posKey(cur.seat, cur.discardIndex))?.outlook;
+            return <>{outlook && <NagaSituation outlook={outlook} seat={sitSeat} name={names[sitSeat]} />}{panel}</>;
           })() : <div className="card rv-top">{titleNode}</div>}
           </div>
           {cur.end && hasAi && ordered[ordered.length - 1]?.id === rid && (

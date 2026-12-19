@@ -1001,3 +1001,61 @@ button.gs-open { margin-top:8px; }
 .mi-zoom-bars small { font-size:8.5px; color:var(--ink3); font-family:var(--font-num); }
 .mi-zoom.bad .mi-zoom-bars i { background:var(--neg); }
 .mi-zoom.good .mi-zoom-bars i { background:var(--pos); }
+
+/* ---------- 振り返りの「表示：NAGA風」（NAGAの解析画面に寄せる） ---------- */
+/* 上の得点ボード：局＋4家（自家・下家・対面・上家）。席の色は NAGA と同じ（下家 水色・対面 桃色・上家 橙色） */
+.nl-hud { display:grid; grid-template-columns:1.15fr repeat(4, 1fr); gap:3px; margin:4px 0 2px; }
+.nl-hud > div { position:relative; min-width:0; border-radius:8px; background:var(--felt2, #10203a); border:1px solid var(--line); color:var(--felt-ink); padding:3px 4px 3px 6px; display:flex; flex-direction:column; justify-content:center; line-height:1.15; }
+.nl-kyoku { flex-direction:row !important; align-items:center; gap:3px; padding:3px 4px !important; }
+.nl-kyoku > span:first-child { display:flex; flex-direction:column; min-width:0; white-space:nowrap; }
+.nl-kyoku b { font-size:12px; }
+.nl-kyoku small { font-size:9.5px; opacity:.85; font-family:var(--font-num); }
+.nl-dora { display:flex; align-items:center; gap:1px; margin-left:auto; }
+.nl-dora small { font-size:7.5px; line-height:1; opacity:.75; text-align:center; }
+.nl-dora .tile { --tw: 13px; }
+.nl-seat { border-left:3px solid var(--seat) !important; }
+.nl-seat.me { background:color-mix(in srgb, #7c5cff 30%, var(--felt2, #10203a)) !important; }
+.nl-seat.acting { box-shadow:0 0 0 2px #f5c451 inset; }
+.nl-name { font-size:10.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nl-line { display:flex; align-items:baseline; gap:2px; white-space:nowrap; }
+.nl-rel { font-size:9.5px; font-weight:700; color:var(--seat); }
+.nl-sc { font-size:13px; font-family:var(--font-num); }
+.nl-sc small { font-size:8px; opacity:.6; }
+.nl-tp { display:flex; align-items:center; gap:2px; font-size:9.5px; font-family:var(--font-num); font-weight:700; }
+.nl-tpbar { flex:1; height:3px; border-radius:2px; background:rgba(255,255,255,.15); overflow:hidden; }
+.nl-tpbar i { display:block; height:100%; background:var(--seat); }
+.nl-riichi { position:absolute; top:-7px; left:50%; transform:translateX(-50%); font-style:normal; font-size:8.5px; font-weight:700; padding:0 4px; border-radius:4px; background:#f5c451; color:#1a1a1a; white-space:nowrap; }
+/* 手前の手牌：上に推奨度の棒、下に放銃の危険度の棒 */
+.rtable .r-hand.naga-look { bottom:5.4cqw; }
+.rtable .r-bar.up { top:auto; bottom:100%; height:9cqw; align-items:flex-end; pointer-events:none; }
+.rtable .r-bar.up i { position:relative; border-radius:2px 2px 0 0; background:linear-gradient(rgba(165,180,252,.9), rgba(124,92,255,.85)); }
+.rtable .r-bar.up em { top:auto; bottom:100%; left:50%; transform:translateX(-50%); }
+.rtable .r-danger { position:absolute; top:100%; margin-top:.5cqw; left:8%; width:84%; display:flex; gap:.3cqw; align-items:flex-start; }
+.rtable .r-danger i { flex:1; display:block; border-radius:0 0 1px 1px; }
+/* NAGAの一言 */
+.nl-bubble { display:flex; align-items:center; gap:6px; margin:2px 0 4px; }
+.nl-who { flex:none; font-size:11px; font-weight:700; padding:3px 6px; border-radius:6px; background:var(--soft); color:var(--ink2); }
+.nl-bubble p { margin:0; flex:1; min-width:0; padding:6px 10px; border-radius:12px; background:#fff; color:#1e293b; font-size:13px; font-weight:700; line-height:1.5; }
+.nl-bubble p .tile { --tw: 18px; display:inline-block; vertical-align:middle; margin:0 3px 0 0; }
+.nl-bubble.ng p { box-shadow:0 0 0 2px #f97316 inset; }
+.nl-bubble.bad p { box-shadow:0 0 0 2px var(--neg) inset; }
+.nl-bubble.info p { font-weight:400; }
+/* 状況：終局・順位の見込みと待ち */
+.nl-sit { display:flex; flex-direction:column; gap:3px; padding:4px 2px 6px; }
+.nl-sit > small { font-size:10px; }
+.nl-sit-row { display:grid; grid-template-columns:2.4em 1fr auto; align-items:center; gap:6px; font-size:11px; }
+.nl-sit-row .k { color:var(--ink2); }
+.nl-stack { display:flex; height:9px; border-radius:3px; overflow:hidden; background:var(--soft); }
+.nl-stack i { display:block; height:100%; }
+.nl-leg { display:flex; flex-wrap:wrap; gap:0 8px; font-size:10px; color:var(--ink2); }
+.nl-leg span::before { content:''; display:inline-block; width:7px; height:7px; border-radius:2px; margin-right:2px; background:var(--c); }
+.nl-leg b { margin-left:2px; color:var(--ink); font-family:var(--font-num); }
+.nl-exp { font-size:18px; font-family:var(--font-num); }
+.nl-exp small { font-size:10px; }
+.nl-waits { display:flex; gap:2px; }
+.nl-waits .tile { --tw: 16px; }
+/* 局面の切り替えの、終局の見込みのグラフ（和了・放銃・横移動・流局を積み上げ） */
+.rv-graph { display:block; width:calc(100% - 16px); margin:0 8px 2px; height:30px; border-radius:6px; background:rgba(255,255,255,.04); }
+.rv-btns.with-play { grid-template-columns:repeat(4, 1fr) 1.2fr repeat(4, 1fr); }
+.rv-btns button.play { background:#7c5cff; border-color:#7c5cff; color:#fff; border-radius:999px; }
+.rv-btns button.play small { color:#fff; opacity:.8; }
