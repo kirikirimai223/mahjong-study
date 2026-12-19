@@ -68,9 +68,7 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 
 | # | 何を待っているか | いいださんが答えること | 元のスレッド | PR・issue | 関係するファイル |
 |---|---|---|---|---|---|
-| D | **Miai を iPhone で動かした結果** | 半荘の解析にかかった秒数と、お知らせに出た「WebGPU／WebAssembly」のどちらだったか。サイト（riichi.miai.moe）と比べるため、同じ半荘をサイトで今解析した URL があれば | MiaiやepsilonをJandemyで動かせるか調べる | PR #52・#53（マージ済み） | `src/lib/mikiri.ts`、`src/lib/miaiJob.ts`、`src/vendor/mikiri/` |
-| E | **iPhone の上のぼかしの帯が直ったか** | ホーム画面のアプリで、上のメニューがぼやけずに見えるか（ぼやけていればスクショ）。その後 PR #51 でメニューの形が変わったので、今の画面で見てほしい。12/11 のスクショでは直ったように見えた（Claude の見立てで、いいださんの返事はまだ） | Fix blurry top menu in home-screen app | PR #19・#22 | `src/app.css`（`--top-gap`、`--top-h`） |
-| F | **「Googleドライブから選ぶ」の実機確認** | 本番で epsilon の結果ファイルをドライブから選べたか。Google 側の同意画面が「テスト中」なので、使う人の Google アカウントをテストユーザーに足す必要がある | epsilon の牌譜検討に対応 | PR #5・#11 | `src/lib/drivePicker.ts`、`src/components/FilePickMenu.tsx` |
+| D | **Miai を iPhone で動かした結果** | 半荘の解析にかかった秒数と、お知らせに出た「WebGPU／WebAssembly」のどちらだったか。2026-12-20 に PC で測った目安（本物の半荘13局・Miai C・4つ同時、各1回）：Chrome の WebGPU 3分23秒、WebGPU を切った Chrome（WebAssembly）2分3秒、WebKit（WebAssembly）3分40秒。iPhone の実機は未計測。サイト（riichi.miai.moe）と比べるため、同じ半荘をサイトで今解析した URL があれば | MiaiやepsilonをJandemyで動かせるか調べる | PR #52・#53（マージ済み） | `src/lib/mikiri.ts`、`src/lib/miaiJob.ts`、`src/vendor/mikiri/` |
 
 ### 2-2. 作業の途中のもの
 
@@ -114,7 +112,7 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 - **jandemy に使える無料デザイン素材を探す**（12/10〜11）：PR #12〜#14。全消去の長押し・保存の光・取り込みの段階カード・カルーセル・保存ピル・今日の局など
 - **終局図の写真から牌譜を作る**（12/11）：PR #15〜#18。写真から局を作る（API の鍵は未設定、無料のコピー方式は使える）
 - **NAGA のアップデートに対応する**（12/10〜12）：PR #20・#21・#23・#24。NAGA の損失悪手・予測損失・補正推奨度、AI の並べ替え、鳴き判断の局面
-- **Fix blurry top menu in home-screen app**（12/11）：PR #19・#22。iPhone のホーム画面アプリでメニューをぼかしの帯より下へ。直ったかの確認は 2-1 E
+- **Fix blurry top menu in home-screen app**（12/11）：PR #19・#22。iPhone のホーム画面アプリでメニューをぼかしの帯より下へ。直ったことを、いいださんが実機で確認（2026-12-20）
 - **Base UI でシートやメニューを置き換え**（12/12〜13）：PR #25。トースト・宿題のシート・ファイル選びのメニュー
 - **半荘終了後の結果発表画面を追加**（12/13）：PR #26。「対局のまとめ」（NAGA と同じ式の一致率・類似度・損失など）
 - **写真から入れた局の入力を安定させる**（12/14〜15）：PR #27〜#32。牌の数え方を `src/core/tiles.ts` と `src/editor/ops.js` に1か所にまとめ、無作為の操作テストを足した
@@ -162,7 +160,7 @@ Vercel の環境変数は名前だけ見て確かめました（値は見てい�
 |---|---|---|
 | Vercel `ANTHROPIC_API_KEY` | 写真から牌譜を API で読む（`api/board-photo.ts`、`main` にある） | **未設定**（2026-12-20 に Vercel で確認。本番・プレビューとも無い）。入れるならいいださんが Anthropic のコンソールで鍵を作る。費用の目安は写真1枚 10〜40円ほど |
 | Vercel `VITE_SUPABASE_URL`・`VITE_SUPABASE_PUBLISHABLE_KEY` | DB への接続 | 設定済み |
-| Vercel `VITE_GOOGLE_CLIENT_ID`・`VITE_GOOGLE_API_KEY`・`VITE_GOOGLE_APP_ID` | 「Googleドライブから選ぶ」 | 設定済み（Google Cloud のプロジェクト「janly」）。同意画面は「テスト中」のままで、使う人をテストユーザーに足す必要がある。新しいドメインで使うときは OAuth クライアントの「承認済みの JavaScript 生成元」に足す。実機で動いたかは **未確認**（2-1 F） |
+| Vercel `VITE_GOOGLE_CLIENT_ID`・`VITE_GOOGLE_API_KEY`・`VITE_GOOGLE_APP_ID` | 「Googleドライブから選ぶ」 | 設定済み（Google Cloud のプロジェクト「janly」）。同意画面は「テスト中」のままで、使う人をテストユーザーに足す必要がある。新しいドメインで使うときは OAuth クライアントの「承認済みの JavaScript 生成元」に足す。動くことを、いいださんが確認（2026-12-20） |
 | Vercel `VITE_MIAI_MODEL_URL` と Blob の4つ（`BLOB_*`） | Miai の重みを Vercel Blob から読む | 設定済み（2026-12-19）。Blob のストア名は jandemy-miai-models |
 | ローカルの `.env.local` | `npm test` に要る | 各自で `cp .env.example .env.local`。無いと一部のテストが読み込みで落ちる |
 | 本番 DB のマイグレーション | — | リポジトリの5本はすべて適用済み（2026-12-20 に Supabase で確認）。新しい表を足すときは、いいださんの OK を取ってから適用する |
@@ -195,4 +193,3 @@ claude.ai のリンクは、いいださんのアカウントで開けます（�
 ## いいださんに答えてほしいこと（まとめ）
 
 1. iPhone で Miai を動かしたときの秒数と WebGPU／WebAssembly のどちらだったか、サイトの解析 URL
-2. iPhone の上のぼかしの帯が出ていないか、「Googleドライブから選ぶ」が実機で動くか
