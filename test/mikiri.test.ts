@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { extractMiai, miaiTenhou, type MiaiResult } from '../src/lib/miai';
-import { dangerRow, dangerSeats, localTypeName, maskEvents, optionValues, seatRoundEvents, splitRounds, stepsToReview, stepsToSummary, wantsOutcome, type MjaiEvent, type StepResult } from '../src/lib/mikiri';
+import { dangerRow, dangerSeats, localTypeName, maskEvents, optionValues, seatRoundEvents, splitRounds, toggleBot, stepsToReview, stepsToSummary, wantsOutcome, type MjaiEvent, type StepResult } from '../src/lib/mikiri';
 
 // Miai のサイトの解析結果（東1・東2）と、同じ出来事を Mikiri（公開版の重み riichi-4p-2612・Miai C・上位32手）に
 // 1つずつ送ったときの結果（席から見えない牌は ? にした。outcome 付き）
@@ -154,5 +154,14 @@ describe('局を分けて同時に解析する', () => {
   it('局が組の数より少なければ、局の数だけの組にする', () => {
     expect(splitRounds([5, 9], 4)).toEqual([[1], [0]]);
     expect(splitRounds([], 3)).toEqual([]);
+  });
+});
+
+describe('解析するモデルを複数選ぶ', () => {
+  it('押すと加わり、もう一度押すと外れる。並びはいつも A・B・C の順', () => {
+    expect(toggleBot(['C'], 'A')).toEqual(['A', 'C']);
+    expect(toggleBot(['A', 'C'], 'B')).toEqual(['A', 'B', 'C']);
+    expect(toggleBot(['A', 'B', 'C'], 'B')).toEqual(['A', 'C']);
+    expect(toggleBot(['C'], 'C')).toEqual([]);
   });
 });

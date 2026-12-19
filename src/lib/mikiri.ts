@@ -33,6 +33,10 @@ export const MIAI_BOTS = {
 } as const;
 export type MiaiBot = keyof typeof MIAI_BOTS;
 
+/** 解析するモデルの選択を切り替える（選んだ分は A・B・C の順に並べる） */
+export const toggleBot = (xs: MiaiBot[], b: MiaiBot): MiaiBot[] =>
+  xs.includes(b) ? xs.filter((x) => x !== b) : (Object.keys(MIAI_BOTS) as MiaiBot[]).filter((x) => x === b || xs.includes(x));
+
 /** jandemy の中で解析した Miai の名前（Miai のサイトで解析したものと分けて並べる） */
 export const localTypeName = (bot: MiaiBot) => `${miaiTypeName(`Miai ${bot}`, MIAI_BOTS[bot].mode)}・jandemy`;
 

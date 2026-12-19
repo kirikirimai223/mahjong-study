@@ -18,21 +18,25 @@ async def main():
         await pg.fill('details.import textarea', f'https://riichi.miai.moe/r/{GID}')
         await pg.click('details.import button:has-text("取り込む")')
         await pg.wait_for_selector('.toast:has-text("取り込みました")')
-        # 半荘の「AI解析を取り込む」→「jandemyの中でMiaiに解析させる」：kirigiri（南家）を Miai C で
+        # 半荘の「AI解析を取り込む」→「jandemyの中でMiaiに解析させる」：kirigiri（南家）を Miai A と C で
         await pg.click('button:has-text("AI解析（NAGA・極雀・Miai・epsilon）を取り込む")')
         await pg.click('details.miai-local summary')
         await pg.wait_for_selector('.miai-run select[aria-label="解析する人"]')
         await pg.select_option('.miai-run select[aria-label="解析する人"]', label='kirigiri')
         out['credit'] = 'Miai Mahjong by nanomena' in await pg.inner_text('.miai-run')
-        await pg.click('.miai-run button:has-text("Miaiで解析する")')
+        # モデルは複数選べる：C（最初から選択）に A を足して、続けて解析する
+        await pg.click('.miai-run button.chip:has-text("Miai A")')
+        if SHOTS: await pg.locator('.miai-run').screenshot(path=f'{SHOTS}/pick-bots.png')
+        await pg.click('.miai-run button:has-text("Miai A・C で解析する")')
         if SHOTS:
             await pg.wait_for_selector('.miai-run small:has-text("解析しています")', timeout=120000)
             await pg.locator('.naga-import').screenshot(path=f'{SHOTS}/analyze-running.png')
         t = await pg.wait_for_selector('.toast:has-text("Miai C（ラス回避）・jandemy")', timeout=300000)
         out['toast'] = await t.inner_text()
-        out['attached'] = bool(re.search(r'2局に', out['toast']))
+        out['attached'] = bool(re.search(r'2局に Miai A・jandemy、Miai C（ラス回避）・jandemy の解析', out['toast']))
         r0 = next(x for x in db['study_rounds'] if x['kyoku'] == 0 and x['honba'] == 0)
         mine = [x for x in db['study_ai_reviews'] if x['round_id'] == r0['id'] and x['naga']['types'] == ['Miai C（ラス回避）・jandemy']]
+        out['stored_a'] = any(x['round_id'] == r0['id'] and x['naga']['types'] == ['Miai A・jandemy'] for x in db['study_ai_reviews'])
         out['stored'] = len(mine) == 1 and all('miai' in d for d in mine[0]['naga']['kyoku']['decisions'])
         # 振り返り：基準に jandemy の Miai が並ぶ
         await pg.goto(f'http://localhost:5173/rounds/{r0["id"]}/review?p=1-3'); await pg.wait_for_selector('.naga')
@@ -53,7 +57,7 @@ async def main():
         if SHOTS: await pg.locator('details.whatif').screenshot(path=f'{SHOTS}/whatif.png')
         out['errors'] = errs
     print(json.dumps(out, ensure_ascii=False, indent=1))
-    ok = out['credit'] and out['attached'] and out['stored'] and out['type_listed'] and out['orig_rows'] > 0 and out['alt_filled'] and out['disabled_some'] and not out['errors']
+    ok = out['credit'] and out['attached'] and out['stored'] and out['stored_a'] and out['type_listed'] and out['orig_rows'] > 0 and out['alt_filled'] and out['disabled_some'] and not out['errors']
     print('OK' if ok else 'NG')
     sys.exit(0 if ok else 1)
 asyncio.run(main())

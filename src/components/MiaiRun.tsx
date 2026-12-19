@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Tile } from '../lib/tiles';
 import { mjaiTile } from '../lib/naga';
 import { errorText } from '../lib/supabase';
-import { eastOnlyOf, isSanma, MIAI_BOTS, seatRoundEvents, stepsToSummary, type MiaiBot } from '../lib/mikiri';
+import { eastOnlyOf, isSanma, MIAI_BOTS, seatRoundEvents, stepsToSummary, toggleBot, type MiaiBot } from '../lib/mikiri';
 import { ALL_PAI, decisionAt, handAt, seenCount, swapTile, whatIfRows, type WhatIfRow } from '../lib/whatIf';
 import type { EngineProgress } from '../lib/miaiEngine';
 
@@ -46,11 +46,13 @@ type RoundRef = { id: string; kyoku: number; honba: number };
 export function MiaiAnalyze({ rounds, onDone }: { rounds: RoundRef[]; onDone: (msg: string) => void }) {
   const [games, setGames] = useState<{ id: string; json: unknown }[] | null>(null);
   const [seat, setSeat] = useState(0);
-  const [bot, setBot] = useState<MiaiBot>('C');
+  const [bots, setBots] = useState<MiaiBot[]>(['C']);
   const [busy, setBusy] = useState(false);
   const [prog, setProg] = useState<EngineProgress | null>(null);
+  const [now, setNow] = useState<{ i: number; bot: MiaiBot } | null>(null);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const toggle = (b: MiaiBot) => setBots((xs) => toggleBot(xs, b));
   useEffect(() => {
     let live = true;
     (async () => {
@@ -67,25 +69,36 @@ export function MiaiAnalyze({ rounds, onDone }: { rounds: RoundRef[]; onDone: (m
   const names = useMemo(() => ((games?.[0]?.json as { name?: string[] } | undefined)?.name ?? []).map((n, i) => n || `${'東南西北'[i]}家`), [games]);
   const sanma = !!games?.length && isSanma(games[0].json);
 
+  /** 選んだモデルを1つずつ順に解析して、それぞれ局に付ける（途中で失敗したら、そこまでの分は付いたまま） */
   async function run() {
-    if (!games?.length) return;
+    if (!games?.length || !bots.length) return;
     setBusy(true); setErr(''); setMsg('');
     const t0 = performance.now();
+    const done: string[] = [];
+    let attached = 0;
     try {
       const eng = await loadEngine();
-      const { evs, steps } = await eng.analyzeGame(games.map((g) => g.json), seat, bot, names, setProg);
-      const sum = stepsToSummary(evs, steps, seat, bot, names);
-      const ms = performance.now() - t0;
+      const { attachSummaryToRounds } = await import('../lib/naga');
+      for (const [i, bot] of bots.entries()) {
+        setNow({ i, bot });
+        const { evs, steps } = await eng.analyzeGame(games.map((g) => g.json), seat, bot, names, setProg);
+        const sum = stepsToSummary(evs, steps, seat, bot, names);
+        setProg(null);
+        setMsg('解析した結果を半荘の局に付けています');
+        const n = await attachSummaryToRounds('other', sum, '', rounds);
+        if (!n.attached) throw new Error('解析した結果を付けられる局がありませんでした');
+        attached = Math.max(attached, n.attached);
+        done.push(sum.types[0]);
+      }
       const backend = await eng.engineBackend();
       const k = eng.engineCount();
-      setProg(null);
-      setMsg('解析した結果を半荘の局に付けています');
-      const { attachSummaryToRounds } = await import('../lib/naga');
-      const n = await attachSummaryToRounds('other', sum, '', rounds);
-      if (!n.attached) throw new Error('解析した結果を付けられる局がありませんでした');
-      onDone(`${n.attached}局に ${sum.types[0]} の解析（${names[seat]}）を付けました（${backendName(backend)}${k > 1 ? `・${k}つ同時` : ''}で${secs(ms)}）`);
+      onDone(`${attached}局に ${done.join('、')} の解析（${names[seat]}）を付けました（${backendName(backend)}${k > 1 ? `・${k}つ同時` : ''}で${secs(performance.now() - t0)}）`);
       setMsg('');
-    } catch (e) { setErr(errorText(e)); setProg(null); setMsg(''); }
+    } catch (e) {
+      setErr(errorText(e) + (done.length ? `（${done.join('、')} の解析は付けました）` : ''));
+      setProg(null); setMsg('');
+    }
+    setNow(null);
     setBusy(false);
   }
 
@@ -99,10 +112,19 @@ export function MiaiAnalyze({ rounds, onDone }: { rounds: RoundRef[]; onDone: (m
         <select value={seat} disabled={busy} onChange={(e) => setSeat(Number(e.target.value))} aria-label="解析する人">
           {names.map((n, i) => <option key={i} value={i}>{n}</option>)}
         </select>
-        <BotSelect bot={bot} setBot={setBot} disabled={busy} />
-        <button className={`primary${busy ? ' busy' : ''}`} disabled={busy} onClick={run}>{busy ? '解析中…' : 'Miaiで解析する'}</button>
       </div>
-      {(prog || msg) && <small>{progressText(prog) || msg}</small>}
+      <div className="chips" role="group" aria-label="Miaiのモデル（複数選べます）">
+        <small className="quiet">モデル（複数選べます）</small>
+        {BOTS.map((b) => (
+          <button type="button" key={b} className={`chip ${bots.includes(b) ? 'on' : ''}`} aria-pressed={bots.includes(b)} disabled={busy} onClick={() => toggle(b)}>{MIAI_BOTS[b].label}</button>
+        ))}
+      </div>
+      <div className="row wrap">
+        <button className={`primary${busy ? ' busy' : ''}`} disabled={busy || !bots.length} onClick={run}>
+          {busy ? '解析中…' : bots.length > 1 ? `Miai ${bots.join('・')} で解析する` : bots.length ? 'Miaiで解析する' : 'モデルを選んでください'}
+        </button>
+      </div>
+      {(prog || msg) && <small>{now && bots.length > 1 ? `Miai ${now.bot}（${now.i + 1}/${bots.length}）：` : ''}{progressText(prog) || msg}</small>}
       {err && <p className="bad small">{err}</p>}
       <MiaiCredit />
     </div>
