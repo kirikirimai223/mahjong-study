@@ -34,21 +34,21 @@ async def main():
         # 1. 河だけ記録する家（開始時の手牌なし）
         await pg.click('[data-act=pickseat][data-v="1"]')
         await pg.click('[data-act=dragmode]')
-        fixed = await pg.evaluate(f"() => getComputedStyle({sr}.querySelector('.palette')).position")
+        fixed = await pg.evaluate(f"() => {{ const b = {sr}.querySelector('#pad').getBoundingClientRect(); return b.top > 0 && b.bottom < innerHeight + 1; }}")  # パレットが画面の中に全部見えている
         await pg.screenshot(path='/tmp/drag0.png')
         z1, g1 = await drag(pg, 41, 'right'); f1 = await fl()
         z2, g2 = await drag(pg, 15, 'left'); f2 = await fl()
-        await pg.click('.palette.big [data-act=pal][data-t="23"]')   # タップ：これまでどおり（ツモも入れるなら、まずツモ牌）
-        s1 = await st(); r = s1['seats'][1]['river']; pdraw = s1['ui']['pendingDraw']
+        await pg.click('.palette.big [data-act=pal][data-t="23"]')   # タップ：1回で捨て牌になり、次の家へ進む
+        s1 = await st(); r = s1['seats'][1]['river']; after_tap = s1['ui']['seat']
         left = await pg.evaluate(f"() => [!!{sr}.querySelector('.dropzones'), !!{sr}.querySelector('.dragghost')]")
-        ok1 = (fixed == 'fixed' and 'on-right' in z1 and 'on-left' in z2 and g1 and left == [False, False]
-               and [(x['tile'], x.get('tsumogiri')) for x in r] == [(41, True), (15, False)] and pdraw == {'seat': 1, 'tile': 23}
+        ok1 = (fixed and 'on-right' in z1 and 'on-left' in z2 and g1 and left == [False, False]
+               and [(x['tile'], x.get('tsumogiri')) for x in r] == [(41, True), (15, False), (23, None)] and after_tap == 2
                and r[0].get('draw') == 41 and 'draw' not in r[1] and 'ツモ切り' in f1 and '手出し' in f2)
         # 2. 盤の外で離すと何もしない
-        await pg.click('[data-act=canceldraw]') if await pg.locator('[data-act=canceldraw]').count() else None
+        await pg.click('[data-act=pickseat][data-v="1"]')
         await drag(pg, 42, 'right', release=False); await pg.mouse.move(195, 20); await pg.mouse.up()
         r2 = (await st())['seats'][1]['river']
-        ok2 = len(r2) == 2
+        ok2 = len(r2) == 3
         # 3. 開始時の手牌がある家：右＝その牌をツモって切る、左＝ツモ牌を選んでから手牌の牌を切る
         await pg.evaluate(f"""() => {{ const s = window.api.getData(); s.setup = {json.dumps(data['setup'])}; s.names = {json.dumps(data['names'])};
           s.seats.forEach((b, i) => {{ b.haipai = {json.dumps(data['haipai'])}[i]; b.river = []; b.melds = []; }}); window.mount(s); }}""")

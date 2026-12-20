@@ -16,7 +16,7 @@ async def main():
           for (const [i, r] of b.river.entries()) {{ if (out.length < 2 && i > 2 && r.draw !== undefined && r.draw !== r.tile && r.calledBy === undefined) {{ out.push([i, r.draw, r.tsumogiri]); delete r.draw; delete r.tsumogiri; }} }}
           window.mount(d); return out; }}""")
         await pg.click('[data-act=pickseat][data-v="2"]'); await pg.wait_for_timeout(600)
-        n_unk = await pg.locator('[data-act=unk][data-seat="2"]').count()
+        n_unk = await pg.locator('#table [data-act=unk][data-seat="2"]').count()
         before = await issues()
         await pg.dispatch_event('[data-act=unk][data-seat="2"]', 'click'); f1 = await flash()
         s1 = await st()
@@ -24,7 +24,7 @@ async def main():
         await pg.click(f'[data-act=pal][data-t="{orig[1][1]}"]'); await pg.wait_for_timeout(300); f3 = await flash()
         s2 = await st()
         after = await issues()
-        n_unk2 = await pg.locator('[data-act=unk][data-seat="2"]').count()
+        n_unk2 = await pg.locator('#table [data-act=unk][data-seat="2"]').count()
         restored = [s2['seats'][2]['river'][i].get('draw') for i, _, _ in orig]
         # 元の牌譜と同じに戻ったか（出力して比べる）
         await pg.click('[data-act=build]'); await pg.wait_for_timeout(200)
@@ -35,7 +35,7 @@ async def main():
         await pg.click('[data-act=pickseat][data-v="2"]'); await pg.wait_for_timeout(500)
         n0 = len((await st())['seats'][2]['river'])
         await pg.dispatch_event('[data-act=river][data-seat="2"][data-idx="5"]', 'click')
-        await pg.click('[data-act=rinsert][data-v="draw"]'); await pg.click(f'[data-act=pal][data-t="{orig[0][1]}"]'); await pg.wait_for_timeout(200)
+        await pg.click('[data-act=moreriver]'); await pg.click('[data-act=rinsert][data-v="draw"]'); await pg.click(f'[data-act=pal][data-t="{orig[0][1]}"]'); await pg.wait_for_timeout(200)
         s3 = await st()
         manual_ok = len(s3['seats'][2]['river']) == n0 and s3['seats'][2]['river'][5].get('draw') == orig[0][1]
         ok = ok and manual_ok

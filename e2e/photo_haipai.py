@@ -129,7 +129,7 @@ async def main():
         await pg.evaluate(f'(s) => {{ const st = {H}.state(); st.seats = s; st.rule = {{ disp: "般南喰", aka: 0 }}; st.setup.doraIndicators = [15]; }}', case)
         await pg.click('[data-act=pickseat][data-v="3"]'); await pg.click('[data-act=mode][data-v="river"]')
         await pg.dispatch_event('[data-act=river][data-seat="3"][data-idx="5"]', 'click')
-        await pg.click('[data-act=rinsert][data-v="before"]')
+        await pg.click('[data-act=moreriver]'); await pg.click('[data-act=rinsert][data-v="before"]')
         dis = await pg.evaluate('() => [15, 43, 44].map((t) => document.querySelector(".round-page > div:last-child").shadowRoot.querySelector(`[data-act=pal][data-t="${t}"]`).disabled)')
         out['river_slot'] = dis == [False, False, True] or dis  # 北は北家の手に3枚・東家の河に1枚で、配牌の3枚より多く置くことになるので選べない
         await pg.click('[data-act=pal][data-t="43"]')
