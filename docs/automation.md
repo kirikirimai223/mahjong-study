@@ -46,7 +46,7 @@ CI（.github/workflows/ci.yml: lint・テスト・ビルド）
 
 - 自動マージされるのは、「軽度」ラベルの PR で、作ったのが Claude か持ち主、下書きでなく、
   CI が成功したコミットが PR の最新のもの（CI の後に足されたコミットは入らない）
-- 「軽度」でも、次のどれかに当たると自動で「重度」に切り替わり、レビュー待ちになる
+- 「軽度」でも、次のどれかに当たると、CI が通ったあとに自動で「重度」に切り替わり、レビュー待ちになる
   - DB（`supabase/`）、サーバー側（`api/`）、ログイン・権限・保存（`src/lib/auth.tsx`・`supabase.ts`・`data.ts`）
   - 牌譜の中核とエディタ（`src/core/`・`src/editor/`）
   - 依存パッケージ（`package.json`・`package-lock.json`）、ビルド・配信の設定、`public/sw.js`・マニフェスト
