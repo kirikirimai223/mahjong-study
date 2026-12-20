@@ -35,6 +35,7 @@ export function RoundPage() {
   const [showPhoto, setShowPhoto] = useState(() => !!(loc.state as { photo?: boolean } | null)?.photo);
   /** 写真のとおりに入れたとき、まだエディタに入っていない副露 */
   const [photoTodo, setPhotoTodo] = useState<{ seat: number; text: string }[] | null>(null);
+  const beforePhoto = useRef(''); // 写真を入れる前の局（「戻す」でここまで戻ったら、写真の案内を消す）
   const [glow, setGlow] = useState<GlowMode>('off');
   const glowTimer = useRef<number | undefined>(undefined);
   const [dirtySince, setDirtySince] = useState(0);
@@ -109,8 +110,9 @@ export function RoundPage() {
     const retry = () => { if (failed && !gone) persist(false).catch(() => {}); };
     const ed = mountEditor(host.current, {
       initial: kept ?? round.editor,
-      onChange: () => {
+      onChange: (d) => {
         sv.touch();
+        if (beforePhoto.current && JSON.stringify(d) === beforePhoto.current) { beforePhoto.current = ''; setPhotoTodo(null); }
         setDirtySince(performance.now());
         setJustSaved(false);
         setLiveLabel(api.current?.summary().label ?? '');
@@ -237,6 +239,8 @@ export function RoundPage() {
   async function applyPhoto(data: EditorData, randomHands: number[], pending?: { seat: number; text: string }[]) {
     const ed = api.current;
     if (!ed) return;
+    ed.flush();
+    beforePhoto.current = JSON.stringify(ed.getData());
     ed.setData(data);
     setShowPhoto(false);
     saver.current?.touch();
@@ -245,7 +249,7 @@ export function RoundPage() {
       setPhotoTodo(pending.length ? pending : null);
       try { await persist(false); } catch (e) { return notSaved(e); }
       const hands = randomHands.length ? `。写っていない手牌（${randomHands.map((s) => data.names[s]).join('・')}）はランダムで補いました` : '';
-      ed.flash(`写真のとおりに入れました${hands}${pending.length ? '。上の一覧を見て、鳴いた時期を直してください' : ''}`);
+      ed.flash(`写真のとおりに入れました${hands}${pending.length ? '。上の一覧を見て、鳴いた時期を直してください' : ''}。前の入力には「戻す」で戻せます`);
       glowDone();
       return;
     }
