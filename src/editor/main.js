@@ -81,7 +81,8 @@ function migrate(st) {
   if (st.ui && st.ui.autoAdvance === undefined) { st.ui.autoAdvance = true; st.ui.withDraw = true; }
   return st;
 }
-const history = [];
+const history = []; // 「戻す」
+const future = []; // 「やり直す」
 
 /** アプリ側に渡す・受け取る局のデータ（画面の状態 ui は含めない） */
 function fromData(d) {
@@ -99,6 +100,7 @@ const changed = () => { if (!destroyed) opts.onChange?.(toData(state)); };
 function commit(fn, later = false) {
   history.push(JSON.stringify(state));
   if (history.length > 200) history.shift();
+  future.length = 0;
   const before = beforeEdit(state);
   fn(state);
   afterEdit(state, before);
@@ -112,10 +114,12 @@ function commit(fn, later = false) {
   changed();
   if (msg) flash(msg);
 }
-function undo() {
-  const prev = history.pop();
-  if (!prev) return;
-  state = JSON.parse(prev);
+/** 戻す（from = history）・やり直す（from = future） */
+function travel(from, to) {
+  const next = from.pop();
+  if (!next) return;
+  to.push(JSON.stringify(state));
+  state = JSON.parse(next);
   state.ui.riverMove = null;
   render();
   changed();
@@ -1114,7 +1118,7 @@ function render() {
       <div class="table-wrap"><div id="table"></div></div><div id="dock"></div>`;
   }
   root.getElementById('hdr').innerHTML = `<h1>牌譜の入力</h1>
-    <div class="tools"><button data-act="undo" ${history.length ? '' : 'disabled'}>戻す</button><select data-act="samplesel" aria-label="サンプル"><option value="">サンプル</option>${SAMPLES.map(([n], i) => `<option value="${i}">${n}</option>`).join('')}</select><button data-act="clear" class="hold" title="長押しで全消去"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">全消去</span></button></div>`;
+    <div class="tools"><button data-act="undo" ${history.length ? '' : 'disabled'}>戻す</button><button data-act="redo" ${future.length ? '' : 'disabled'}>やり直す</button><select data-act="samplesel" aria-label="サンプル"><option value="">サンプル</option>${SAMPLES.map(([n], i) => `<option value="${i}">${n}</option>`).join('')}</select><button data-act="clear" class="hold" title="長押しで全消去"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">全消去</span></button></div>`;
   root.getElementById('setup').innerHTML = setupHTML();
   const table = root.getElementById('table');
   table.style.transform = `rotate(${tableAngle}deg)`;
@@ -1468,9 +1472,9 @@ root.addEventListener('click', (ev) => {
       if (!drawn && state.seats[seat].river.some((r) => r.riichi)) return flash('立直後は手出しできません。ツモった牌をタップしてください');
       { const full = riverFullError(seat); if (full) return flash(full); }
       const riichi = state.ui.riichiNext;
-      state.ui.pendingDraw = null;
-      state.ui.riichiNext = false;
       return commit((st) => {
+        st.ui.pendingDraw = null; // commit の前に消すと、「戻す」で戻らない
+        st.ui.riichiNext = false;
         const b = st.seats[seat];
         const afterRiichi = b.river.some((r) => r.riichi);
         const rt = { tile, tsumogiri: drawn };
@@ -1625,10 +1629,8 @@ root.addEventListener('click', (ev) => {
       const o = uiOptions[Number(v)];
       const pd = state.ui.pendingDraw;
       if (!o || !pd) return;
-      state.ui.pendingDraw = null;
-      state.ui.kanPick = false;
-      state.ui.pick = null;
       return commit((st) => {
+        st.ui.pendingDraw = null; st.ui.kanPick = false; st.ui.pick = null;
         const b = st.seats[pd.seat];
         if (o.kind === 'ankan') b.melds.push({ kind: 'ankan', tiles: [...o.tiles], afterOwnDiscard: b.river.length, draw: pd.tile });
         else {
@@ -1642,8 +1644,8 @@ root.addEventListener('click', (ev) => {
     case 'tsumoagari': {
       const pd = state.ui.pendingDraw;
       if (!pd) return;
-      state.ui.pendingDraw = null;
       return commit((st) => {
+        st.ui.pendingDraw = null;
         Object.assign(st.result, { kind: 'agari', winner: pd.seat, from: pd.seat, winTile: pd.tile });
         st.ui.mode = 'result';
       });
@@ -1652,8 +1654,8 @@ root.addEventListener('click', (ev) => {
     case 'tgdraw': {
       const pd = state.ui.pendingDraw;
       if (!pd) return;
-      state.ui.pendingDraw = null;
       return commit((st) => {
+        st.ui.pendingDraw = null;
         const b = st.seats[pd.seat];
         b.river.push({ tile: pd.tile, draw: pd.tile, tsumogiri: true });
         st.ui.selected = { seat: pd.seat, idx: b.river.length - 1 };
@@ -1785,7 +1787,8 @@ root.addEventListener('click', (ev) => {
     case 'copy':
       navigator.clipboard?.writeText(state.ui.output.url).then(() => flash('コピーしました'), () => flash('コピーできませんでした。下の欄から選択してコピーしてください'));
       return;
-    case 'undo': return undo();
+    case 'undo': return travel(history, future);
+    case 'redo': return travel(future, history);
     case 'clear': if (Date.now() - clearedAt > 800) flash('全消去は、ボタンを長押ししてください'); return;
   }
 }, { signal: listeners.signal });
@@ -1836,7 +1839,8 @@ return {
   getData: () => toData(state),
   /** 入力の途中の欄があれば、その値も局のデータに入れる（保存や画面を離れる前に呼ぶ） */
   flush: flushTyping,
-  setData(d) { typing = null; state = fromData(d); history.length = 0; render(); },
+  /** 局のデータを丸ごと入れ替える（写真の取り込み）。「戻す」で前の入力に戻せる */
+  setData(d) { flushTyping(); history.push(JSON.stringify(state)); future.length = 0; state = fromData(d); render(); },
   /** 局の見出しと結果の要約（一覧用） */
   summary: () => ({ label: roundLabel(state.setup), summary: resultSummary(state), kyoku: Number(state.setup.kyoku), honba: Number(state.setup.honba) }),
   /** 「天鳳形式で出力」を押した後で入力が変わっていなければ、その結果 */
