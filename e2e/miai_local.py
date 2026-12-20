@@ -97,7 +97,9 @@ async def main():
         await pg.click('.whatif button.primary:has-text("パターン3を解析")')
         here = pg.url
         await pg.click('button[aria-label="次"]'); await pg.wait_for_function('(u) => location.href !== u', arg=here)
-        await pg.wait_for_selector('details.whatif:has-text("牌や点数を変えて")')
+        # 次は和了の画面で、「もしも局面」は無い。前の画面の欄が消えて、切り替わり終わるのを待つ
+        await pg.wait_for_selector('text=局の終わりです')
+        await pg.wait_for_selector('details.whatif', state='detached')
         await pg.wait_for_function("() => Object.values(JSON.parse(localStorage.getItem('whatif:1'))).some((x) => x.patterns[2]?.res)", timeout=120000)
         await pg.click('button[aria-label="前"]'); await pg.wait_for_function('(u) => location.href === u', arg=here)
         await pg.click('details.whatif summary'); await pg.wait_for_selector('.whatif-table', timeout=3000)
