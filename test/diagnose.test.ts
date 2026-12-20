@@ -332,3 +332,33 @@ describe('写真から入れた局（終局の手牌あり）で、手番が途�
     expect(issues.some((i) => i.seat === 3 && /開始時の手牌の西が/.test(i.message))).toBe(true);
   });
 });
+
+describe('4人の収支の合計', () => {
+  const board = (over: { kyotaku?: number; riichi?: number[]; raw: unknown[]; kind?: 'agari' | 'ryukyoku' }): BoardSnapshot => ({
+    meta: { title: ['', ''], names: ['a', 'b', 'c', 'd'], rule: { disp: '般南喰赤', aka: 1 } },
+    setup: { kyoku: 0, honba: 0, kyotaku: over.kyotaku ?? 0, scores: [25000, 25000, 25000, 25000], doraIndicators: [], uraIndicators: [] },
+    seats: [0, 1, 2, 3].map((s) => ({ haipai: [], hand: [], melds: [], river: [{ tile: 41 + s, ...(over.riichi?.includes(s) ? { riichi: true } : {}) }, { tile: 41 + s }] })) as unknown as BoardSnapshot['seats'],
+    result: (over.kind === 'ryukyoku' ? { raw: over.raw, kind: 'ryukyoku' } : { raw: over.raw, kind: 'agari', winner: 1, from: 2 }) as BoardSnapshot['result'],
+  });
+  const sum = (b: BoardSnapshot) => diagnose(b, ['a', 'b', 'c', 'd']).filter((i) => i.message.startsWith('4人の収支'));
+  it('供託と立直棒の分だけ合計がプラスなら、何も言わない', () => {
+    expect(sum(board({ raw: ['和了', [0, 5200, -5200, 0]] }))).toEqual([]);
+    expect(sum(board({ kyotaku: 1, riichi: [0, 1], raw: ['和了', [0, 8200, -5200, 0]] }))).toEqual([]);
+  });
+  it('立直棒が抜けていたら、足りない点を知らせる（出力は止めない）', () => {
+    expect(sum(board({ riichi: [1], raw: ['和了', [0, 5200, -5200, 0]] }))).toEqual([expect.objectContaining({ level: 'warn', sticks: 1000 })]);
+    expect(sum(board({ raw: ['和了', [0, 6200, -5200, 0]] }))).toEqual([expect.objectContaining({ sticks: -1000 })]);
+  });
+  it('立直棒では説明できない差は、知らせるだけ', () => {
+    const [i] = sum(board({ raw: ['和了', [0, 5200, -5000, 0]] }));
+    expect(i.level).toBe('warn');
+    expect(i.sticks).toBeUndefined();
+  });
+  it('流局は合計0。立直棒は収支に入れない', () => {
+    expect(sum(board({ kind: 'ryukyoku', riichi: [0], raw: ['流局', [3000, -1000, -1000, -1000]] }))).toEqual([]);
+    expect(sum(board({ kind: 'ryukyoku', raw: ['流局', [3000, 0, -1000, -1000]] }))).toHaveLength(1);
+  });
+  it('まだ全員0点なら、何も言わない', () => {
+    expect(sum(board({ riichi: [1], raw: ['和了', [0, 0, 0, 0]] }))).toEqual([]);
+  });
+});

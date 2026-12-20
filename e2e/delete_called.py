@@ -41,7 +41,7 @@ async def play(pg, name):
             fs, fj = called[-1]
             await pg.click(f'[data-act=pickseat][data-v="{fs}"]'); await pg.wait_for_timeout(600)
             await pg.dispatch_event(f'[data-act=river][data-seat="{fs}"][data-idx="{fj}"]', 'click')
-            await pg.dispatch_event(f'[data-act=river][data-seat="{fs}"][data-idx="{fj}"]', 'click')
+            await pg.click('[data-act=delriver]')
             s4 = await st()
             res_del = {'seat': fs, 'idx': fj}
             print('deleted', fs, fj, 'melds', [x['melds'] for x in s4['seats']], 'rivers', [len(x['river']) for x in s4['seats']])
