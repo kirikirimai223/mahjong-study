@@ -95,7 +95,8 @@ const toData = (st) => structuredClone(Object.fromEntries(DATA_KEYS.map((k) => [
 const keepIdentity = (st) => ({ me: st.me, names: st.names, rule: st.rule, setup: { ...initial().setup, kyoku: st.setup.kyoku, honba: st.setup.honba, kyotaku: st.setup.kyotaku, scores: st.setup.scores } });
 const save = () => {};
 const changed = () => { if (!destroyed) opts.onChange?.(toData(state)); };
-function commit(fn) {
+/** later：すぐには描き直さない（文字の入力。描き直すと、次に押したボタンや入力欄が消えて効かなくなる） */
+function commit(fn, later = false) {
   history.push(JSON.stringify(state));
   if (history.length > 200) history.shift();
   const before = beforeEdit(state);
@@ -107,7 +108,7 @@ function commit(fn) {
   delete state.ui.keepClean;
   const msg = state.ui.flashAfter;
   delete state.ui.flashAfter;
-  render();
+  if (later) renderSoon(); else render();
   changed();
   if (msg) flash(msg);
 }
@@ -398,7 +399,35 @@ function confirmMeld() {
 }
 
 let flashMsg = '';
-function flash(msg) { flashMsg = msg; render(); setTimeout(() => { if (destroyed) return; flashMsg = ''; render(); }, 2600); }
+function flash(msg) { flashMsg = msg; if (activeField()) renderSoon(); else render(); setTimeout(() => { if (destroyed) return; flashMsg = ''; renderSoon(); }, 2600); }
+
+// 描き直しを待つ：入力欄に入力している間と、画面を押している間は、押した相手が消えないように後で描き直す
+let renderWaiting = false;
+let pressing = false;
+let pressTimer;
+const isField = (el) => !!el?.matches?.('input, textarea:not([readonly]), select');
+const activeField = () => (isField(root.activeElement) ? root.activeElement : null);
+function renderSoon() {
+  if (pressing || activeField()) renderWaiting = true;
+  else render();
+}
+const settle = () => { if (!destroyed && renderWaiting && !pressing && !activeField()) render(); };
+/** 入力欄の値を局のデータに入れる（変わっていなければ何もしない） */
+function commitField(el, later) {
+  const path = el.dataset.bind.split('.');
+  const value = el.type === 'number' || el.tagName === 'SELECT' ? Number(el.value) : el.value;
+  const last = path.pop();
+  const holder = (st) => path.reduce((o, k) => o[k], st);
+  if (holder(state)[last] === value) return;
+  commit((st) => { holder(st)[last] = value; }, later);
+}
+/** 入力の途中で、まだ確定（change）していない欄 */
+let typing = null;
+function flushTyping() {
+  const el = typing;
+  typing = null;
+  if (el) commitField(el, true);
+}
 
 const buildBoard = () => boardOf(state);
 
@@ -1035,7 +1064,7 @@ function resultHTML() {
 const dialState = () => (state.ui.dial ??= { tab: 'han', han: 2, fu: 3 });
 function dialScore() {
   const d = dialState(), r = state.result, st = state.setup;
-  return agariScore({ han: HAN_STEPS[d.han], fu: FU_STEPS[d.fu], winner: Number(r.winner), from: Number(r.from), dealer: st.kyoku % 4, honba: Number(st.honba) || 0, kyotaku: Number(st.kyotaku) || 0 });
+  return agariScore({ han: HAN_STEPS[d.han], fu: FU_STEPS[d.fu], winner: Number(r.winner), from: Number(r.from), dealer: st.kyoku % 4, honba: Number(st.honba) || 0, kyotaku: (Number(st.kyotaku) || 0) + riichiSeats(buildBoard()).length }); // この局の立直棒も和了者が受け取る
 }
 function dialHTML() {
   const d = dialState();
@@ -1067,6 +1096,7 @@ function outputHTML() {
 }
 
 function render() {
+  renderWaiting = false;
   afterCallCache = null;
   uiOptions = [];
   const MODES = [['river', '河'], ['meld', '副露'], ['hand', '手牌'], ['dora', 'ドラ'], ['ura', '裏ドラ'], ['result', '結果']];
@@ -1320,6 +1350,19 @@ const dialEnd = () => {
 };
 root.addEventListener('pointerup', dialEnd, { signal: listeners.signal });
 root.addEventListener('pointercancel', dialEnd, { signal: listeners.signal });
+
+const pressEnd = () => { pressing = false; clearTimeout(pressTimer); setTimeout(settle, 0); };
+root.addEventListener('pointerdown', () => { pressing = true; clearTimeout(pressTimer); }, { signal: listeners.signal });
+// 指を離してからクリックになるまでに間があるので、クリックが来ないときだけ時間で終わりにする。画面の外で離すこともあるので window で拾う
+window.addEventListener('pointerup', () => { if (pressing) { clearTimeout(pressTimer); pressTimer = setTimeout(pressEnd, 350); } }, { signal: listeners.signal });
+window.addEventListener('pointercancel', pressEnd, { signal: listeners.signal });
+root.addEventListener('focusout', () => setTimeout(settle, 0), { signal: listeners.signal });
+root.addEventListener('input', (ev) => { if (ev.target.dataset?.bind) typing = ev.target; }, { signal: listeners.signal });
+root.addEventListener('click', (ev) => {
+  pressEnd();
+  // ボタンを押しても入力欄から抜けない端末がある。先に抜けて、入力した値を確定する
+  if (!isField(ev.target)) activeField()?.blur();
+}, { capture: true, signal: listeners.signal });
 
 root.addEventListener('click', (ev) => {
   if (suppressClick) { suppressClick = false; ev.stopPropagation(); return; }
@@ -1779,13 +1822,11 @@ root.addEventListener('change', (ev) => {
   }
   const el = ev.target.closest('[data-bind]');
   if (!el) return;
-  const path = el.dataset.bind.split('.');
-  commit((st) => {
-    let o = st;
-    for (const k of path.slice(0, -1)) o = o[k];
-    const last = path.at(-1);
-    o[last] = el.type === 'number' || el.tagName === 'SELECT' ? Number(el.value) : el.value;
-  });
+  typing = null;
+  if (el.tagName !== 'SELECT') return commitField(el, true);
+  // 選ぶ欄は、選んだらすぐに表示を合わせる（キーボードで続けて選べるように、欄に戻す）
+  commitField(el, false);
+  root.querySelector(`[data-bind="${el.dataset.bind}"]`)?.focus({ preventScroll: true });
 }, { signal: listeners.signal });
 
 host.__paifuEditor = { options: () => uiOptions, state: () => state, invariants: () => invariantErrors(buildBoard()) }; // 自動テスト用
@@ -1793,7 +1834,9 @@ render();
 
 return {
   getData: () => toData(state),
-  setData(d) { state = fromData(d); history.length = 0; render(); },
+  /** 入力の途中の欄があれば、その値も局のデータに入れる（保存や画面を離れる前に呼ぶ） */
+  flush: flushTyping,
+  setData(d) { typing = null; state = fromData(d); history.length = 0; render(); },
   /** 局の見出しと結果の要約（一覧用） */
   summary: () => ({ label: roundLabel(state.setup), summary: resultSummary(state), kyoku: Number(state.setup.kyoku), honba: Number(state.setup.honba) }),
   /** 「天鳳形式で出力」を押した後で入力が変わっていなければ、その結果 */
@@ -1820,6 +1863,6 @@ return {
     return { data: toData(next), finished: nx.finished, ambiguous: nx.ambiguous, label: roundLabel(next.setup) };
   },
   flash,
-  destroy() { destroyed = true; listeners.abort(); root.innerHTML = ''; delete host.__paifuEditor; },
+  destroy() { destroyed = true; clearTimeout(pressTimer); listeners.abort(); root.innerHTML = ''; delete host.__paifuEditor; },
 };
 }

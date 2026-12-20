@@ -8,6 +8,7 @@ export type EditorData = {
 };
 export type EditorApi = {
   getData(): EditorData;
+  flush(): void;
   setData(d: EditorData): void;
   summary(): { label: string; summary: string; kyoku: number; honba: number };
   outputJson(): { json: unknown; randomizedSeats: number[] } | null;
