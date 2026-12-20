@@ -41,6 +41,14 @@ export async function createRound(gameId: string, editor: EditorData) {
   return data.id as string;
 }
 
+/** 半荘の中の、同じ局・本場の局（二重に作らないため。いくつもあれば最初に作ったもの） */
+export async function findRound(gameId: string, kyoku: number, honba: number) {
+  const { data, error } = await supabase.from('study_rounds').select('id, editor')
+    .eq('game_id', gameId).eq('kyoku', kyoku).eq('honba', honba).order('created_at').limit(1);
+  if (error) throw error;
+  return (data?.[0] ?? null) as { id: string; editor: EditorData } | null;
+}
+
 /** 局を1つの天鳳牌譜にまとめる（tenhou_json がある局だけ。局の順に log をつなぐ） */
 export function combineRounds(rounds: RoundListRow[], title: string) {
   const ok = [...rounds].sort(roundOrder).filter((r) => r.tenhou_json);

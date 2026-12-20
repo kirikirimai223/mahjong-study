@@ -2,14 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { mountEditor, type EditorApi, type EditorData } from '../editor/main';
 import { errorText, supabase } from '../lib/supabase';
-import { copyText, createRound, roundLabelOf, tenhouUrl, type RoundRow } from '../lib/data';
+import { copyText, createRound, findRound, roundLabelOf, tenhouUrl, type RoundRow } from '../lib/data';
+import { createSaver, type SaverState } from '../lib/roundSaver';
 import { Reviews } from './Reviews';
 import { EdgeGlow, type GlowMode } from '../components/EdgeGlow';
 import { SavePill } from '../components/SavePill';
 import { PhotoImport } from '../components/PhotoImport';
 
-type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 const AUTOSAVE_MS = 2500;
+type Built = ReturnType<EditorApi['buildJson']> | ReturnType<EditorApi['outputJson']>;
+/** 画面を離れたあとも続いている保存。同じ局を開き直すときは、終わるのを待ってから読み込む */
+const leaving = new Map<string, Promise<void>>();
+/** 画面を離れるときの保存に失敗した入力。同じ局を開き直したときに戻す */
+const unsaved = new Map<string, EditorData>();
 
 export function RoundPage() {
   const { id } = useParams();
@@ -20,7 +25,7 @@ export function RoundPage() {
   const [round, setRound] = useState<RoundRow | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [err, setErr] = useState('');
-  const [save, setSave] = useState<SaveState>('saved');
+  const [save, setSave] = useState<SaverState>('saved');
   const [busy, setBusy] = useState(false);
   const [liveLabel, setLiveLabel] = useState('');
   const [showReviews, setShowReviews] = useState(false);
@@ -35,13 +40,16 @@ export function RoundPage() {
   const [justSaved, setJustSaved] = useState(false);
   const savedTimer = useRef<number | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
-  const writing = useRef<Promise<void> | null>(null);
+  const saver = useRef<ReturnType<typeof createSaver<Built>> | null>(null);
+  const moving = useRef(false); // 「次の局へ」や「戻る」の処理中（二度押しを受け付けない）
 
   // 局を読み込む
   useEffect(() => {
     let cancelled = false;
     setRound(null); setErr(''); setLiveLabel('');
-    supabase.from('study_rounds').select('*').eq('id', id!).maybeSingle().then(async ({ data, error }) => {
+    (async () => {
+      await leaving.get(id!);
+      const { data, error } = await supabase.from('study_rounds').select('*').eq('id', id!).maybeSingle();
       if (cancelled) return;
       if (error) return setErr(errorText(error));
       if (!data) return setErr('この局は見つかりませんでした');
@@ -50,45 +58,49 @@ export function RoundPage() {
         const g = await supabase.from('study_games').select('session_id').eq('id', data.game_id).maybeSingle();
         if (!cancelled) setSessionId(g.data?.session_id ?? null);
       }
-    });
+    })();
     return () => { cancelled = true; };
   }, [id]);
 
-  /** 保存（withJson：天鳳形式も組んで保存する。自動保存では「出力」を押した結果だけ使う） */
+  /** 保存（withJson：天鳳形式も組んで保存する） */
   async function persist(withJson: boolean) {
-    const ed = api.current;
-    if (!ed || !id) return;
+    if (!saver.current) return;
     window.clearTimeout(timer.current);
-    if (writing.current) await writing.current; // 1つの局への書き込みは1つずつ
-    const s = ed.summary();
-    const built = withJson ? ed.buildJson() : ed.outputJson();
-    const row = {
-      editor: ed.getData(), kyoku: s.kyoku, honba: s.honba, label: s.label, summary: s.summary,
-      tenhou_json: built && 'json' in built && built.json ? built.json : null,
-      randomized_seats: built && 'json' in built && built.json ? built.randomizedSeats : [],
-    };
-    setSave('saving');
-    const p = (async () => {
-      const { error } = await supabase.from('study_rounds').update(row).eq('id', id);
-      if (error) { setSave('error'); throw error; }
-      setSave('saved');
-      // 保存できたら、ピルに少しだけ「保存しました」を出す
-      setJustSaved(true);
-      window.clearTimeout(savedTimer.current);
-      savedTimer.current = window.setTimeout(() => setJustSaved(false), 1400);
-    })();
-    writing.current = p.catch(() => {});
-    await p;
-    return built;
+    api.current?.flush();
+    window.clearTimeout(timer.current); // flush で入力が変わると、また自動保存の予約が入るため
+    return saver.current.save(withJson);
   }
 
   // エディタを載せる（局が変わったら作り直す）
   useEffect(() => {
     if (!round || !host.current) return;
+    const rid = round.id;
+    const kept = unsaved.get(rid);
+    unsaved.delete(rid);
+    let hasJson = !!round.tenhou_json; // 一度天鳳形式にした局は、直したあとの自動保存でも組み直す（消したままにしない）
+    const sv = createSaver<Built>(async (withJson) => {
+      const s = ed.summary();
+      const built = withJson || hasJson ? ed.buildJson() : ed.outputJson();
+      const json = built?.json ?? null;
+      const { error } = await supabase.from('study_rounds').update({
+        editor: ed.getData(), kyoku: s.kyoku, honba: s.honba, label: s.label, summary: s.summary,
+        tenhou_json: json, randomized_seats: json ? built?.randomizedSeats ?? [] : [],
+      }).eq('id', rid);
+      if (error) throw error;
+      if (json) hasJson = true;
+      return built;
+    }, (st) => {
+      setSave(st);
+      if (st !== 'saved') return;
+      // 保存できたら、ピルに少しだけ「保存しました」を出す
+      setJustSaved(true);
+      window.clearTimeout(savedTimer.current);
+      savedTimer.current = window.setTimeout(() => setJustSaved(false), 1400);
+    });
     const ed = mountEditor(host.current, {
-      initial: round.editor,
+      initial: kept ?? round.editor,
       onChange: () => {
-        setSave('dirty');
+        sv.touch();
         setDirtySince(performance.now());
         setJustSaved(false);
         setLiveLabel(api.current?.summary().label ?? '');
@@ -98,10 +110,29 @@ export function RoundPage() {
       onOutput: () => { persist(false).catch(() => {}); },
     });
     api.current = ed;
+    saver.current = sv;
+    setSave('saved');
     setEdReady((n) => n + 1);
     const msg = (loc.state as { flash?: string } | null)?.flash;
-    if (msg) ed.flash(msg);
-    return () => { window.clearTimeout(timer.current); ed.destroy(); api.current = null; };
+    if (kept) {
+      sv.touch();
+      persist(false).catch(() => {});
+      ed.flash('前に保存できなかった入力を戻しました');
+    } else if (msg) ed.flash(msg);
+    // アプリを閉じる・切り替えるとき（iPhone では閉じる前の確認が出ない）は、待たずに保存する
+    const hide = () => { ed.flush(); if (document.visibilityState === 'hidden' && sv.dirty()) persist(false).catch(() => {}); };
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      // 戻るスワイプや下のメニューなど、どの離れ方でも残りを保存する
+      ed.flush();
+      window.clearTimeout(timer.current);
+      if (sv.dirty()) {
+        const p = sv.save(false).then(() => {}, () => { unsaved.set(rid, ed.getData()); }).finally(() => { if (leaving.get(rid) === p) leaving.delete(rid); });
+        leaving.set(rid, p);
+      }
+      ed.destroy(); api.current = null; saver.current = null;
+    };
   }, [round]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** 保存できたら画面のふちを光らせて、少ししたら消す */
@@ -114,10 +145,24 @@ export function RoundPage() {
 
   // 保存していない変更があるときは、閉じる前に知らせる
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (save === 'dirty' || save === 'saving') e.preventDefault(); };
+    const warn = (e: BeforeUnloadEvent) => { if (saver.current?.dirty()) e.preventDefault(); };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [save]);
+  }, []);
+
+  /** 保存してから別の画面へ。保存できなければ、この画面に残る */
+  async function leave(to: string) {
+    if (moving.current) return;
+    moving.current = true;
+    try { await persist(false); nav(to); } catch (e) { api.current?.flash(`保存できなかったので、画面を移りませんでした：${errorText(e)}`); }
+    moving.current = false;
+  }
+  const onLeave = (to: string) => (e: React.MouseEvent) => {
+    api.current?.flush();
+    if (!saver.current?.dirty()) return;
+    e.preventDefault();
+    void leave(to);
+  };
 
   async function saveNow() {
     setBusy(true);
@@ -142,20 +187,32 @@ export function RoundPage() {
 
   async function goNext() {
     const ed = api.current;
-    if (!ed || !round?.game_id) return;
+    if (!ed || !round?.game_id || moving.current) return;
+    ed.flush();
     const nx = ed.nextData();
     if (nx.error || !nx.data) return ed.flash(nx.error ?? '次の局を作れませんでした');
+    moving.current = true;
     setBusy(true);
     window.clearTimeout(glowTimer.current);
     setGlow('warm');
     try {
       await persist(true);
-      if (nx.finished) { glowDone(); ed.flash('南四局が終わったので、半荘はここまでです'); setBusy(false); return; }
+      if (nx.finished) { glowDone(); ed.flash('南四局が終わったので、半荘はここまでです'); return; }
+      // 前の局に戻って押し直したときは、もう作ってある次の局を開く
+      const { kyoku, honba, kyotaku, scores } = nx.data.setup;
+      const made = await findRound(round.game_id, kyoku, honba);
+      if (made) {
+        const was = made.editor.setup;
+        const same = Number(was.kyotaku) === kyotaku && scores.every((p, i) => Number(was.scores[i]) === p);
+        glowDone();
+        nav(`/rounds/${made.id}`, { state: { flash: same ? `もう作ってある${nx.label}を開きました` : `もう作ってある${nx.label}を開きました。持ち点か供託が前の局の結果と違うので、確かめてください` } });
+        return;
+      }
       const rid = await createRound(round.game_id, nx.data as EditorData);
       glowDone();
       nav(`/rounds/${rid}`, { state: { flash: nx.ambiguous ? `${nx.label}を始めます（収支がすべて0なので親流れにしました。全員聴牌なら局を戻してください）` : `${nx.label}を始めます` } });
     } catch (e) { setGlow('off'); ed.flash(`次の局を作れませんでした：${errorText(e)}`); }
-    setBusy(false);
+    finally { moving.current = false; setBusy(false); }
   }
 
   /** 写真から作った局のデータをエディタに入れ、天鳳形式も組んで保存する */
@@ -164,7 +221,7 @@ export function RoundPage() {
     if (!ed) return;
     ed.setData(data);
     setShowPhoto(false);
-    setSave('dirty');
+    saver.current?.touch();
     if (pending) {
       setPhotoTodo(pending.length ? pending : null);
       await persist(false);
@@ -188,14 +245,14 @@ export function RoundPage() {
     <div className="round-page">
       <div className="roundbar">
         <div className="rb-top">
-          <Link to={back} className="rb-back" aria-label="戻る" onClick={(e) => { if (save !== 'saved') { e.preventDefault(); persist(false).then(() => nav(back), () => nav(back)); } }}>
+          <Link to={back} className="rb-back" aria-label="戻る" onClick={onLeave(back)}>
             <svg width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 1 1 7l6 6" /></svg>戻る
           </Link>
           <b className="rb-label">{label}</b>
           <SavePill state={save === 'saved' && justSaved ? 'done' : save} since={dirtySince} wait={AUTOSAVE_MS} />
         </div>
         <div className="rb-acts">
-        <Link to={`/rounds/${id}/review`} className="btnlink" onClick={(e) => { if (save !== 'saved') { e.preventDefault(); persist(false).then(() => nav(`/rounds/${id}/review`), () => nav(`/rounds/${id}/review`)); } }}>振り返り</Link>
+        <Link to={`/rounds/${id}/review`} className="btnlink" onClick={onLeave(`/rounds/${id}/review`)}>振り返り</Link>
         <button onClick={() => setShowPhoto((v) => !v)} className={showPhoto ? 'on' : ''} disabled={!round}>写真</button>
         <button onClick={() => setShowReviews((v) => !v)} className={`ai-glow${showReviews ? ' on' : ''}`} disabled={!round}>解析</button>
         <button onClick={saveNow} disabled={busy || !round}>保存</button>
