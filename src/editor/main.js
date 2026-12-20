@@ -196,6 +196,16 @@ function nextTurn(st, seat) {
   st.ui.callWindow = { from: seat, idx: st.seats[seat].river.length - 1 };
   st.ui.seat = (seat + 1) % 4;
 }
+/** 河と副露からたどった、次に打つ家。手番の順に並んでいない局や、結果まで入っている局なら null */
+function turnSeat() {
+  if (!state.ui.autoAdvance || state.result.kind !== 'none') return null;
+  const steps = replayTurns(buildBoard(), false);
+  const cuts = steps.filter((x) => x.kind === 'discard').length;
+  if (cuts !== state.seats.reduce((n, b) => n + b.river.length, 0)) return null;
+  const last = steps.at(-1);
+  if (!last) return dealer();
+  return last.kind === 'discard' ? (last.seat + 1) % 4 : last.seat;
+}
 /** 河だけ記録する家で、先にツモ牌を選ぶ入力か（手牌のある家は cutMode） */
 const drawFirst = (seat) => state.ui.otherDraw && expectsDraw(seat);
 
@@ -405,7 +415,7 @@ function focus(seat, mode, extra = {}) {
   state.ui.pick = null;
   state.ui.meldTarget = null;
   state.ui.meldPending = null;
-  Object.assign(state.ui, { turnBack: null, callSheet: false, moreRiver: false });
+  Object.assign(state.ui, { turnBack: null, callSheet: false, moreRiver: false, riichiNext: false }); // 立直の指定は、別の家に持ち越さない
   if (state.ui.pendingDraw && state.ui.pendingDraw.seat !== seat) state.ui.pendingDraw = null;
   if (mode !== 'river') state.ui.selected = null;
   Object.assign(state.ui, extra);
@@ -1204,6 +1214,8 @@ function outputHTML() {
 }
 
 function render() {
+  // 直していた牌の選択が外れた（副露の取り消しなど）ら、元の手番に戻す
+  if (state.ui.turnBack && !state.ui.selected) backToTurn();
   renderWaiting = false;
   afterCallCache = null;
   uiOptions = [];
@@ -1231,10 +1243,12 @@ function render() {
   const tabs = `<div class="tabs modes">${MODES.map(([k, v]) => `<button data-act="mode" data-v="${k}" class="${mode === k ? 'on' : ''}">${v}</button>`).join('')}</div>`;
   const padEl = root.getElementById('pad');
   const ctxTop = padEl.querySelector('.ctx')?.scrollTop ?? 0;
+  // 副露の牌を手牌から選ぶときは、パレットは使わない。しまって、相手の河を見えるようにする
+  const needPalette = mode !== 'meld' || !hasStartHand(state.ui.seat) || state.ui.extFrom != null || state.ui.riverInsert === 'kandraw' || state.ui.ankanNext;
   padEl.hidden = !pad;
   padEl.dataset.mode = state.ui.mode;
   padEl.innerHTML = !pad ? '' : `${mode === 'hand' || (mode === 'meld' && state.ui.meldPending?.back === undefined) ? seatTabsHTML() : ''}${mode === 'result' ? '' : contextHTML()}
-    ${bigHandHTML()}<div class="padtabs">${undo}${tabs}</div>${paletteHTML()}${callSheetHTML()}`;
+    ${bigHandHTML()}<div class="padtabs">${undo}${tabs}</div>${needPalette ? paletteHTML() : ''}${callSheetHTML()}`;
   const ctxEl = padEl.querySelector('.ctx');
   if (ctxEl) ctxEl.scrollTop = ctxTop;
   host.toggleAttribute('data-pad', pad);
@@ -1285,6 +1299,7 @@ function dropRiver(t, tsumogiri) {
       st.ui.flashAfter = `${name}：${tileName(t)}を${tsumogiri ? 'ツモ切り' : '手出し'}`;
     });
   }
+  state.ui.turnBack = null;
   // 河だけ記録する家：その家の河の最後に足す。ドラッグのときは家を動かさない（1人の河を続けて並べられるように）
   const advance = state.ui.autoAdvance && !dragOn();
   state.ui.pendingDraw = null; state.ui.riichiNext = false;
@@ -1591,7 +1606,7 @@ root.addEventListener('click', (ev) => {
     }
     case 'delhand': return commit((st) => { const sh = st.ui.selectedHand; handArrOf(st, sh.seat).splice(sh.idx, 1); st.ui.selectedHand = null; });
     case 'htarget': state.ui.handTarget = v; state.ui.selectedHand = null; return render();
-    case 'mode': return focus(state.ui.seat, v, { selected: v === 'river' ? state.ui.selected : null });
+    case 'mode': return focus((v === 'river' && state.ui.mode !== 'river' ? turnSeat() : null) ?? state.ui.seat, v, { selected: v === 'river' ? state.ui.selected : null });
     case 'nexttg': state.ui.nextFlag = v; return render();
     case 'otherdraw': state.ui.otherDraw = !state.ui.otherDraw; state.ui.pendingDraw = null; return render();
     case 'callsheet': state.ui.callSheet = !state.ui.callSheet; return render();
@@ -2022,6 +2037,7 @@ root.addEventListener('change', (ev) => {
 }, { signal: listeners.signal });
 
 host.__paifuEditor = { options: () => uiOptions, state: () => state, invariants: () => invariantErrors(buildBoard()) }; // 自動テスト用
+state.ui.seat = turnSeat() ?? state.ui.seat; // 途中まで入れた局は、続きの家から
 render();
 
 return {
@@ -2029,7 +2045,7 @@ return {
   /** 入力の途中の欄があれば、その値も局のデータに入れる（保存や画面を離れる前に呼ぶ） */
   flush: flushTyping,
   /** 局のデータを丸ごと入れ替える（写真の取り込み）。「戻す」で前の入力に戻せる */
-  setData(d) { flushTyping(); history.push(JSON.stringify(state)); future.length = 0; state = fromData(d); render(); },
+  setData(d) { flushTyping(); history.push(JSON.stringify(state)); future.length = 0; state = fromData(d); state.ui.seat = turnSeat() ?? state.ui.seat; render(); },
   /** 局の見出しと結果の要約（一覧用） */
   summary: () => ({ label: roundLabel(state.setup), summary: resultSummary(state), kyoku: Number(state.setup.kyoku), honba: Number(state.setup.honba) }),
   /** 「天鳳形式で出力」を押した後で入力が変わっていなければ、その結果 */
