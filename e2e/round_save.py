@@ -68,6 +68,12 @@ async def main():
         await again(); net['fail'] = True; await type_name('失敗'); await pg.click('.rb-back'); await pg.wait_for_selector('.flash:has-text("画面を移りませんでした")')
         out['stay_on_error'] = pg.url == url and await shown() == '失敗'
         net['fail'] = False; await pg.click('.rb-back'); await pg.wait_for_url('**/sessions/*'); out['leave_after_retry'] = name() == '失敗'
+        # 保存に失敗したあと、何も触らなくても、電波が戻ったら保存し直す
+        await again(); net['fail'] = True; await type_name('電波'); await pg.keyboard.press('Tab'); await pg.wait_for_selector('.pill.error')
+        net['fail'] = False; await pg.evaluate("() => window.dispatchEvent(new Event('online'))"); out['retry_online'] = await until(lambda: name() == '電波', 4)
+        # 電波の知らせが来なくても、時間をおいてやり直す
+        net['fail'] = True; await type_name('時間'); await pg.keyboard.press('Tab'); await pg.wait_for_selector('.pill.error')
+        net['fail'] = False; out['retry_later'] = await until(lambda: name() == '時間', 14)
         # 保存中に変えた分も残る
         await again(); net['delay'] = 1; await type_name('先'); await pg.click('.roundbar button:has-text("保存")'); await pg.wait_for_selector('.pill.saving')
         await type_name('後'); await pg.click('details.setup label >> nth=0', position={'x': 2, 'y': 2}); await pg.click('.rb-back'); await pg.wait_for_url('**/sessions/*'); out['edit_while_saving'] = name() == '後'

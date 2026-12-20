@@ -32,8 +32,16 @@ async def main():
         await pg.click('.photo-result button:has-text("ロン和了")')
         await pg.select_option('.photo-result label:has-text("和了した人") select', '2')
         await pg.select_option('.photo-result label:has-text("放銃した人") select', '3')
+        # 入れたときの保存が1回失敗する：理由が出て、何も触らなくても保存し直す
+        net = {'fail': True}
+        async def once(route):
+            if route.request.method == 'PATCH' and net.pop('fail', False): return await route.fulfill(status=500, json={'message': '試験の失敗'})
+            await route.fallback()
+        await ctx.route('**/rest/v1/study_rounds**', once)
         await pg.click('button:has-text("このまま入れて、鳴いた時期はエディタで直す")')
         await pg.wait_for_selector('.photo-import', state='detached')
+        await pg.wait_for_selector('.flash:has-text("まだ保存できていません")'); await pg.evaluate("() => window.dispatchEvent(new Event('online'))")
+        await pg.wait_for_selector('.pill.saved, .pill.done'); out['save_retried'] = any(s['melds'] for s in r['editor']['seats'])
         await pg.wait_for_selector('.photo-todo')
         todo = await pg.inner_text('.photo-todo')
         out['todo'] = '私' in todo and 'Cさん' in todo and todo.count('仮に') == 2

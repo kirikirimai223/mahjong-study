@@ -10,6 +10,7 @@ import { SavePill } from '../components/SavePill';
 import { PhotoImport } from '../components/PhotoImport';
 
 const AUTOSAVE_MS = 2500;
+const RETRY_MS = 10000; // 保存に失敗したあと、やり直すまでの時間
 type Built = ReturnType<EditorApi['buildJson']> | ReturnType<EditorApi['outputJson']>;
 /** 画面を離れたあとも続いている保存。同じ局を開き直すときは、終わるのを待ってから読み込む */
 const leaving = new Map<string, Promise<void>>();
@@ -77,6 +78,8 @@ export function RoundPage() {
     const rid = round.id;
     const kept = unsaved.get(rid);
     unsaved.delete(rid);
+    let failed = false; // 最後の保存に失敗した
+    let gone = false; // 画面を離れた
     let hasJson = !!round.tenhou_json; // 一度天鳳形式にした局は、直したあとの自動保存でも組み直す（消したままにしない）
     const sv = createSaver<Built>(async (withJson) => {
       const s = ed.summary();
@@ -91,12 +94,19 @@ export function RoundPage() {
       return built;
     }, (st) => {
       setSave(st);
+      failed = st === 'error';
+      if (failed && !gone) {
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(retry, RETRY_MS);
+      }
       if (st !== 'saved') return;
       // 保存できたら、ピルに少しだけ「保存しました」を出す
       setJustSaved(true);
       window.clearTimeout(savedTimer.current);
       savedTimer.current = window.setTimeout(() => setJustSaved(false), 1400);
     });
+    /** 保存に失敗したままなら、もう一度保存する（時間をおいたとき・電波が戻ったとき・画面に戻ったとき） */
+    const retry = () => { if (failed && !gone) persist(false).catch(() => {}); };
     const ed = mountEditor(host.current, {
       initial: kept ?? round.editor,
       onChange: () => {
@@ -120,10 +130,17 @@ export function RoundPage() {
       ed.flash('前に保存できなかった入力を戻しました');
     } else if (msg) ed.flash(msg);
     // アプリを閉じる・切り替えるとき（iPhone では閉じる前の確認が出ない）は、待たずに保存する
-    const hide = () => { ed.flush(); if (document.visibilityState === 'hidden' && sv.dirty()) persist(false).catch(() => {}); };
+    const hide = () => {
+      if (document.visibilityState !== 'hidden') return retry();
+      ed.flush();
+      if (sv.dirty()) persist(false).catch(() => {});
+    };
     document.addEventListener('visibilitychange', hide);
+    window.addEventListener('online', retry);
     return () => {
+      gone = true;
       document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('online', retry);
       // 戻るスワイプや下のメニューなど、どの離れ方でも残りを保存する
       ed.flush();
       window.clearTimeout(timer.current);
@@ -222,16 +239,18 @@ export function RoundPage() {
     ed.setData(data);
     setShowPhoto(false);
     saver.current?.touch();
+    const notSaved = (e: unknown) => ed.flash(`写真から入れましたが、まだ保存できていません：${errorText(e)}。この画面を開いていれば、自動でやり直します`);
     if (pending) {
       setPhotoTodo(pending.length ? pending : null);
-      await persist(false);
+      try { await persist(false); } catch (e) { return notSaved(e); }
       const hands = randomHands.length ? `。写っていない手牌（${randomHands.map((s) => data.names[s]).join('・')}）はランダムで補いました` : '';
       ed.flash(`写真のとおりに入れました${hands}${pending.length ? '。上の一覧を見て、鳴いた時期を直してください' : ''}`);
       glowDone();
       return;
     }
     setPhotoTodo(null);
-    const built = await persist(true);
+    let built: Built | undefined;
+    try { built = await persist(true); } catch (e) { return notSaved(e); }
     const ok = !!(built && 'json' in built && built.json);
     const hands = randomHands.length ? `。写っていない手牌（${randomHands.map((s) => data.names[s]).join('・')}）はランダムで補いました` : '';
     ed.flash(ok ? `写真から局を作りました${hands}。点数・収支は「結果」で入れてください` : `写真から局を作りました。天鳳形式はまだです（${(built as { error?: string } | null)?.error ?? '未入力'}）`);
