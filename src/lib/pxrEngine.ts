@@ -51,8 +51,25 @@ const ask = (w: Worker, m: PxrRequest) => new Promise<Exclude<PxrReply, { error:
   w.postMessage(m);
 });
 
-/** 同時に動かす数（端末のCPUの数から。メモリが足りなくならないよう4まで） */
-export const pxrWidth = (rounds: number, cores = navigator.hardwareConcurrency || 4) => Math.max(1, Math.min(4, cores - 1, rounds));
+/** iPhone・iPad か（iPad の Safari は Mac と名乗るので、指で触れる画面かも見る） */
+export const isIos = (ua: string, touch: number) => /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1);
+/** 同時に動かす数（端末のCPUの数から。メモリが足りなくならないよう4まで、iPhone・iPad は2まで） */
+export const pxrWidth = (rounds: number, cores = navigator.hardwareConcurrency || 4, ios = isIos(navigator.userAgent, navigator.maxTouchPoints)) =>
+  Math.max(1, Math.min(ios ? 2 : 4, cores - 1, rounds));
+
+/** 仕事を width 個で分ける。1つ目が準備できなければ失敗にし、2つ目からは準備できた分だけで続ける。使えた数を返す */
+export async function runPool<W>(width: number, boot: () => Promise<W>, work: (w: W) => Promise<void>): Promise<number> {
+  const first = await boot();
+  let used = 1;
+  const more = Array.from({ length: width - 1 }, async () => {
+    let w: W;
+    try { w = await boot(); } catch { return; }
+    used++;
+    await work(w);
+  });
+  await Promise.all([work(first), ...more]);
+  return used;
+}
 
 /** 半荘を解析して、1局終わるたびに保存する。読めない局があっても、ほかの局は続ける */
 export async function analyzePxr(rounds: PxrRound[], seat: number, names: string[], onProgress: (p: PxrProgress) => void) {
@@ -64,10 +81,17 @@ export async function analyzePxr(rounds: PxrRound[], seat: number, names: string
   const startedAt = performance.now();
   let next = 0;
   let done = 0;
-  const run = async () => {
+  const boot = async () => {
     const w = new Worker(new URL('./pxr.worker.ts', import.meta.url), { type: 'module' });
     workers.push(w);
-    await ask(w, { model });
+    try { await ask(w, { model }); } catch (e) {
+      w.terminate();
+      const m = e instanceof Error ? e.message : String(e);
+      throw /out of memory|failed to allocate/i.test(m) ? new Error('端末のメモリが足りず、pxrを動かせませんでした。アプリを一度閉じて開き直してから、もう一度お試しください', { cause: e }) : e;
+    }
+    return w;
+  };
+  const run = async (w: Worker) => {
     while (next < rounds.length) {
       const r = rounds[next++];
       try {
@@ -80,6 +104,7 @@ export async function analyzePxr(rounds: PxrRound[], seat: number, names: string
       onProgress({ stage: 'analyze', done: ++done, total: rounds.length });
     }
   };
-  try { await Promise.all(Array.from({ length: pxrWidth(rounds.length) }, run)); } finally { workers.forEach((w) => w.terminate()); }
-  return { done: rounds.length - failed.length, failed, workers: workers.length, ms: performance.now() - startedAt };
+  let used: number;
+  try { used = await runPool(pxrWidth(rounds.length), boot, run); } finally { workers.forEach((w) => w.terminate()); }
+  return { done: rounds.length - failed.length, failed, workers: used, ms: performance.now() - startedAt };
 }

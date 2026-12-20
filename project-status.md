@@ -70,7 +70,7 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 | # | 何を待っているか | いいださんが答えること | 元のスレッド | PR・issue | 関係するファイル |
 |---|---|---|---|---|---|
 | D | **Miai を iPhone で動かした結果** | 半荘の解析にかかった秒数と、お知らせに出た「WebGPU／WebAssembly」のどちらだったか。2026-12-20 に PC で測った目安（本物の半荘13局・Miai C・4つ同時、各1回）：Chrome の WebGPU 3分23秒、WebGPU を切った Chrome（WebAssembly）2分3秒、WebKit（WebAssembly）3分40秒。iPhone の実機は未計測。サイト（riichi.miai.moe）と比べるため、同じ半荘をサイトで今解析した URL があれば | MiaiやepsilonをJandemyで動かせるか調べる | PR #52・#53（マージ済み） | `src/lib/mikiri.ts`、`src/lib/miaiJob.ts`、`src/vendor/mikiri/` |
-| E | **pxr のモデルの置き場所と、iPhone での速さ** | 約24MBのモデルを Miai と同じ Vercel Blob に置いてよいか。設定するまで本番には pxr の欄が出ない。置いたら `VITE_PXR_MODEL_URL` を設定し、iPhone で半荘1つの秒数を見る（お知らせに出る）。PC の目安（1人分145判断・4つ同時）：Chromium 約7〜9秒、WebKit 約6秒 | T3 Code の会話（2026-12-20） | PR #76 | `src/lib/pxr.ts`、`src/lib/pxrEngine.ts`、`src/components/PxrRun.tsx`、`scripts/pxr/README.md` |
+| E | **pxr を iPhone で動かした結果** | お知らせに出る「〇つ同時で〇秒」。モデルは 2026-12-20 に Miai と同じ Vercel Blob の `pxr/` に置き、`VITE_PXR_MODEL_URL` を設定ずみ。最初の版は iPhone で「Out of memory」になった（onnxruntime が1つにつき最大4GBを予約し、それを4つ動かしていた）。予約を256MBまで、iPhone は同時に2つまでに直した。直った版の実機の結果待ち | T3 Code の会話（2026-12-20） | PR #76、`fix/pxr-iphone-memory` | `src/lib/pxrEngine.ts`、`src/lib/pxr.worker.ts`、`src/lib/wasmMemory.ts` |
 
 ### 2-2. 作業の途中のもの
 

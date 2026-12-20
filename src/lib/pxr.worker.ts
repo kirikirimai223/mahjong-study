@@ -4,12 +4,15 @@ import featuresUrl from '../vendor/pxr/pxrweb.wasm?url';
 import { loadFeatures, prepareRound, PxrModel, unpackModel } from './pxrModel';
 import type { PxrDecision, PxrOutput } from './pxr';
 import type { MjaiEvent } from './mikiri';
+import { cappedMemory } from './wasmMemory';
 
 export type PxrRequest = { model: ArrayBuffer } | { events: MjaiEvent[]; seat: number };
 export type PxrReply = { ready: true } | { decisions: PxrDecision[]; outputs: PxrOutput[] } | { error: string };
 
 // 1つの Worker は1つのスレッドで計算する（速くするのは Worker の数で）
 ort.env.wasm.numThreads = 1;
+// 半荘を解析して使うのは110MBほど（2026-12-20 に計測）。メモリは最初のモデルを読むときに作られるので、その前に上限を下げる
+WebAssembly.Memory = cappedMemory(WebAssembly.Memory, 256);
 let engine: { wasm: ArrayBuffer; features: Awaited<ReturnType<typeof loadFeatures>>; model: PxrModel } | null = null;
 const reply = (m: PxrReply) => postMessage(m);
 
