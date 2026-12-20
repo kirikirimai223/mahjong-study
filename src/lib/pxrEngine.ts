@@ -87,7 +87,7 @@ export async function analyzePxr(rounds: PxrRound[], seat: number, names: string
     try { await ask(w, { model }); } catch (e) {
       w.terminate();
       const m = e instanceof Error ? e.message : String(e);
-      throw /out of memory/i.test(m) ? new Error('端末のメモリが足りず、pxrを動かせませんでした。アプリを一度閉じて開き直してから、もう一度お試しください', { cause: e }) : e;
+      throw /out of memory|failed to allocate/i.test(m) ? new Error('端末のメモリが足りず、pxrを動かせませんでした。アプリを一度閉じて開き直してから、もう一度お試しください', { cause: e }) : e;
     }
     return w;
   };
