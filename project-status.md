@@ -54,7 +54,7 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 - 解析の見た目：振り返りは「表示：NAGA風」（保存値は今も `'list'`）と「表示：Miai風」を選べる。NAGA風は「iPhone のスクショ1枚に、得点ボード・卓・AI の行・スライダーが収まる」ことを一番大事にする。スクショ用の別モードは、いいださんが「面倒」と断った
 - 取り込み直しが要るもの：新しい項目（NAGA の見込み・他家の聴牌率、Miai の放銃率・和了率・槓の判断など）は、その機能より前に取り込んだ解析には無い。見たいときはいいださんに URL やファイルを取り込み直してもらう
 - Miai を jandemy の中で動かす（PR #52・#53）：エンジンは Mikiri（MIT）をブラウザで動かす。モデルの重み（約51MB）はリポジトリに入れず、Vercel Blob に置いて `VITE_MIAI_MODEL_URL` で読む（Supabase Storage は通信量の超過が心配なので使わない、といいださんが選んだ）。Miai のモデルのライセンス表示は `public/mikiri/MODEL-LICENSE.txt` と画面のクレジット
-- pxr（pxr-mahjong、南 慎太朗さん）を jandemy の中で動かす試作（2026-12-20）：Miai の置き換えではなく「2人目の意見」。出るのは推奨度と他家の聴牌率で、期待値と和了率は無い。重みは CC BY-NC 4.0（非営利だけ）。いいださんが「jandemy は今後有料にしない」と決めたので使う。有料にするなら外す
+- pxr（pxr-mahjong、南 慎太朗さん）を jandemy の中で動かす試作（2026-12-20）：Miai の置き換えではなく「2人目の意見」。出るのは推奨度と他家の聴牌率で、期待値と和了率は無い。重みは CC BY-NC 4.0（非営利だけ）。いいださんが「jandemy は今後有料にしない」と決めたので使う。有料にするなら外す。モデル（約24MB）は Miai と同じ Vercel Blob の `pxr/` に置き、`VITE_PXR_MODEL_URL` で読む（PR #76）。iPhone では最初「Out of memory」になったので、計算の部品1つのメモリの予約を256MBまで、iPhone・iPad は同時に2つまでにした（PR #78）。2026-12-20 にいいださんの iPhone で、10局・1人分が2つ同時で6.4秒（モデルのダウンロードは含まない）。作り方は `scripts/pxr/README.md`
 - epsilon は jandemy の中では動かさない（GPL の Java のため）。取り込みだけ（共有リンク・結果ファイル・Google ドライブ）
 
 ### 自動化
@@ -70,7 +70,6 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 | # | 何を待っているか | いいださんが答えること | 元のスレッド | PR・issue | 関係するファイル |
 |---|---|---|---|---|---|
 | D | **Miai を iPhone で動かした結果** | 半荘の解析にかかった秒数と、お知らせに出た「WebGPU／WebAssembly」のどちらだったか。2026-12-20 に PC で測った目安（本物の半荘13局・Miai C・4つ同時、各1回）：Chrome の WebGPU 3分23秒、WebGPU を切った Chrome（WebAssembly）2分3秒、WebKit（WebAssembly）3分40秒。iPhone の実機は未計測。サイト（riichi.miai.moe）と比べるため、同じ半荘をサイトで今解析した URL があれば | MiaiやepsilonをJandemyで動かせるか調べる | PR #52・#53（マージ済み） | `src/lib/mikiri.ts`、`src/lib/miaiJob.ts`、`src/vendor/mikiri/` |
-| E | **pxr を iPhone で動かした結果** | お知らせに出る「〇つ同時で〇秒」。モデルは 2026-12-20 に Miai と同じ Vercel Blob の `pxr/` に置き、`VITE_PXR_MODEL_URL` を設定ずみ。最初の版は iPhone で「Out of memory」になった（onnxruntime が1つにつき最大4GBを予約し、それを4つ動かしていた）。予約を256MBまで、iPhone は同時に2つまでに直した。直った版の実機の結果待ち | T3 Code の会話（2026-12-20） | PR #76、`fix/pxr-iphone-memory` | `src/lib/pxrEngine.ts`、`src/lib/pxr.worker.ts`、`src/lib/wasmMemory.ts` |
 
 ### 2-2. 作業の途中のもの
 
