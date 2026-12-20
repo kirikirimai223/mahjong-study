@@ -27,3 +27,6 @@ e2e/delete-called-result.json
 
 # Miai のモデルの重み（大きいのでリポジトリに入れない）
 public/mikiri/models/
+
+# pxr のモデルの重み（大きいのでリポジトリに入れない）
+public/pxr/models/

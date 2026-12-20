@@ -720,7 +720,7 @@ function OthersRisk({ ref, others, actor, names, hand }: { ref?: Ref<HTMLDivElem
           </div>
         );
       })}
-      <small className="quiet loss-note">聴牌率＝その家が聴牌している確率。右の牌は手牌のうち、その家への放銃の危険度（NAGAの見積もり）が高い順</small>
+      <small className="quiet loss-note">聴牌率＝その家が聴牌している確率。右の牌は手牌のうち、その家への放銃の危険度（{others[0]?.by ?? 'NAGA'}の見積もり）が高い順</small>
     </div>
   );
 }
