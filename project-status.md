@@ -53,7 +53,7 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 - `api/gokujan.ts`・`api/miai.ts` は本番で使っている。`api/miai.ts` の `?asset=` の部分は調査用だが、いいださんが「残しておく、消す提案もしない」と決めた（2026-12-08）
 - 解析の見た目：振り返りは「表示：NAGA風」（保存値は今も `'list'`）と「表示：Miai風」を選べる。NAGA風は「iPhone のスクショ1枚に、得点ボード・卓・AI の行・スライダーが収まる」ことを一番大事にする。スクショ用の別モードは、いいださんが「面倒」と断った
 - 取り込み直しが要るもの：新しい項目（NAGA の見込み・他家の聴牌率、Miai の放銃率・和了率・槓の判断など）は、その機能より前に取り込んだ解析には無い。見たいときはいいださんに URL やファイルを取り込み直してもらう
-- Miai を jandemy の中で動かす（PR #52・#53）：エンジンは Mikiri（MIT）をブラウザで動かす。モデルの重み（約51MB）はリポジトリに入れず、Vercel Blob に置いて `VITE_MIAI_MODEL_URL` で読む（Supabase Storage は通信量の超過が心配なので使わない、といいださんが選んだ）。Miai のモデルのライセンス表示は `public/mikiri/MODEL-LICENSE.txt` と画面のクレジット
+- Miai を jandemy の中で動かす（PR #52・#53）：エンジンは Mikiri（MIT）をブラウザで動かす。モデルの重み（約51MB）はリポジトリに入れず、Vercel Blob に置いて `VITE_MIAI_MODEL_URL` で読む（Supabase Storage は通信量の超過が心配なので使わない、といいださんが選んだ）。Miai のモデルのライセンス表示は `public/mikiri/MODEL-LICENSE.txt` と画面のクレジット。2026-12-20 に計算の部品を書き直して速くし、計算は WebAssembly だけにした（PR #84。差分は `scripts/mikiri/wasm-speed.patch`）。PC で半荘10局・1人分・Miai C・4つ同時の前→後は、Chromium 74.0秒→27.5秒、WebKit 109.1秒→27.5秒（各1回）。いちばんのおすすめは453回すべて同じで、推奨度の差は最大0.09ポイント。同じ日にいいださんの iPhone で、10局・1人分・Miai A・B・C の3モデルが3つ同時で56.0秒（書き直す前の iPhone の秒数は測っていない）
 - pxr（pxr-mahjong、南 慎太朗さん）を jandemy の中で動かす試作（2026-12-20）：Miai の置き換えではなく「2人目の意見」。出るのは推奨度と他家の聴牌率で、期待値と和了率は無い。重みは CC BY-NC 4.0（非営利だけ）。いいださんが「jandemy は今後有料にしない」と決めたので使う。有料にするなら外す。モデル（約24MB）は Miai と同じ Vercel Blob の `pxr/` に置き、`VITE_PXR_MODEL_URL` で読む（PR #76）。iPhone では最初「Out of memory」になったので、計算の部品1つのメモリの予約を256MBまで、iPhone・iPad は同時に2つまでにした（PR #78）。2026-12-20 にいいださんの iPhone で、10局・1人分が2つ同時で6.4秒（モデルのダウンロードは含まない）。作り方は `scripts/pxr/README.md`
 - epsilon は jandemy の中では動かさない（GPL の Java のため）。取り込みだけ（共有リンク・結果ファイル・Google ドライブ）
 
@@ -67,9 +67,7 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 
 ### 2-1. いいださんの答え・確認待ち
 
-| # | 何を待っているか | いいださんが答えること | 元のスレッド | PR・issue | 関係するファイル |
-|---|---|---|---|---|---|
-| D | **Miai を iPhone で動かした結果** | 半荘の解析にかかった秒数と、お知らせに出た「WebGPU／WebAssembly」のどちらだったか。2026-12-20 に PC で測った目安（本物の半荘13局・Miai C・4つ同時、各1回）：Chrome の WebGPU 3分23秒、WebGPU を切った Chrome（WebAssembly）2分3秒、WebKit（WebAssembly）3分40秒。iPhone の実機は未計測。同じ日に計算の部品を書き直し、計算は WebAssembly だけにした。別の半荘10局・Miai C・4つ同時で、書き直す前→後が Chromium 74.0秒→27.5秒、WebKit 109.1秒→27.5秒（各1回）。サイト（riichi.miai.moe）と比べるため、同じ半荘をサイトで今解析した URL があれば | MiaiやepsilonをJandemyで動かせるか調べる | PR #52・#53・#84（マージ済み） | `src/lib/mikiri.ts`、`src/lib/miaiJob.ts`、`src/vendor/mikiri/` |
+いまはありません（2026-12-20）。
 
 ### 2-2. 作業の途中のもの
 
@@ -193,4 +191,4 @@ claude.ai のリンクは、いいださんのアカウントで開けます（�
 
 ## いいださんに答えてほしいこと（まとめ）
 
-1. iPhone で Miai を動かしたときの秒数と WebGPU／WebAssembly のどちらだったか、サイトの解析 URL
+いまはありません（2026-12-20）。Miai のサイト（riichi.miai.moe）と答えを比べたくなったら、同じ半荘をサイトで解析した URL をもらう
