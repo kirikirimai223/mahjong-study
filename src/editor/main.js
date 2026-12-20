@@ -59,7 +59,7 @@ const initial = () => ({
   setup: { kyoku: 0, honba: 0, kyotaku: 0, scores: [25000, 25000, 25000, 25000], doraIndicators: [], uraIndicators: [] },
   seats: [emptySeat(), emptySeat(), emptySeat(), emptySeat()],
   result: { kind: 'none', winner: 0, from: 1, winTile: null, deltas: [0, 0, 0, 0], points: '', yaku: '', reason: '流局' },
-  ui: { withDraw: true, autoAdvance: true, callWindow: null, pendingDraw: null, handTarget: 'haipai', seat: 0, mode: 'river', nextFlag: 'auto', selected: null, selectedHand: null, selectedMeld: null, riverInsert: null, pendingOwn: [], ankanNext: false, output: null },
+  ui: { withDraw: true, otherDraw: false, autoAdvance: true, callWindow: null, pendingDraw: null, handTarget: 'haipai', seat: 0, mode: 'river', nextFlag: 'auto', selected: null, selectedHand: null, selectedMeld: null, riverInsert: null, pendingOwn: [], ankanNext: false, output: null },
 });
 let state = fromData(opts.initial);
 function migrate(st) {
@@ -107,6 +107,7 @@ function commit(fn, later = false) {
   afterEdit(state, before);
   if (import.meta.env?.DEV) { const e = invariantErrors(buildBoard()); if (e.length) console.error('[editor invariant]', e.join(' / ')); }
   state.ui.output = null;
+  state.ui.callSheet = false;
   if (!state.ui.keepClean) state.ui.dirty = true;
   delete state.ui.keepClean;
   const msg = state.ui.flashAfter;
@@ -183,8 +184,25 @@ function fillFinalHand(t) {
   });
 }
 
+/** 河の牌を直し終えたら、直す前の手番（と選んであったツモ牌）に戻る */
+function backToTurn(ui = state.ui) {
+  const tb = ui.turnBack;
+  Object.assign(ui, { selected: null, riverInsert: null, riverMove: null, moreRiver: false, turnBack: null });
+  if (tb) { ui.seat = tb.seat; ui.pendingDraw = tb.pendingDraw; }
+}
+/** 河に1枚置いたあと：鳴きを受け付けて、次の家へ進む */
+function nextTurn(st, seat) {
+  st.ui.selected = null;
+  st.ui.callWindow = { from: seat, idx: st.seats[seat].river.length - 1 };
+  st.ui.seat = (seat + 1) % 4;
+}
+/** 河だけ記録する家で、先にツモ牌を選ぶ入力か（手牌のある家は cutMode） */
+const drawFirst = (seat) => state.ui.otherDraw && expectsDraw(seat);
+
 function tapPalette(t) {
   if (state.ui.fillFinal != null) return fillFinalHand(t);
+  // 河の牌を直していた途中でも、差し替えなどでなければ、元の手番の続きとして置く
+  if (state.ui.mode === 'river' && state.ui.turnBack && !state.ui.riverInsert) backToTurn();
   const c = usedCounts();
   if (paletteRemaining(t) <= 0) return flash(`${tileName(t)}はもう残っていません`);
   const { seat, mode } = state.ui;
@@ -240,18 +258,21 @@ function tapPalette(t) {
         return;
       }
       st.ui.callWindow = null;
-      // 「ツモも入れる」：1回目のタップはツモ牌、2回目が捨て牌（同じ牌ならツモ切り）
-      if (st.ui.withDraw && !st.ui.pendingDraw && expectsDraw(seat)) {
+      // ふつうは1回のタップで捨て牌。「手牌のない家もツモを入れる」なら、1回目がツモ牌、2回目が捨て牌
+      if (!st.ui.pendingDraw && drawFirst(seat)) {
         st.ui.pendingDraw = { seat, tile: t };
         return;
       }
       const pd = st.ui.pendingDraw && st.ui.pendingDraw.seat === seat ? st.ui.pendingDraw.tile : undefined;
-      const flag = afterRiichi ? true : pd !== undefined ? undefined : (st.ui.nextFlag === 'tsumogiri' ? true : st.ui.nextFlag === 'tedashi' ? false : undefined);
+      // 鳴いた直後はツモがないので手出し
+      const flag = afterRiichi ? true : pd !== undefined ? undefined : !expectsDraw(seat) ? false : (st.ui.nextFlag === 'tsumogiri' ? true : st.ui.nextFlag === 'tedashi' ? false : undefined);
       const rt = { tile: t, tsumogiri: flag };
       if (pd !== undefined) rt.draw = pd;
+      if (st.ui.riichiNext && !afterRiichi) rt.riichi = true;
       b.river.push(rt);
-      st.ui.pendingDraw = null;
-      st.ui.selected = { seat, idx: b.river.length - 1 };
+      st.ui.pendingDraw = null; st.ui.riichiNext = false;
+      if (st.ui.autoAdvance) nextTurn(st, seat);
+      else st.ui.selected = { seat, idx: b.river.length - 1 };
     } else if (mode === 'hand') {
       const key = editsFinal(seat) ? 'hand' : 'haipai';
       const arr = b[key] ?? [];
@@ -384,6 +405,7 @@ function focus(seat, mode, extra = {}) {
   state.ui.pick = null;
   state.ui.meldTarget = null;
   state.ui.meldPending = null;
+  Object.assign(state.ui, { turnBack: null, callSheet: false, moreRiver: false });
   if (state.ui.pendingDraw && state.ui.pendingDraw.seat !== seat) state.ui.pendingDraw = null;
   if (mode !== 'river') state.ui.selected = null;
   Object.assign(state.ui, extra);
@@ -505,16 +527,7 @@ function resultSummary(st) {
 const WIND = ['東', '南', '西', '北'];
 const SEAT_ROT = [0, -90, 180, 90]; // 自家・下家・対面・上家の向き（卓の中心まわり）
 const windOf = (s) => WIND[(s - dealer() + 4) % 4];
-let tableAngle = 0; // 入力中の家が手前に来るように卓を回す（前回からの最短回転）
-
-function targetAngle() {
-  return -SEAT_ROT[rel(state.ui.seat)];
-}
-function updateAngle() {
-  const target = targetAngle();
-  let delta = ((target - tableAngle) % 360 + 540) % 360 - 180;
-  tableAngle += delta;
-}
+// 卓は回さない（いつも自分が手前）。1打ごとに次の家へ進むので、回すと目で追えない。入力中の家の手牌は操作欄に大きく出す
 
 function issuesFor(seat, area) {
   return currentIssues.filter((i) => i.seat === seat && (!area || i.area === area));
@@ -562,7 +575,7 @@ function riverRows(s) {
   const n = b.river.length;
   if (bad.has(n)) cells.push(`<span class="tile ghost bad" data-act="zone" data-zone="river" data-seat="${s}"><span class="face">?</span></span>`);
   else if (state.ui.seat === s && state.ui.mode === 'river') {
-    const label = !state.ui.withDraw ? '＋' : state.ui.pendingDraw && state.ui.pendingDraw.seat === s ? '打' : expectsDraw(s) ? 'ツモ' : '打';
+    const label = !(state.ui.pendingDraw && state.ui.pendingDraw.seat === s) && (cutMode(s) ? expectsDraw(s) : drawFirst(s)) ? 'ツモ' : '打';
     cells.push(`<span class="tile ghost ${label.length > 1 ? 'small' : ''}"><span class="face">${label}</span></span>`);
   }
   if (cells.length === 0) return `<div class="rrow"><span class="placeholder">河</span></div>`;
@@ -605,15 +618,111 @@ function callPanelHTML() {
     return `<div class="callbox"><div class="seg"><small>${state.names[cw.from]}の加槓 ${tileHTML(cw.kakan, 'mini')} を槍槓するなら：</small></div><div class="seg">${rows.join('')}</div>
       <div class="seg"><small>なければ、パレットで嶺上牌を選ぶ</small></div></div>`;
   }
-  const r = state.seats[cw.from].river[cw.idx];
-  if (!r || r.calledBy !== undefined) return '';
-  const others = [1, 2, 3].map((k) => (cw.from + k) % 4);
-  const rons = others.map((y) => {
-    uiOptions.push({ kind: 'ron', seat: y });
-    return `<button data-act="call" data-v="${uiOptions.length - 1}" class="ron">${state.names[y]}がロン</button>`;
+  return '';
+}
+
+/** 切った直後の牌を、席 y が鳴ける形。手牌のある家は今の手牌から、ない家は残っている牌から作る */
+function quickCalls(y) {
+  const cw = state.ui.callWindow;
+  const t = state.seats[cw.from].river[cw.idx].tile;
+  let pool;
+  if (hasStartHand(y)) pool = currentHand(y).tiles;
+  else {
+    const c = usedCounts();
+    pool = PALETTE.flat().filter((x) => suitOf(x) === suitOf(t)).flatMap((x) => Array(Math.max(0, Math.min(3, remaining(x, c)))).fill(x));
+  }
+  return callOptions(pool, t, y, cw.from).map((o) => ({ ...o, seat: y, from: cw.from, idx: cw.idx }));
+}
+const optionButton = (o, label) => { uiOptions.push(o); return `<button data-act="quickcall" data-v="${uiOptions.length - 1}">${label}</button>`; };
+const CALL_NAME = { chi: 'チー', pon: 'ポン', daiminkan: 'カン' };
+/** 切った直後の牌（まだ誰にも鳴かれていないもの） */
+function lastCut() {
+  const cw = state.ui.callWindow;
+  const r = cw && cw.kakan === undefined ? state.seats[cw.from].river[cw.idx] : null;
+  return r && r.calledBy === undefined ? r : null;
+}
+/** 操作欄の上の段：いま切った牌。ツモ切りの印と、鳴き・ロン */
+function lastCutHTML() {
+  const r = lastCut();
+  if (!r) return callPanelHTML() || '<div class="prw"><small class="tx">河の牌を押すと、直す・消すができます</small></div>';
+  const { from, idx } = state.ui.callWindow;
+  const mine = from === state.me || !hasStartHand(state.me) ? [] : quickCalls(state.me);
+  const quick = ['chi', 'pon', 'daiminkan'].map((k) => {
+    const list = mine.filter((o) => o.kind === k);
+    return list.length === 1 ? optionButton(list[0], CALL_NAME[k]) : list.length ? `<button data-act="callsheet">${CALL_NAME[k]}</button>` : '';
   }).join('');
-  return `<div class="callbox"><div class="seg"><small>${state.names[cw.from]}の ${tileHTML(r.tile, 'mini')}：</small>${rons}</div>
-    <div class="seg"><small>鳴くなら「副露」、なければ次の家のツモをパレットで選ぶ</small></div></div>`;
+  // 鳴いた直後の打牌と、ツモ牌を入れてある打牌には、ツモ切りの印を出さない
+  const tg = r.draw === undefined && !afterCallDiscards(true)[from].has(idx);
+  return `<div class="prw">${tileHTML(r.tile, 'mini')}<span class="tx"><small>いま切った牌</small>${state.names[from]}</span>
+    ${tg ? `<button data-act="lasttg" class="${r.tsumogiri === true ? 'on' : ''}">ツモ切り</button>` : ''}${quick}
+    <button data-act="callsheet">${quick ? 'ほかの家' : '鳴き・ロン'}</button></div>`;
+}
+/** どの家がどう鳴いたか・ロンしたかを選ぶ欄 */
+function callSheetHTML() {
+  const r = state.ui.callSheet && state.ui.mode === 'river' ? lastCut() : null;
+  if (!r) return '';
+  const { from } = state.ui.callWindow;
+  const rows = [1, 2, 3].map((k) => (from + k) % 4).map((y) => {
+    uiOptions.push({ kind: 'ron', seat: y });
+    const ron = `<button data-act="call" data-v="${uiOptions.length - 1}" class="ron">ロン</button>`;
+    const opts = quickCalls(y);
+    const btns = opts.map((o) => {
+      const plain = opts.filter((x) => x.kind === o.kind).length === 1 && o.kind !== 'chi';
+      return optionButton(o, `${CALL_NAME[o.kind]}${plain ? '' : ` ${o.own.map((t) => tileHTML(t, 'mini')).join('')}`}`);
+    }).join('');
+    return `<div class="cs"><b>${state.names[y]}</b><div>${ron}${btns}</div></div>`;
+  }).join('');
+  return `<div class="sheet"><div class="prw">${tileHTML(r.tile, 'mini')}<b class="tx">${state.names[from]}の牌を鳴いた・ロンした家</b><button data-act="callsheet">閉じる</button></div>${rows}</div>`;
+}
+/** 操作欄の下の段：これからすること */
+function turnHTML(seat) {
+  const pending = state.ui.pendingDraw && state.ui.pendingDraw.seat === seat ? state.ui.pendingDraw.tile : null;
+  const cutting = cutMode(seat);
+  const row = (text, btns = '') => `<div class="prw"><span class="tx"><b>${state.names[seat]}の番</b><small>${text}</small></span>${btns}</div>`;
+  const riichi = state.seats[seat].river.some((r) => r.riichi) ? '' : `<button data-act="riichinext" class="${state.ui.riichiNext ? 'on' : ''}">立直</button>`;
+  if (cutting && pending) {
+    const kans = kanOptions([...currentHand(seat).tiles, pending], state.seats[seat].melds);
+    if (kans.length === 1) uiOptions.push(kans[0]);
+    const kan = kans.length === 1 ? `<button data-act="kan" data-v="${uiOptions.length - 1}">カン</button>` : kans.length ? '<button data-act="mode" data-v="meld">カン</button>' : '';
+    return row('切る牌を手牌から押す', `${riichi}${kan}<button data-act="tsumoagari">和了</button><button data-act="canceldraw">取消</button><button data-act="tsumokiri" class="primary">ツモ切り</button>`);
+  }
+  if (cutting) return expectsDraw(seat) ? row('ツモった牌を下から選ぶ') : row('切る牌を手牌から押す', riichi);
+  if (pending) return row('捨てた牌を下から選ぶ', `${riichi}<button data-act="canceldraw">取消</button><button data-act="tgdraw" class="primary">ツモ切り</button>`);
+  return drawFirst(seat) ? row('ツモった牌を下から選ぶ') : row('捨てた牌を下から1回押す', riichi);
+}
+/** 河の牌を選んでいるときの操作欄：その牌を直す */
+function riverEditHTML(r, sel) {
+  const ins = state.ui.riverInsert;
+  const mv = state.ui.riverMove?.kind;
+  const tg = (v, now, label) => `<button data-act="settg" data-v="${v}" class="${now ? 'on' : ''}">${label}</button>`;
+  const hint = ins === 'draw' ? 'この牌の前にツモった牌を、下から選ぶ' : ins === 'before' ? 'この前に入れる牌を、下から選ぶ' : ins ? '正しい牌を、下から選ぶ'
+    : mv === 'move' ? '置きたい巡目の牌を押す（間の牌は1つずつずれます）' : mv ? '入れ替える相手の牌を押す' : '';
+  const by = r.calledBy;
+  const meld = by === undefined ? null : state.seats[by].melds.find((x) => x.from === sel.seat && x.riverIndex === sel.idx);
+  return `<div class="prw">${tileHTML(r.tile, 'mini')}<span class="tx">${state.names[sel.seat]}<small>${sel.idx + 1}打目</small></span>
+      ${tg('0', r.tsumogiri === false, '手出し')}${tg('1', r.tsumogiri === true, 'ツモ切り')}${tg('u', r.tsumogiri === undefined, '不明')}</div>
+    <div class="prw"><button data-act="riichi" class="${r.riichi ? 'on' : ''}">立直</button><button data-act="rinsert" data-v="replace" class="${ins === 'replace' ? 'on' : ''}">差し替え</button>
+      <button data-act="delriver">削除</button><button data-act="moreriver" class="${state.ui.moreRiver ? 'on' : ''}" aria-expanded="${!!state.ui.moreRiver}">ほか</button><span class="tx"></span><button data-act="closesel">閉じる</button></div>
+    ${state.ui.moreRiver ? `<div class="prw wrap"><small>この手番のツモ：${r.draw !== undefined ? '' : '未入力'}</small>${r.draw !== undefined ? tileHTML(r.draw, 'mini') : ''}
+      <button data-act="rinsert" data-v="draw" class="${ins === 'draw' ? 'on' : ''}">${r.draw !== undefined ? 'ツモを変える' : 'ツモを入れる'}</button>${r.draw !== undefined ? '<button data-act="deldraw">ツモを消す</button>' : ''}
+      <button data-act="rinsert" data-v="before" class="${ins === 'before' ? 'on' : ''}">この前に1枚入れる</button>
+      <button data-act="rmove" data-v="move" class="${mv === 'move' ? 'on' : ''}">別の巡目へ動かす</button><button data-act="rmove" data-v="swap" class="${mv === 'swap' ? 'on' : ''}">別の牌と入れ替える</button></div>` : ''}
+    ${by !== undefined ? `<div class="prw"><small class="tx">${state.names[by]}が${meld ? KIND_NAME[meld.kind] : '鳴'}した牌</small><button data-act="unmeld">この副露を取り消す</button></div>` : ''}
+    ${hint ? `<p class="padhint">${hint}</p>` : ''}`;
+}
+/** 操作欄に大きく出す手牌：入力中の家。手牌のない家の番なら、自分の手牌を見せるだけ */
+function bigHandHTML() {
+  const { seat, mode } = state.ui;
+  const has = (s) => (state.seats[s].haipai ?? []).length + state.seats[s].hand.length + state.seats[s].melds.length > 0;
+  const s = mode === 'win' ? Number(state.result.winner) : mode === 'dora' || mode === 'ura' || (mode === 'river' && !has(seat)) ? state.me : seat;
+  if (!has(s) && mode !== 'hand' && mode !== 'meld') return `<div class="bighand"><button data-act="handme">${state.names[state.me]}の手牌を入れる（13枚）</button></div>`;
+  const b = state.seats[s];
+  const shown = shownHand(s);
+  // 1枚の幅は、並ぶ枚数（副露は横向きの牌の分だけ広い）から決める
+  const melds = mode === 'hand' && shown.kind === 'haipai' ? 0 : b.melds.filter((m) => m.kind !== 'kakan').length;
+  const n = Math.max(14.6, shown.tiles.length + (shown.unknown ?? 0) + 2 + melds * 3.9 + (state.ui.meldPending ? 4 : 0));
+  const live = mode === 'win' || (s === seat && mode !== 'dora' && mode !== 'ura');
+  return `<div class="bighand ${live ? '' : 'off'}" style="--n:${n.toFixed(1)}">${handRow(s)}</div>`;
 }
 
 /**
@@ -651,7 +760,7 @@ function meldPanelHTML(seat) {
       ${step('①', true, `鳴く牌：${state.names[mp.from]}の ${tileHTML(state.seats[mp.from].river[mp.idx].tile, 'mini')}`)}
       ${step('②', true, `${KIND_NAME[mp.kind]}：${mp.own.map((t) => tileHTML(t, 'mini')).join('')}`)}
       ${step('③', false, '<b>切る牌を手牌からタップ</b>（鳴きと打牌を一緒に確定します）')}
-      <div class="seg"><button data-act="meldreset">やり直し</button><button data-act="mode" data-v="river">やめる</button></div></div>`;
+      <div class="seg">${mp.back === undefined ? '<button data-act="meldreset">やり直し</button><button data-act="mode" data-v="river">やめる</button>' : '<button data-act="quickcancel">鳴くのをやめる</button>'}</div></div>`;
   }
   return `<div class="ctx">
     ${step('①', !!target, target ? `鳴く牌：${state.names[tg.from]}の ${tileHTML(target.tile, 'mini')}（${tg.idx + 1}打目）` : '相手の河から鳴く牌をタップ（槓なら飛ばす）')}
@@ -859,7 +968,7 @@ function handRow(s) {
     ? `<span class="gap"></span>${tileHTML(state.ui.pendingDraw.tile, `drawn ${cutting ? 'cuttable' : ''} ${pick.includes('d') ? 'picked' : ''}`, cutting ? `data-act="${meldPick(s) ? 'mpick' : 'cut'}" data-seat="${s}" data-t="${state.ui.pendingDraw.tile}" data-drawn="1" data-key="d"` : '')}`
     : cutting && cutMode(s) && expectsDraw(s) ? '<span class="gap"></span><span class="tile ghost small"><span class="face">ツモ</span></span>' : '';
   if (pdTile) return `${hand}${empty}${pdTile}<span class="gap"></span>${melds}`;
-  if (shown.kind === 'haipai' && b.melds.length) return `${hand}${empty}<small class="meldnote">局の開始時の手牌（副露は表示しません）</small>`;
+  if (editing && shown.kind === 'haipai' && b.melds.length) return `${hand}${empty}<small class="meldnote">局の開始時の手牌（副露は表示しません）</small>`;
   if (shown.tiles.length === 0 && !empty && b.melds.length === 0) return `<span class="placeholder wide">${b.hand.length === 0 && (b.haipai ?? []).length === 0 ? '手牌' : ''}</span>`;
   return `${hand}${empty}<span class="gap"></span>${melds}`;
 }
@@ -871,7 +980,7 @@ function layerHTML(s) {
   const riverBad = issuesFor(s, 'river').length > 0;
   const meldBad = issuesFor(s, 'meld').length > 0;
   const riichi = state.seats[s].river.some((r) => r.riichi);
-  return `<div class="layer ${active ? 'active' : ''}" style="transform:rotate(${SEAT_ROT[rel(s)]}deg)">
+  return `<div class="layer ${active ? 'active' : ''} ${rel(s) % 2 ? '' : 'upright'}" style="transform:rotate(${SEAT_ROT[rel(s)]}deg)">
     <div class="zone river-zone ${riverBad ? 'bad' : ''} ${active && state.ui.mode === 'river' ? 'editing' : ''}" data-act="zone" data-zone="river" data-seat="${s}">${riverRows(s)}</div>
     <div class="zone hand-zone ${handBad || meldBad ? 'bad' : ''} ${active && (state.ui.mode === 'hand' || state.ui.mode === 'meld') ? 'editing' : ''}" data-act="zone" data-zone="hand" data-seat="${s}">${handRow(s)}</div>
     <div class="seatlabel ${handBad ? 'bad' : ''}" data-act="zone" data-zone="label" data-seat="${s}">
@@ -884,7 +993,7 @@ function layerHTML(s) {
 function centerHTML() {
   const st = state.setup;
   const editing = state.ui.mode === 'dora' || state.ui.mode === 'ura';
-  return `<div class="center ${editing ? 'editing' : ''}" data-act="center" style="transform:translate(-50%,-50%) rotate(${-tableAngle}deg)">
+  return `<div class="center ${editing ? 'editing' : ''}" data-act="center">
     <div class="kyoku">${KYOKU[st.kyoku]}</div>
     <div class="sub">${st.honba}本場 供託${st.kyotaku}</div>
     <div class="dora">${st.doraIndicators.map((t) => tileHTML(t, 'mini')).join('') || '<span class="tile mini ghost"><span class="face"></span></span><small>ドラ</small>'}</div>
@@ -894,6 +1003,27 @@ function centerHTML() {
 
 let currentIssues = [];
 let currentCounts = [];
+
+function seatTabsHTML() {
+  return `<div class="tabs seats">${[0, 1, 2, 3].map((s) => {
+    const bad = currentIssues.some((i) => i.seat === s && i.level !== 'warn');
+    return `<button data-act="pickseat" data-v="${s}" class="${state.ui.seat === s ? 'on' : ''} ${bad ? 'ng' : ''}">${windOf(s)} ${state.names[s]}<small>${REL_NAME[rel(s)]}</small></button>`;
+  }).join('')}</div>`;
+}
+/** あまり使わない操作。パレットの下に並べる */
+function moreHTML() {
+  const ui = state.ui;
+  const afterRiichi = state.seats[ui.seat].river.some((x) => x.riichi);
+  const sw = (act, on, label) => `<button data-act="${act}" class="${on ? 'on' : ''}" aria-pressed="${!!on}">${label}</button>`;
+  const tg = (v, on, label) => `<button data-act="nexttg" data-v="${v}" class="${on ? 'on' : ''}">${label}</button>`;
+  return `<section class="more"><b>くわしい操作</b>
+    ${ui.mode === 'river' ? `<p class="hint">パレットの牌は、上にはじくとツモ切り、下にはじくと手出しになります</p>${seatTabsHTML()}
+    <div class="seg"><small>押したときの記録：</small>${tg('auto', ui.nextFlag === 'auto' && !afterRiichi, '区別なし')}${tg('tedashi', ui.nextFlag === 'tedashi' && !afterRiichi, '手出し')}${tg('tsumogiri', ui.nextFlag === 'tsumogiri' || afterRiichi, 'ツモ切り')}</div>
+    <div class="seg">${sw('autoadv', ui.autoAdvance, '1打ごとに次の家へ進む')}${sw('withdraw', ui.withDraw, '手牌のある家はツモも入れる')}${sw('otherdraw', ui.otherDraw, '手牌のない家もツモを入れる')}${sw('dragmode', ui.dragMode, 'ドラッグで置く')}</div>
+    ${ui.dragMode ? '<p class="hint">パレットの牌を卓へ：右半分ならツモ切り、左半分なら手出し。家の手牌の欄に落とすと開始時の手牌に入ります</p>' : ''}` : ''}
+    <div class="tools"><select data-act="samplesel" aria-label="サンプル"><option value="">サンプル</option>${SAMPLES.map(([n], i) => `<option value="${i}">${n}</option>`).join('')}</select><button data-act="clear" class="hold" title="長押しで全消去"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">全消去</span></button></div>
+  </section>`;
+}
 
 function issuesHTML() {
   const errors = currentIssues.filter((i) => i.level !== 'warn');
@@ -957,47 +1087,7 @@ function contextHTML() {
   const b = state.seats[seat];
   if (mode === 'river') {
     const r = selected && state.seats[selected.seat].river[selected.idx];
-    const afterRiichi = b.river.some((x) => x.riichi);
-    const pending = state.ui.pendingDraw && state.ui.pendingDraw.seat === seat ? state.ui.pendingDraw.tile : null;
-    return `<div class="ctx">
-      ${cutMode(seat) ? '' : `      <div class="seg">次に置く牌：
-        <button data-act="nexttg" data-v="auto" class="${state.ui.nextFlag === 'auto' && !afterRiichi ? 'on' : ''}">自動</button>
-        <button data-act="nexttg" data-v="tedashi" class="${state.ui.nextFlag === 'tedashi' && !afterRiichi ? 'on' : ''}">手出し</button>
-        <button data-act="nexttg" data-v="tsumogiri" class="${state.ui.nextFlag === 'tsumogiri' || afterRiichi ? 'on' : ''}">ツモ切り</button>
-        ${afterRiichi ? '<small>立直後はツモ切り</small>' : ''}
-      </div>`}
-      ${callPanelHTML()}
-      <div class="seg"><button data-act="dragmode" class="${state.ui.dragMode ? 'on' : ''}">ドラッグで置く</button>${state.ui.dragMode ? '<small>大きいパレットの牌を卓へ：右半分ならツモ切り、左半分なら手出し。家の手牌の欄に落とすと開始時の手牌に入る</small>' : ''}</div>
-      <div class="seg"><button data-act="withdraw" class="${state.ui.withDraw ? 'on' : ''}">ツモも入れる</button>
-        <button data-act="autoadv" class="${state.ui.autoAdvance ? 'on' : ''}">手番どおりに進める</button>
-        ${cutMode(seat) ? '<button data-act="mode" data-v="meld" class="primary">副露</button>' : ''}
-        ${cutMode(seat) ? (pending
-          ? `ツモ ${tileHTML(pending, 'mini')} → <button data-act="tsumokiri" class="primary big">ツモ切り</button> か、<b>手牌から切る牌をタップ</b>
-             <button data-act="riichinext" class="${state.ui.riichiNext ? 'on' : ''}">立直して切る</button>
-             <button data-act="tsumoagari">このツモで和了</button><button data-act="canceldraw">取消</button>`
-          : expectsDraw(seat) ? '<small>パレットでツモ牌を選び、手牌から切る牌をタップ</small>'
-            : `<small>鳴いた直後なのでツモなし。手牌から切る牌をタップ</small> <button data-act="riichinext" class="${state.ui.riichiNext ? 'on' : ''}">立直して切る</button>`)
-        : state.ui.withDraw ? (pending
-          ? `ツモ ${tileHTML(pending, 'mini')} → 捨て牌を選ぶ <button data-act="tgdraw">ツモ切り</button><button data-act="canceldraw">取消</button>`
-          : expectsDraw(seat) ? '<small>パレットでツモ牌 → 捨て牌の順に選ぶ（同じ牌ならツモ切り）</small>' : '<small>鳴いた直後なのでツモなし。捨て牌を選ぶ</small>')
-          : '<small>オンにすると、毎巡のツモ牌を入れて手牌から切る入力になります</small>'}</div>
-      ${r ? `<div class="seg">選択中 ${tileHTML(r.tile, 'mini')}（${state.names[selected.seat]} ${selected.idx + 1}打目）
-        <button data-act="settg" data-v="0" class="${r.tsumogiri === false ? 'on' : ''}">手出し</button>
-        <button data-act="settg" data-v="1" class="${r.tsumogiri === true ? 'on' : ''}">ツモ切り</button>
-        <button data-act="settg" data-v="u" class="${r.tsumogiri === undefined ? 'on' : ''}">不明</button>
-        <button data-act="riichi" class="${r.riichi ? 'on' : ''}">立直（横）</button></div>
-        <div class="seg">この手番のツモ：${r.draw !== undefined ? tileHTML(r.draw, 'mini') : '<small>未入力</small>'}
-        <button data-act="rinsert" data-v="draw" class="${state.ui.riverInsert === 'draw' ? 'on' : ''}">${r.draw !== undefined ? 'ツモを変える' : 'ツモを入れる'}</button>
-        ${r.draw !== undefined ? '<button data-act="deldraw">ツモを消す</button>' : ''}</div>
-        <div class="seg"><button data-act="rinsert" data-v="replace" class="${state.ui.riverInsert === 'replace' ? 'on' : ''}">差し替え</button>
-        <button data-act="rinsert" data-v="before" class="${state.ui.riverInsert === 'before' ? 'on' : ''}">この前に1枚入れる</button>
-        <button data-act="delriver">削除</button>
-        ${state.ui.riverInsert ? `<small>パレットで牌を選ぶ</small>` : ''}</div>
-        <div class="seg"><button data-act="rmove" data-v="move" class="${state.ui.riverMove?.kind === 'move' ? 'on' : ''}">別の巡目へ動かす</button>
-        <button data-act="rmove" data-v="swap" class="${state.ui.riverMove?.kind === 'swap' ? 'on' : ''}">別の牌と入れ替える</button>
-        ${state.ui.riverMove ? `<small>${state.ui.riverMove.kind === 'move' ? '置きたい巡目の牌をタップ（その位置に入り、間の牌は1つずつずれます）' : '入れ替える相手の牌をタップ'}</small>` : ''}</div>
-        ${r.calledBy !== undefined ? (() => { const m = state.seats[r.calledBy].melds.find((x) => x.from === selected.seat && x.riverIndex === selected.idx); return `<div class="seg"><small>${state.names[r.calledBy]}が${m ? KIND_NAME[m.kind] : '鳴'}した牌</small><button data-act="unmeld">この副露を取り消す</button></div>`; })() : ''}` : cutMode(seat) ? '' : '<p class="hint">パレットで捨てた順に置きます。河の牌をタップすると、手出し/ツモ切り・立直・差し替え・挿入ができます</p>'}
-    </div>`;
+    return r ? riverEditHTML(r, selected) : `${lastCutHTML()}${turnHTML(seat)}`;
   }
   if (mode === 'hand') {
     const sh = state.ui.selectedHand;
@@ -1124,34 +1214,39 @@ function render() {
   const resultEntered = state.result.kind !== 'none';
   currentIssues = diagnose(board, state.names, { resultEntered });
   currentCounts = seatCounts(board);
-  updateAngle();
 
   const app = root.getElementById('app');
   if (!root.getElementById('table')) {
-    app.innerHTML = `<header id="hdr"></header><div id="setup"></div>
-      <div class="table-wrap"><div id="table"></div></div><div id="dock"></div>`;
+    app.innerHTML = `<div class="head"><div id="setup"></div><header id="hdr"></header></div>
+      <div class="table-wrap"><div id="table"></div></div><div id="pad"></div><div id="dock"></div>`;
   }
-  root.getElementById('hdr').innerHTML = `<h1>牌譜の入力</h1>
-    <div class="tools"><button data-act="undo" ${history.length ? '' : 'disabled'}>戻す</button><button data-act="redo" ${future.length ? '' : 'disabled'}>やり直す</button><select data-act="samplesel" aria-label="サンプル"><option value="">サンプル</option>${SAMPLES.map(([n], i) => `<option value="${i}">${n}</option>`).join('')}</select><button data-act="clear" class="hold" title="長押しで全消去"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">全消去</span></button></div>`;
+  // 牌を選ぶ入力のときは、操作欄・手牌・パレットを画面の下に置いたままにする（スクロールも、押す位置のずれもなくす）
+  const pad = mode !== 'result' || state.ui.mode === 'win';
+  const undo = `<button data-act="undo" ${history.length ? '' : 'disabled'}>戻す</button>`; // よく使うので、操作欄があればそちらに出す
+  root.getElementById('hdr').innerHTML = `<div class="tools">${pad ? '' : undo}<button data-act="redo" ${future.length ? '' : 'disabled'}>やり直す</button><button data-act="showmore">ほか</button></div>`;
   root.getElementById('setup').innerHTML = setupHTML();
   const table = root.getElementById('table');
-  table.style.transform = `rotate(${tableAngle}deg)`;
-  table.innerHTML = [0, 1, 2, 3].map(layerHTML).join('') + centerHTML();
-  const seatTab = (s) => {
-    const bad = currentIssues.some((i) => i.seat === s && i.level !== 'warn');
-    return `<button data-act="pickseat" data-v="${s}" class="${state.ui.seat === s ? 'on' : ''} ${bad ? 'ng' : ''}">${windOf(s)} ${state.names[s]}<small>${REL_NAME[rel(s)]}</small></button>`;
-  };
+  const errors = currentIssues.filter((i) => i.level !== 'warn').length;
+  table.innerHTML = [0, 1, 2, 3].map(layerHTML).join('') + centerHTML() + (errors ? `<button class="errchip" data-act="showissues">要確認 ${errors}件</button>` : '');
+  const tabs = `<div class="tabs modes">${MODES.map(([k, v]) => `<button data-act="mode" data-v="${k}" class="${mode === k ? 'on' : ''}">${v}</button>`).join('')}</div>`;
+  const padEl = root.getElementById('pad');
+  const ctxTop = padEl.querySelector('.ctx')?.scrollTop ?? 0;
+  padEl.hidden = !pad;
+  padEl.dataset.mode = state.ui.mode;
+  padEl.innerHTML = !pad ? '' : `${mode === 'hand' || (mode === 'meld' && state.ui.meldPending?.back === undefined) ? seatTabsHTML() : ''}${mode === 'result' ? '' : contextHTML()}
+    ${bigHandHTML()}<div class="padtabs">${undo}${tabs}</div>${paletteHTML()}${callSheetHTML()}`;
+  const ctxEl = padEl.querySelector('.ctx');
+  if (ctxEl) ctxEl.scrollTop = ctxTop;
+  host.toggleAttribute('data-pad', pad);
   root.getElementById('dock').innerHTML = `
-    <div class="tabs seats">${[0, 1, 2, 3].map(seatTab).join('')}</div>
-    <div class="tabs modes">${MODES.map(([k, v]) => `<button data-act="mode" data-v="${k}" class="${mode === k ? 'on' : ''}">${v}</button>`).join('')}</div>
-    ${mode === 'result' ? resultHTML() : contextHTML()}
-    ${(mode !== 'result' || state.ui.mode === 'win') ? paletteHTML() : ''}
+    ${pad ? '' : seatTabsHTML() + tabs}
+    ${mode === 'result' ? resultHTML() : ''}
     ${issuesHTML()}
     ${!resultEntered ? '<p class="hint gohint">結果（和了／流局）を入力すると出力できます。入力途中の河の枚数差はエラーにしません</p>' : ''}
     <button class="go" data-act="build" ${currentIssues.some((i) => i.level !== 'warn') || !resultEntered ? 'disabled' : ''}>天鳳形式で出力<small>未入力の配牌・ツモはランダムで補います</small></button>
     ${outputHTML()}
-    ${flashMsg ? `<div class="flash ${dragOn() ? 'top' : ''}">${flashMsg}</div>` : ''}`;
-  root.getElementById('dock').classList.toggle('bigpal', dragOn());
+    ${moreHTML()}
+    ${flashMsg ? `<div class="flash ${pad ? 'top' : ''}">${flashMsg}</div>` : ''}`;
   const det = root.querySelector('details.setup');
   if (det) det.addEventListener('toggle', () => { state.ui.setupOpen = det.open; });
 }
@@ -1165,13 +1260,13 @@ function dropRiver(t, tsumogiri) {
   const full = riverFullError(seat);
   if (full) return flash(full);
   const afterRiichi = b.river.some((r) => r.riichi);
-  if (afterRiichi && !tsumogiri) return flash('立直後は手出しできません。右半分へ落としてツモ切りにしてください');
+  if (afterRiichi && !tsumogiri) return flash('立直後は手出しできません。ツモ切りにしてください');
   const pd = state.ui.pendingDraw && state.ui.pendingDraw.seat === seat ? state.ui.pendingDraw.tile : undefined;
   const riichi = !!state.ui.riichiNext && !afterRiichi;
   const name = state.names[seat];
   if (cutMode(seat)) {
     // 開始時の手牌がある家：ツモ切りは「その牌をツモって切る」、手出しは「手牌からその牌を切る」
-    if (tsumogiri && !expectsDraw(seat)) return flash('鳴いた直後なのでツモはありません。手牌から切る牌を左半分へ落としてください');
+    if (tsumogiri && !expectsDraw(seat)) return flash('鳴いた直後なのでツモはありません。手牌から切る牌を押してください');
     if (!tsumogiri) {
       if (pd === undefined && expectsDraw(seat)) return flash('手出しの前に、パレットをタップしてツモ牌を選んでください');
       const inHand = shownHand(seat).tiles.some((x) => x === t) || pd === t;
@@ -1190,16 +1285,54 @@ function dropRiver(t, tsumogiri) {
       st.ui.flashAfter = `${name}：${tileName(t)}を${tsumogiri ? 'ツモ切り' : '手出し'}`;
     });
   }
-  // 河だけ記録する家：その家の河の最後に足す（家は動かさない）
+  // 河だけ記録する家：その家の河の最後に足す。ドラッグのときは家を動かさない（1人の河を続けて並べられるように）
+  const advance = state.ui.autoAdvance && !dragOn();
   state.ui.pendingDraw = null; state.ui.riichiNext = false;
   return commit((st) => {
     const rt = { tile: t, tsumogiri };
     if (st.ui.withDraw && tsumogiri) rt.draw = t; else if (pd !== undefined) rt.draw = pd;
     if (riichi) rt.riichi = true;
     st.seats[seat].river.push(rt);
-    st.ui.selected = { seat, idx: st.seats[seat].river.length - 1 }; st.ui.riverInsert = null; st.ui.callWindow = null;
+    st.ui.riverInsert = null; st.ui.callWindow = null;
+    if (advance) nextTurn(st, seat); else st.ui.selected = { seat, idx: st.seats[seat].river.length - 1 };
     st.ui.flashAfter = `${name}の${st.seats[seat].river.length}打目：${tileName(t)}を${tsumogiri ? 'ツモ切り' : '手出し'}`;
   });
+}
+/** パレットの牌を上にはじくとツモ切り、下にはじくと手出し */
+let flick = null; // { t, x0, y0 }
+const FLICK_PX = 18;
+root.addEventListener('pointerdown', (ev) => {
+  flick = null;
+  if (ev.button > 0 || dragOn() || state.ui.mode !== 'river' || state.ui.riverInsert || state.ui.fillFinal != null) return;
+  const pt = ev.target.closest?.('.palette .pt');
+  if (!pt || pt.disabled) return;
+  flick = { t: Number(pt.dataset.t), x0: ev.clientX, y0: ev.clientY };
+  try { pt.setPointerCapture(ev.pointerId); } catch { /* 取れない環境でも root で拾える */ }
+}, { signal: listeners.signal });
+root.addEventListener('pointerup', (ev) => {
+  if (!flick) return;
+  const { t, x0, y0 } = flick;
+  flick = null;
+  const dx = Math.abs(ev.clientX - x0), dy = ev.clientY - y0;
+  if (Math.max(dx, Math.abs(dy)) < FLICK_PX) return; // ふつうのタップ（click）
+  suppressClick = true; setTimeout(() => { suppressClick = false; }, 400);
+  if (dx > Math.abs(dy)) return; // 横にずれたときは何もしない
+  if (state.ui.turnBack) backToTurn();
+  dropRiver(t, dy < 0);
+  revealTable();
+}, { signal: listeners.signal });
+root.addEventListener('pointercancel', () => { flick = null; }, { signal: listeners.signal });
+/**
+ * 操作欄に卓が隠れていたら、見える所まで動かす。手前の家の手牌の段は隠れたままにする（操作欄に大きく出ているし、
+ * 余りを残しておけば操作欄の高さが変わっても画面の下から離れず、押す位置が動かない）
+ */
+function revealTable() {
+  const wrap = root.querySelector('.table-wrap');
+  const padEl = root.getElementById('pad');
+  if (destroyed || !wrap || state.ui.mode !== 'river' || state.ui.selected?.tapped) return;
+  const w = wrap.getBoundingClientRect();
+  const by = Math.min(w.bottom - w.height * 0.11 - padEl.getBoundingClientRect().top, w.top - parseFloat(getComputedStyle(wrap).scrollMarginTop));
+  if (by > 4) window.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 let drag = null;          // { t, x0, y0, active, ghost, zones }
 let suppressClick = false; // ドラッグの後に来る click で、タップの入力をしないように
@@ -1391,7 +1524,7 @@ root.addEventListener('click', (ev) => {
   const seat = Number(el.dataset.seat);
   const idx = Number(el.dataset.idx);
   switch (a) {
-    case 'pal': return tapPalette(Number(el.dataset.t));
+    case 'pal': tapPalette(Number(el.dataset.t)); return revealTable();
     case 'pickseat': return focus(Number(v), state.ui.mode === 'result' || state.ui.mode === 'win' || state.ui.mode === 'dora' || state.ui.mode === 'ura' ? 'river' : state.ui.mode);
     case 'tsumokiri': {
       // ツモ牌をそのまま切る（ツモ牌の小さな牌を狙ってタップしなくてよいように）
@@ -1460,6 +1593,26 @@ root.addEventListener('click', (ev) => {
     case 'htarget': state.ui.handTarget = v; state.ui.selectedHand = null; return render();
     case 'mode': return focus(state.ui.seat, v, { selected: v === 'river' ? state.ui.selected : null });
     case 'nexttg': state.ui.nextFlag = v; return render();
+    case 'otherdraw': state.ui.otherDraw = !state.ui.otherDraw; state.ui.pendingDraw = null; return render();
+    case 'callsheet': state.ui.callSheet = !state.ui.callSheet; return render();
+    case 'moreriver': state.ui.moreRiver = !state.ui.moreRiver; return render();
+    case 'closesel': backToTurn(); return render();
+    case 'handme': return focus(state.me, 'hand');
+    case 'showmore': return root.querySelector('.more')?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    case 'showissues': return root.querySelector('div.issues')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    case 'lasttg': return commit((st) => { const r = st.seats[st.ui.callWindow.from].river[st.ui.callWindow.idx]; r.tsumogiri = r.tsumogiri === true ? undefined : true; });
+    case 'quickcall': {
+      const o = uiOptions[Number(v)];
+      if (!o) return;
+      // 手牌のある家のチー・ポンは、続けて切る牌を手牌から選ぶ（鳴きと打牌を一緒に確定する）
+      if (o.kind !== 'daiminkan' && hasStartHand(o.seat)) return focus(o.seat, 'meld', { meldTarget: { from: o.from, idx: o.idx }, meldPending: { ...o, back: state.ui.seat } });
+      return commit((st) => {
+        addCall(st, o.seat, o.from, o.idx, o.kind, o.own);
+        Object.assign(st.ui, { callWindow: null, pendingDraw: null, riichiNext: false, pick: null, selected: null, turnBack: null, seat: o.seat, mode: 'river' });
+        st.ui.flashAfter = `${st.names[o.seat]}が${CALL_NAME[o.kind]}しました`;
+      });
+    }
+    case 'quickcancel': return focus(state.ui.meldPending?.back ?? state.ui.seat, 'river');
     case 'withdraw': state.ui.withDraw = !state.ui.withDraw; state.ui.pendingDraw = null; return render();
     case 'cut': {
       ev.stopPropagation();
@@ -1672,7 +1825,9 @@ root.addEventListener('click', (ev) => {
         st.ui.pendingDraw = null;
         const b = st.seats[pd.seat];
         b.river.push({ tile: pd.tile, draw: pd.tile, tsumogiri: true });
-        st.ui.selected = { seat: pd.seat, idx: b.river.length - 1 };
+        if (st.ui.riichiNext && !b.river.some((r) => r.riichi)) b.river.at(-1).riichi = true;
+        st.ui.riichiNext = false;
+        if (st.ui.autoAdvance) nextTurn(st, pd.seat); else st.ui.selected = { seat: pd.seat, idx: b.river.length - 1 };
       });
     }
     case 'deldraw': return commit((st) => { const s = st.ui.selected; delete st.seats[s.seat].river[s.idx].draw; });
@@ -1700,10 +1855,15 @@ root.addEventListener('click', (ev) => {
         return moveInRiver(rm.kind, seat, rm.idx, idx);
       }
       // 他家の河：視点を移してその牌を選ぶ。正面の河：選択の切り替え
-      if (state.ui.seat !== seat || state.ui.mode !== 'river') return focus(seat, 'river', { selected: { seat, idx, tapped: true } });
+      if (state.ui.seat !== seat || state.ui.mode !== 'river') {
+        // 手番の途中で別の家の河を直すときは、直し終わったら元の手番に戻る
+        const turnBack = state.ui.turnBack ?? (state.ui.mode === 'river' && state.ui.autoAdvance ? { seat: state.ui.seat, pendingDraw: state.ui.pendingDraw } : null);
+        return focus(seat, 'river', { selected: { seat, idx, tapped: true }, turnBack });
+      }
       const cur = state.ui.selected;
       // 選んである牌をもう一度タップしたら選択を外す（消すのは「削除」ボタンだけ。押し間違いで消えないように）
-      state.ui.selected = cur && cur.tapped && cur.seat === seat && cur.idx === idx ? null : { seat, idx, tapped: true };
+      if (cur && cur.tapped && cur.seat === seat && cur.idx === idx) backToTurn();
+      else state.ui.selected = { seat, idx, tapped: true };
       state.ui.riverInsert = null;
       return render();
     }
@@ -1721,6 +1881,8 @@ root.addEventListener('click', (ev) => {
       const melds = by === undefined ? 0 : st.seats[by].melds.length;
       const t = tileName(r.tile);
       deleteRiver(st, s, i);
+      // 最後の牌を消したら、その家の番から入れ直す。途中の牌なら元の手番に戻る
+      if (i < st.seats[s].river.length) backToTurn(st.ui); else st.ui.turnBack = null;
       if (by !== undefined && st.seats[by].melds.length < melds) st.ui.flashAfter = `${t}と、それを鳴いた${st.names[by]}の副露を消しました（「戻す」で元に戻せます）`;
     });
     case 'fix': {

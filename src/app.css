@@ -86,7 +86,9 @@ label.check input { width:auto; }
 .roundbar .status.saving i { background:var(--sub); animation:breathe 1s ease-in-out infinite; }
 .roundbar .status.dirty, .roundbar .status.saving { color:var(--sub); }
 .roundbar .status.error { color:var(--bad); } .roundbar .status.error i { background:var(--neg); box-shadow:none; }
-.rb-acts { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; }
+/* 牌を選ぶ入力のあいだは、上のバーを貼り付けない（卓の見える高さを広くする） */
+.round-page:has(> [data-pad]) .roundbar { position:static; }
+.rb-acts { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:6px; }
 .rb-acts > * { justify-content:center; padding:8px 4px !important; font-size:13px !important; border-radius:10px; text-align:center; white-space:nowrap; }
 .round-page > div:last-child { max-width:560px; margin:0 auto; padding:0 8px; }
 details.import { margin-top:16px; font-size:14px; }

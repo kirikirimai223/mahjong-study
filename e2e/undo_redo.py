@@ -36,7 +36,7 @@ async def main():
         await start(haipai); await pg.click('[data-act=canceldraw]'); await pg.click('[data-act=pal][data-t="41"]')
         async def kan(): await pg.click('[data-act=kan]')
         await pg.click('[data-act=mode][data-v="meld"]')
-        for k in await pg.eval_on_selector_all(f'[data-act=mpick][data-seat="{dealer}"][data-t="41"]', 'es => es.map((e) => e.dataset.key)'):
+        for k in await pg.eval_on_selector_all(f'#table [data-act=mpick][data-seat="{dealer}"][data-t="41"]', 'es => es.map((e) => e.dataset.key)'):
             await pg.dispatch_event(f'[data-act=mpick][data-seat="{dealer}"][data-key="{k}"]', 'click')
         ui, same, again = await back_and_forth(kan); out['kan'] = ui['pendingDraw'] == {'seat': dealer, 'tile': 41} and same and again
         # 丸ごと入れ替えても戻せる
@@ -44,7 +44,7 @@ async def main():
         await pg.click('[data-act=undo]'); out['replace'] = await data() == d0
         # 卓が回っている間は角がはみ出すので、止まるまで待って測る
         wide = '''() => { const r = document.getElementById('host').shadowRoot;
-          const bad = [...r.querySelectorAll('#hdr h1, .tools > *')].filter((e) => { const b = e.getBoundingClientRect(); return b.left < 0 || b.right > innerWidth || b.height >= 40; }).map((e) => e.dataset.act ?? e.tagName);
+          const bad = [...r.querySelectorAll('.head button, .head summary, #pad button:not(.pt), .tools > *')].filter((e) => { const b = e.getBoundingClientRect(); return b.left < 0 || b.right > innerWidth || b.height >= 40; }).map((e) => e.dataset.act ?? e.tagName);
           return document.documentElement.scrollWidth > innerWidth ? [...bad, `page ${document.documentElement.scrollWidth}`] : bad; }'''
         for _ in range(60):
             over = await pg.evaluate(wide)
