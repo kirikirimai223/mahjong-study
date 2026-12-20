@@ -108,6 +108,7 @@ export function RoundPage() {
         timer.current = window.setTimeout(() => { persist(false).catch(() => {}); }, AUTOSAVE_MS);
       },
       onOutput: () => { persist(false).catch(() => {}); },
+      json: round.tenhou_json,
     });
     api.current = ed;
     saver.current = sv;
