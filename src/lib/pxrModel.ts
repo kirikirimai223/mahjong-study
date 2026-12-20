@@ -21,7 +21,9 @@ export function prepareRound(x: Exports, events: MjaiEvent[], seat: number): Pxr
   const text = new TextEncoder().encode(JSON.stringify({ events, seat }));
   const p = x.pxr_alloc(text.length);
   new Uint8Array(x.memory.buffer, p, text.length).set(text);
-  const r = x.pxr_prepare(p, text.length);
+  let r: number;
+  // 途中で止まった部品は中のメモリが壊れているかもしれないので、解放もせず、使う側で作り直す（pxr.worker.ts）
+  try { r = x.pxr_prepare(p, text.length); } catch { throw new Error('牌譜を読めませんでした（計算の部品が止まりました）'); }
   x.pxr_free(p, text.length);
   const [ok, n] = new Uint32Array(x.memory.buffer.slice(r, r + 8));
   const buf = x.memory.buffer.slice(r + 8, r + 8 + n);

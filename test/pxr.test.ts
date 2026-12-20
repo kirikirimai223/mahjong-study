@@ -30,6 +30,12 @@ describe('pxr の解析', () => {
       expect(ds[0]?.fresh).toBe(true);
     });
   });
+  it('計算の部品が途中で止まったら、日本語で知らせ、止まった部品のメモリには触らない', () => {
+    let freed = 0;
+    const stopped = { memory: new WebAssembly.Memory({ initial: 4 }), pxr_alloc: () => 0, pxr_free: () => { freed++; }, pxr_prepare: () => { throw new WebAssembly.RuntimeError('unreachable'); } };
+    expect(() => prepareRound(stopped, [], SEAT)).toThrow('牌譜を読めませんでした');
+    expect(freed).toBe(0);
+  });
   it('選べる行動の番号は重ならず、確率の合計は1になる', () => {
     rounds.forEach((r, ki) => {
       const ds = prepareRound(x, roundEvents(r) as MjaiEvent[], SEAT);
