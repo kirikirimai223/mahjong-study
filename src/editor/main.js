@@ -2,7 +2,7 @@ import { parseTenhou, toTenhouJson, toTenhouUrl } from '../core/tenhou';
 import { nextRound, riichiSeats } from '../core/game';
 import tilesCss from './tiles.css?inline';
 import styleCss from './style.css?inline';
-import { BoardError, seededRandom, effectiveTsumogiri, logToBoard, reconstruct, replayTurns, sortTiles } from '../core/board';
+import { BoardError, seededRandom, effectiveTsumogiri, keepFilled, logToBoard, reconstruct, replayTurns, sortTiles } from '../core/board';
 import { kindOf, tileName } from '../core/types';
 import { agariScore, FU_STEPS, HAN_STEPS } from '../core/score';
 import { missingDrawTurns, diagnose, seatCounts, riverLimits } from '../core/diagnose';
@@ -18,6 +18,7 @@ const SAMPLES = [['南三局（チー・立直）', SAMPLE_URL], ['四槓子（�
 /**
  * 牌譜エディタを host の中（Shadow DOM）に作る。
  * opts.initial … 局のデータ（me/names/rule/setup/seats/result）。なければ空の局
+ * opts.json … この局の保存済みの天鳳JSON（ランダムで補った牌を引き継ぐため）
  * opts.onChange(data) … 入力が変わるたびに呼ぶ（保存はアプリ側）
  * 返り値の API で、今のデータ・天鳳JSON・次の局のデータを取り出せる
  */
@@ -439,10 +440,23 @@ function randomizedSeatsOf(board) {
   return [0, 1, 2, 3].filter((s) => key(a, s) !== key(b, s));
 }
 
+/** 最後に組んだ牌譜。補った牌を、次に組むときも使う */
+let lastLog = null;
+try { if (opts.json) lastLog = parseTenhou(JSON.stringify(opts.json)); } catch { /* 読めない形なら引き継がない */ }
+/** 牌譜を組む。前に補った牌はなるべく残す（fresh なら、すべて補い直す） */
+function compose(board, fresh = false) {
+  let log = null;
+  if (lastLog && !fresh) {
+    try { log = reconstruct(keepFilled(board, lastLog), {}, state.names); } catch { /* 引き継いで組めなければ補い直す */ }
+  }
+  lastLog = log ?? reconstruct(board, {}, state.names);
+  return lastLog;
+}
+
 function runReconstruct() {
   try {
     const board = buildBoard();
-    const log = reconstruct(board, {}, state.names);
+    const log = compose(board, !!state.ui.output?.ok); // 続けてもう一度押したときは、補い方を変える
     // 種を変えて2回組み、違いが出れば「未入力の所をランダムで補った」と分かる
     const randomizedSeats = randomizedSeatsOf(board);
     state.ui.output = { ok: true, url: toTenhouUrl(log), json: toTenhouJson(log), randomized: randomizedSeats.length > 0, randomizedSeats, haipai: log.seats.map((s) => s.haipai) };
@@ -1846,10 +1860,11 @@ return {
     const o = state.ui.output;
     if (o?.ok && o.json) return { json: o.json, randomizedSeats: o.randomizedSeats ?? [] };
     if (state.result.kind === 'none') return { error: '結果が未入力' };
-    if (currentIssues.some((i) => i.level !== 'warn')) return { error: '入力に矛盾がある' };
     try {
       const board = buildBoard();
-      return { json: toTenhouJson(reconstruct(board, {}, state.names)), randomizedSeats: randomizedSeatsOf(board) };
+      // 画面の描き直しを待っている間は currentIssues が古いので、ここで確かめ直す
+      if (diagnose(board, state.names).some((i) => i.level !== 'warn')) return { error: '入力に矛盾がある' };
+      return { json: toTenhouJson(compose(board)), randomizedSeats: randomizedSeatsOf(board) };
     } catch (e) { return { error: e.message }; }
   },
   /** 結果から次の局のデータ（点数・局・本場を引き継いだ空の局） */
