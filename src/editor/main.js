@@ -2,7 +2,7 @@ import { parseTenhou, toTenhouJson, toTenhouUrl } from '../core/tenhou';
 import { nextRound, riichiSeats } from '../core/game';
 import tilesCss from './tiles.css?inline';
 import styleCss from './style.css?inline';
-import { BoardError, seededRandom, effectiveTsumogiri, logToBoard, reconstruct, replayTurns, sortTiles } from '../core/board';
+import { BoardError, seededRandom, effectiveTsumogiri, keepFilled, logToBoard, reconstruct, replayTurns, sortTiles } from '../core/board';
 import { kindOf, tileName } from '../core/types';
 import { agariScore, FU_STEPS, HAN_STEPS } from '../core/score';
 import { missingDrawTurns, diagnose, seatCounts, riverLimits } from '../core/diagnose';
@@ -18,6 +18,7 @@ const SAMPLES = [['南三局（チー・立直）', SAMPLE_URL], ['四槓子（�
 /**
  * 牌譜エディタを host の中（Shadow DOM）に作る。
  * opts.initial … 局のデータ（me/names/rule/setup/seats/result）。なければ空の局
+ * opts.json … この局の保存済みの天鳳JSON（ランダムで補った牌を引き継ぐため）
  * opts.onChange(data) … 入力が変わるたびに呼ぶ（保存はアプリ側）
  * 返り値の API で、今のデータ・天鳳JSON・次の局のデータを取り出せる
  */
@@ -81,7 +82,8 @@ function migrate(st) {
   if (st.ui && st.ui.autoAdvance === undefined) { st.ui.autoAdvance = true; st.ui.withDraw = true; }
   return st;
 }
-const history = [];
+const history = []; // 「戻す」
+const future = []; // 「やり直す」
 
 /** アプリ側に渡す・受け取る局のデータ（画面の状態 ui は含めない） */
 function fromData(d) {
@@ -99,6 +101,7 @@ const changed = () => { if (!destroyed) opts.onChange?.(toData(state)); };
 function commit(fn, later = false) {
   history.push(JSON.stringify(state));
   if (history.length > 200) history.shift();
+  future.length = 0;
   const before = beforeEdit(state);
   fn(state);
   afterEdit(state, before);
@@ -112,10 +115,12 @@ function commit(fn, later = false) {
   changed();
   if (msg) flash(msg);
 }
-function undo() {
-  const prev = history.pop();
-  if (!prev) return;
-  state = JSON.parse(prev);
+/** 戻す（from = history）・やり直す（from = future） */
+function travel(from, to) {
+  const next = from.pop();
+  if (!next) return;
+  to.push(JSON.stringify(state));
+  state = JSON.parse(next);
   state.ui.riverMove = null;
   render();
   changed();
@@ -439,10 +444,23 @@ function randomizedSeatsOf(board) {
   return [0, 1, 2, 3].filter((s) => key(a, s) !== key(b, s));
 }
 
+/** 最後に組んだ牌譜。補った牌を、次に組むときも使う */
+let lastLog = null;
+try { if (opts.json) lastLog = parseTenhou(JSON.stringify(opts.json)); } catch { /* 読めない形なら引き継がない */ }
+/** 牌譜を組む。前に補った牌はなるべく残す（fresh なら、すべて補い直す） */
+function compose(board, fresh = false) {
+  let log = null;
+  if (lastLog && !fresh) {
+    try { log = reconstruct(keepFilled(board, lastLog), {}, state.names); } catch { /* 引き継いで組めなければ補い直す */ }
+  }
+  lastLog = log ?? reconstruct(board, {}, state.names);
+  return lastLog;
+}
+
 function runReconstruct() {
   try {
     const board = buildBoard();
-    const log = reconstruct(board, {}, state.names);
+    const log = compose(board, !!state.ui.output?.ok); // 続けてもう一度押したときは、補い方を変える
     // 種を変えて2回組み、違いが出れば「未入力の所をランダムで補った」と分かる
     const randomizedSeats = randomizedSeatsOf(board);
     state.ui.output = { ok: true, url: toTenhouUrl(log), json: toTenhouJson(log), randomized: randomizedSeats.length > 0, randomizedSeats, haipai: log.seats.map((s) => s.haipai) };
@@ -880,7 +898,7 @@ let currentCounts = [];
 function issuesHTML() {
   const errors = currentIssues.filter((i) => i.level !== 'warn');
   const warns = currentIssues.filter((i) => i.level === 'warn');
-  const warnHTML = warns.map((i) => `<button class="issue warn" data-act="goissue" data-v="${currentIssues.indexOf(i)}">${i.message}</button>`).join('');
+  const warnHTML = warns.map((i) => `<button class="issue warn" data-act="goissue" data-v="${currentIssues.indexOf(i)}">${i.message}</button>${i.sticks ? `<button class="fixbtn" data-act="fixsticks" data-v="${currentIssues.indexOf(i)}">${state.names[state.result.winner]}${i.sticks > 0 ? 'に' : 'から'}${Math.abs(i.sticks).toLocaleString('en-US')}点${i.sticks > 0 ? '足す' : '引く'}</button>` : ''}`).join('');
   if (errors.length === 0) return `<div class="issues ok">${warns.length ? `矛盾はありませんが、注意が${warns.length}件あります` : "入力に矛盾はありません"}${warnHTML}</div>`;
   const open = state.ui.issuesOpen;
   const list = open ? errors : errors.slice(0, 2);
@@ -1114,7 +1132,7 @@ function render() {
       <div class="table-wrap"><div id="table"></div></div><div id="dock"></div>`;
   }
   root.getElementById('hdr').innerHTML = `<h1>牌譜の入力</h1>
-    <div class="tools"><button data-act="undo" ${history.length ? '' : 'disabled'}>戻す</button><select data-act="samplesel" aria-label="サンプル"><option value="">サンプル</option>${SAMPLES.map(([n], i) => `<option value="${i}">${n}</option>`).join('')}</select><button data-act="clear" class="hold" title="長押しで全消去"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">全消去</span></button></div>`;
+    <div class="tools"><button data-act="undo" ${history.length ? '' : 'disabled'}>戻す</button><button data-act="redo" ${future.length ? '' : 'disabled'}>やり直す</button><select data-act="samplesel" aria-label="サンプル"><option value="">サンプル</option>${SAMPLES.map(([n], i) => `<option value="${i}">${n}</option>`).join('')}</select><button data-act="clear" class="hold" title="長押しで全消去"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">全消去</span></button></div>`;
   root.getElementById('setup').innerHTML = setupHTML();
   const table = root.getElementById('table');
   table.style.transform = `rotate(${tableAngle}deg)`;
@@ -1468,9 +1486,9 @@ root.addEventListener('click', (ev) => {
       if (!drawn && state.seats[seat].river.some((r) => r.riichi)) return flash('立直後は手出しできません。ツモった牌をタップしてください');
       { const full = riverFullError(seat); if (full) return flash(full); }
       const riichi = state.ui.riichiNext;
-      state.ui.pendingDraw = null;
-      state.ui.riichiNext = false;
       return commit((st) => {
+        st.ui.pendingDraw = null; // commit の前に消すと、「戻す」で戻らない
+        st.ui.riichiNext = false;
         const b = st.seats[seat];
         const afterRiichi = b.river.some((r) => r.riichi);
         const rt = { tile, tsumogiri: drawn };
@@ -1625,10 +1643,8 @@ root.addEventListener('click', (ev) => {
       const o = uiOptions[Number(v)];
       const pd = state.ui.pendingDraw;
       if (!o || !pd) return;
-      state.ui.pendingDraw = null;
-      state.ui.kanPick = false;
-      state.ui.pick = null;
       return commit((st) => {
+        st.ui.pendingDraw = null; st.ui.kanPick = false; st.ui.pick = null;
         const b = st.seats[pd.seat];
         if (o.kind === 'ankan') b.melds.push({ kind: 'ankan', tiles: [...o.tiles], afterOwnDiscard: b.river.length, draw: pd.tile });
         else {
@@ -1642,8 +1658,8 @@ root.addEventListener('click', (ev) => {
     case 'tsumoagari': {
       const pd = state.ui.pendingDraw;
       if (!pd) return;
-      state.ui.pendingDraw = null;
       return commit((st) => {
+        st.ui.pendingDraw = null;
         Object.assign(st.result, { kind: 'agari', winner: pd.seat, from: pd.seat, winTile: pd.tile });
         st.ui.mode = 'result';
       });
@@ -1652,8 +1668,8 @@ root.addEventListener('click', (ev) => {
     case 'tgdraw': {
       const pd = state.ui.pendingDraw;
       if (!pd) return;
-      state.ui.pendingDraw = null;
       return commit((st) => {
+        st.ui.pendingDraw = null;
         const b = st.seats[pd.seat];
         b.river.push({ tile: pd.tile, draw: pd.tile, tsumogiri: true });
         st.ui.selected = { seat: pd.seat, idx: b.river.length - 1 };
@@ -1686,9 +1702,8 @@ root.addEventListener('click', (ev) => {
       // 他家の河：視点を移してその牌を選ぶ。正面の河：選択の切り替え
       if (state.ui.seat !== seat || state.ui.mode !== 'river') return focus(seat, 'river', { selected: { seat, idx, tapped: true } });
       const cur = state.ui.selected;
-      // 選んである牌をもう一度タップしたら削除（置いた直後の自動選択は数えない。間違えたら「戻す」）
-      if (cur && cur.tapped && cur.seat === seat && cur.idx === idx) return commit((st) => { deleteRiver(st, seat, idx); });
-      state.ui.selected = { seat, idx, tapped: true };
+      // 選んである牌をもう一度タップしたら選択を外す（消すのは「削除」ボタンだけ。押し間違いで消えないように）
+      state.ui.selected = cur && cur.tapped && cur.seat === seat && cur.idx === idx ? null : { seat, idx, tapped: true };
       state.ui.riverInsert = null;
       return render();
     }
@@ -1699,16 +1714,29 @@ root.addEventListener('click', (ev) => {
       river.forEach((r) => { delete r.riichi; });
       if (on) { river[s.idx].riichi = true; river.forEach((r, i) => { if (i > s.idx && r.tsumogiri !== false) r.tsumogiri = true; }); }
     });
-    case 'delriver': return commit((st) => { deleteRiver(st, st.ui.selected.seat, st.ui.selected.idx); });
+    case 'delriver': return commit((st) => {
+      const { seat: s, idx: i } = st.ui.selected;
+      const r = st.seats[s].river[i];
+      const by = r.calledBy;
+      const melds = by === undefined ? 0 : st.seats[by].melds.length;
+      const t = tileName(r.tile);
+      deleteRiver(st, s, i);
+      if (by !== undefined && st.seats[by].melds.length < melds) st.ui.flashAfter = `${t}と、それを鳴いた${st.names[by]}の副露を消しました（「戻す」で元に戻せます）`;
+    });
     case 'fix': {
       const is = currentIssues[Number(v)];
       if (is?.fix?.kind === 'tsumogiri') return commit((st) => { st.seats[is.fix.seat].river[is.fix.index].tsumogiri = true; });
       return;
     }
+    case 'fixsticks': {
+      const n = currentIssues[Number(v)]?.sticks;
+      if (!n) return;
+      return commit((st) => { const w = Number(st.result.winner); st.result.deltas[w] = Number(st.result.deltas[w]) + n; });
+    }
     case 'fix2': {
       const f = currentIssues[Number(v)]?.fixes?.[Number(el.dataset.k)];
       if (!f) return;
-      if (f.kind === 'dropturn') return commit((st) => { deleteRiver(st, f.seat, f.index); }, `${state.names[f.seat]}の${f.index + 1}打目（ツモと打牌）を消しました`);
+      if (f.kind === 'dropturn') return commit((st) => { deleteRiver(st, f.seat, f.index); st.ui.flashAfter = `${st.names[f.seat]}の${f.index + 1}打目（ツモと打牌）を消しました`; });
       if (f.kind === 'dropdraw') {
         const r = state.seats[f.seat].river[f.index];
         const d = r.draw;
@@ -1716,7 +1744,8 @@ root.addEventListener('click', (ev) => {
           const x = st.seats[f.seat].river[f.index];
           delete x.draw;
           x.tsumogiri = false; // 鳴いた後の打牌は手出し
-        }, d !== r.tile ? `ツモ（${tileName(d)}）を外しました。その牌を別の手番でツモっていたら、手牌の「?」をタップして入れてください` : 'ツモを外しました');
+          st.ui.flashAfter = d !== x.tile ? `ツモ（${tileName(d)}）を外しました。その牌を別の手番でツモっていたら、手牌の「?」をタップして入れてください` : 'ツモを外しました';
+        });
       }
       return;
     }
@@ -1785,7 +1814,8 @@ root.addEventListener('click', (ev) => {
     case 'copy':
       navigator.clipboard?.writeText(state.ui.output.url).then(() => flash('コピーしました'), () => flash('コピーできませんでした。下の欄から選択してコピーしてください'));
       return;
-    case 'undo': return undo();
+    case 'undo': return travel(history, future);
+    case 'redo': return travel(future, history);
     case 'clear': if (Date.now() - clearedAt > 800) flash('全消去は、ボタンを長押ししてください'); return;
   }
 }, { signal: listeners.signal });
@@ -1836,7 +1866,8 @@ return {
   getData: () => toData(state),
   /** 入力の途中の欄があれば、その値も局のデータに入れる（保存や画面を離れる前に呼ぶ） */
   flush: flushTyping,
-  setData(d) { typing = null; state = fromData(d); history.length = 0; render(); },
+  /** 局のデータを丸ごと入れ替える（写真の取り込み）。「戻す」で前の入力に戻せる */
+  setData(d) { flushTyping(); history.push(JSON.stringify(state)); future.length = 0; state = fromData(d); render(); },
   /** 局の見出しと結果の要約（一覧用） */
   summary: () => ({ label: roundLabel(state.setup), summary: resultSummary(state), kyoku: Number(state.setup.kyoku), honba: Number(state.setup.honba) }),
   /** 「天鳳形式で出力」を押した後で入力が変わっていなければ、その結果 */
@@ -1846,10 +1877,11 @@ return {
     const o = state.ui.output;
     if (o?.ok && o.json) return { json: o.json, randomizedSeats: o.randomizedSeats ?? [] };
     if (state.result.kind === 'none') return { error: '結果が未入力' };
-    if (currentIssues.some((i) => i.level !== 'warn')) return { error: '入力に矛盾がある' };
     try {
       const board = buildBoard();
-      return { json: toTenhouJson(reconstruct(board, {}, state.names)), randomizedSeats: randomizedSeatsOf(board) };
+      // 画面の描き直しを待っている間は currentIssues が古いので、ここで確かめ直す
+      if (diagnose(board, state.names).some((i) => i.level !== 'warn')) return { error: '入力に矛盾がある' };
+      return { json: toTenhouJson(compose(board)), randomizedSeats: randomizedSeatsOf(board) };
     } catch (e) { return { error: e.message }; }
   },
   /** 結果から次の局のデータ（点数・局・本場を引き継いだ空の局） */

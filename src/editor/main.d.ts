@@ -17,4 +17,4 @@ export type EditorApi = {
   flash(msg: string): void;
   destroy(): void;
 };
-export function mountEditor(host: HTMLElement, opts?: { initial?: EditorData | null; onChange?: (d: EditorData) => void; onOutput?: () => void }): EditorApi;
+export function mountEditor(host: HTMLElement, opts?: { initial?: EditorData | null; json?: unknown; onChange?: (d: EditorData) => void; onOutput?: () => void }): EditorApi;

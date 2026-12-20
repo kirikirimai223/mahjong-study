@@ -1,0 +1,333 @@
+diff --git a/src/mikiri/core/gemm.cpp b/src/mikiri/core/gemm.cpp
+index b323720..0427308 100644
+--- a/src/mikiri/core/gemm.cpp
++++ b/src/mikiri/core/gemm.cpp
+@@ -1,6 +1,7 @@
+ #include "mikiri/core/gemm.hpp"
+ 
+ #include <stdexcept>
++#include <vector>
+ 
+ #if defined(__AVX512F__)
+ #include <immintrin.h>
+@@ -322,57 +323,165 @@ void gemm_nt_f32_bf16_impl(
+ }
+ 
+ #elif defined(__wasm_simd128__)
+-inline float hsum_f32x4(v128_t v) {
+-    return wasm_f32x4_extract_lane(v, 0) + wasm_f32x4_extract_lane(v, 1) +
+-           wasm_f32x4_extract_lane(v, 2) + wasm_f32x4_extract_lane(v, 3);
++// The weights of a few output columns are widened and transposed once per call into a small panel (K x Columns floats),
++// then shared by every row of A: one broadcast activation per step, no horizontal sums.
++inline v128_t load4(const float* p) { return wasm_v128_load(p); }
++inline v128_t load4(const uint16_t* p) { return wasm_i32x4_shl(wasm_u32x4_load16x4(p), 16); }
++inline float load1(const float* p) { return *p; }
++inline float load1(const uint16_t* p) { return bf16_to_f32(*p); }
++
++template<int Columns, typename W>
++void pack_panel(int32_t cols, int32_t K, const W* B, float* panel) {
++    const size_t stride = static_cast<size_t>(K);
++    int32_t c = 0;
++    for (; c + 4 <= cols; c += 4) {
++        const W* b0 = B + c * stride;
++        const W* b1 = b0 + stride;
++        const W* b2 = b1 + stride;
++        const W* b3 = b2 + stride;
++        float* dst = panel + c;
++        int32_t k = 0;
++        for (; k + 4 <= K; k += 4, dst += 4 * Columns) {
++            const v128_t r0 = load4(b0 + k), r1 = load4(b1 + k), r2 = load4(b2 + k), r3 = load4(b3 + k);
++            const v128_t t0 = wasm_i32x4_shuffle(r0, r1, 0, 4, 1, 5), t1 = wasm_i32x4_shuffle(r0, r1, 2, 6, 3, 7);
++            const v128_t t2 = wasm_i32x4_shuffle(r2, r3, 0, 4, 1, 5), t3 = wasm_i32x4_shuffle(r2, r3, 2, 6, 3, 7);
++            wasm_v128_store(dst, wasm_i64x2_shuffle(t0, t2, 0, 2));
++            wasm_v128_store(dst + Columns, wasm_i64x2_shuffle(t0, t2, 1, 3));
++            wasm_v128_store(dst + 2 * Columns, wasm_i64x2_shuffle(t1, t3, 0, 2));
++            wasm_v128_store(dst + 3 * Columns, wasm_i64x2_shuffle(t1, t3, 1, 3));
++        }
++        for (; k < K; ++k, dst += Columns) {
++            dst[0] = load1(b0 + k); dst[1] = load1(b1 + k); dst[2] = load1(b2 + k); dst[3] = load1(b3 + k);
++        }
++    }
++    for (; c < Columns; ++c) {
++        for (int32_t k = 0; k < K; ++k) panel[static_cast<size_t>(k) * Columns + c] = c < cols ? load1(B + c * stride + k) : 0.0f;
++    }
+ }
+ 
+-void gemm_nt_f32_f32_impl(
++template<int Vectors>
++inline void store_row(const v128_t* sums, int32_t cols, const float* bias, float* c, bool add_to_c) {
++    float r[Vectors * 4];
++    for (int j = 0; j < Vectors; ++j) wasm_v128_store(r + 4 * j, sums[j]);
++    for (int32_t j = 0; j < cols; ++j) {
++        const float v = r[j] + (bias ? bias[j] : 0.0f);
++        c[j] = add_to_c ? c[j] + v : v;
++    }
++}
++
++constexpr int kDenseVectors = 3;   // 4 rows x 12 columns: 12 sums, 3 weights and 1 activation fill 16 registers
++constexpr int kSparseVectors = 6;
++
++template<int Rows>
++void dense_rows(
++    int32_t cols, int32_t N, int32_t K, const float* A, const float* panel,
++    const float* bias, float* C, bool add_to_c
++) {
++    v128_t sums[Rows][kDenseVectors];
++    const float* a[Rows];
++#pragma clang loop unroll(full)
++    for (int i = 0; i < Rows; ++i) {
++        a[i] = A + static_cast<size_t>(i) * K;
++#pragma clang loop unroll(full)
++        for (int j = 0; j < kDenseVectors; ++j) sums[i][j] = wasm_f32x4_splat(0.0f);
++    }
++    for (int32_t k = 0; k < K; ++k, panel += 4 * kDenseVectors) {
++        v128_t w[kDenseVectors];
++#pragma clang loop unroll(full)
++        for (int j = 0; j < kDenseVectors; ++j) w[j] = wasm_v128_load(panel + 4 * j);
++#pragma clang loop unroll(full)
++        for (int i = 0; i < Rows; ++i) {
++            const v128_t x = wasm_v128_load32_splat(a[i] + k);
++#pragma clang loop unroll(full)
++            for (int j = 0; j < kDenseVectors; ++j) sums[i][j] = wasm_f32x4_add(sums[i][j], wasm_f32x4_mul(x, w[j]));
++        }
++    }
++    for (int i = 0; i < Rows; ++i) store_row<kDenseVectors>(sums[i], cols, bias, C + static_cast<size_t>(i) * N, add_to_c);
++}
++
++void sparse_row(
++    int32_t cols, int32_t count, const int32_t* index, const float* value, const float* panel,
++    const float* bias, float* c, bool add_to_c
++) {
++    v128_t sums[kSparseVectors];
++#pragma clang loop unroll(full)
++    for (int j = 0; j < kSparseVectors; ++j) sums[j] = wasm_f32x4_splat(0.0f);
++    for (int32_t q = 0; q < count; ++q) {
++        const float* p = panel + static_cast<size_t>(index[q]) * (4 * kSparseVectors);
++        const v128_t x = wasm_v128_load32_splat(value + q);
++#pragma clang loop unroll(full)
++        for (int j = 0; j < kSparseVectors; ++j) sums[j] = wasm_f32x4_add(sums[j], wasm_f32x4_mul(x, wasm_v128_load(p + 4 * j)));
++    }
++    store_row<kSparseVectors>(sums, cols, bias, c, add_to_c);
++}
++
++template<typename W>
++void gemm_panels(
+     int32_t M, int32_t N, int32_t K,
+-    const float* A, const float* B, const float* bias, float* C, bool add_to_c
++    const float* A, const W* B, const float* bias, float* C, bool add_to_c
+ ) {
+-    for (int32_t m = 0; m < M; ++m) {
+-        const float* a0 = A + static_cast<size_t>(m) * K;
+-        float* c0 = C + static_cast<size_t>(m) * N;
+-        for (int32_t n = 0; n < N; ++n) {
+-            const float* b = B + static_cast<size_t>(n) * K;
+-            v128_t s = wasm_f32x4_splat(0.0f);
+-            int32_t k = 0;
+-            for (; k + 4 <= K; k += 4) {
+-                s = wasm_f32x4_add(s, wasm_f32x4_mul(wasm_v128_load(a0 + k), wasm_v128_load(b + k)));
++    static thread_local std::vector<float> panel, value;
++    static thread_local std::vector<int32_t> index, begin;
++    constexpr int32_t widest = 4 * kSparseVectors;
++    if (panel.size() < static_cast<size_t>(K) * widest) panel.resize(static_cast<size_t>(K) * widest);
++
++    // Squared-ReLU activations are mostly exact zeros. Skip them when fewer than half of the entries remain.
++    const size_t numel = static_cast<size_t>(M) * K;
++    size_t nonzero = 0;
++    for (size_t i = 0; i < numel; ++i) nonzero += A[i] != 0.0f;
++    if (M >= 8 && nonzero * 2 < numel) {
++        index.resize(nonzero);
++        value.resize(nonzero);
++        begin.resize(static_cast<size_t>(M) + 1);
++        size_t at = 0;
++        for (int32_t m = 0; m < M; ++m) {
++            begin[m] = static_cast<int32_t>(at);
++            const float* a = A + static_cast<size_t>(m) * K;
++            for (int32_t k = 0; k < K; ++k) {
++                if (a[k] != 0.0f) { index[at] = k; value[at++] = a[k]; }
++            }
++        }
++        begin[M] = static_cast<int32_t>(at);
++        for (int32_t n = 0; n < N; n += widest) {
++            const int32_t cols = N - n < widest ? N - n : widest;
++            pack_panel<widest>(cols, K, B + static_cast<size_t>(n) * K, panel.data());
++            for (int32_t m = 0; m < M; ++m) {
++                sparse_row(cols, begin[m + 1] - begin[m], index.data() + begin[m], value.data() + begin[m], panel.data(),
++                           bias ? bias + n : nullptr, C + static_cast<size_t>(m) * N + n, add_to_c);
+             }
+-            float r = hsum_f32x4(s);
+-            for (; k < K; ++k) r += a0[k] * b[k];
+-            float bv_bias = bias ? bias[n] : 0.0f;
+-            c0[n] = add_to_c ? (c0[n] + r + bv_bias) : (r + bv_bias);
+         }
++        return;
+     }
++
++    constexpr int32_t width = 4 * kDenseVectors;
++    for (int32_t n = 0; n < N; n += width) {
++        const int32_t cols = N - n < width ? N - n : width;
++        pack_panel<width>(cols, K, B + static_cast<size_t>(n) * K, panel.data());
++        const float* bn = bias ? bias + n : nullptr;
++        int32_t m = 0;
++        const auto a = [&] { return A + static_cast<size_t>(m) * K; };
++        const auto c = [&] { return C + static_cast<size_t>(m) * N + n; };
++        for (; m + 4 <= M; m += 4) dense_rows<4>(cols, N, K, a(), panel.data(), bn, c(), add_to_c);
++        switch (M - m) {
++            case 3: dense_rows<3>(cols, N, K, a(), panel.data(), bn, c(), add_to_c); break;
++            case 2: dense_rows<2>(cols, N, K, a(), panel.data(), bn, c(), add_to_c); break;
++            case 1: dense_rows<1>(cols, N, K, a(), panel.data(), bn, c(), add_to_c); break;
++        }
++    }
++}
++
++void gemm_nt_f32_f32_impl(
++    int32_t M, int32_t N, int32_t K,
++    const float* A, const float* B, const float* bias, float* C, bool add_to_c
++) {
++    gemm_panels(M, N, K, A, B, bias, C, add_to_c);
+ }
+ 
+ void gemm_nt_f32_bf16_impl(
+     int32_t M, int32_t N, int32_t K,
+     const float* A, const uint16_t* B, const float* bias, float* C, bool add_to_c
+ ) {
+-    for (int32_t m = 0; m < M; ++m) {
+-        const float* a0 = A + static_cast<size_t>(m) * K;
+-        float* c0 = C + static_cast<size_t>(m) * N;
+-        for (int32_t n = 0; n < N; ++n) {
+-            const uint16_t* b = B + static_cast<size_t>(n) * K;
+-            v128_t s = wasm_f32x4_splat(0.0f);
+-            int32_t k = 0;
+-            for (; k + 8 <= K; k += 8) {
+-                v128_t u16 = wasm_v128_load(b + k);
+-                v128_t lo = wasm_i32x4_shl(wasm_u32x4_extend_low_u16x8(u16), 16);
+-                v128_t hi = wasm_i32x4_shl(wasm_u32x4_extend_high_u16x8(u16), 16);
+-                s = wasm_f32x4_add(s, wasm_f32x4_mul(wasm_v128_load(a0 + k), lo));
+-                s = wasm_f32x4_add(s, wasm_f32x4_mul(wasm_v128_load(a0 + k + 4), hi));
+-            }
+-            float r = hsum_f32x4(s);
+-            for (; k < K; ++k) r += a0[k] * bf16_to_f32(b[k]);
+-            float bv_bias = bias ? bias[n] : 0.0f;
+-            c0[n] = add_to_c ? (c0[n] + r + bv_bias) : (r + bv_bias);
+-        }
+-    }
++    gemm_panels(M, N, K, A, B, bias, C, add_to_c);
+ }
+ 
+ #else
+diff --git a/src/mikiri/core/runtime.cpp b/src/mikiri/core/runtime.cpp
+index 852ea30..57f821d 100644
+--- a/src/mikiri/core/runtime.cpp
++++ b/src/mikiri/core/runtime.cpp
+@@ -1,3 +1,6 @@
++#if defined(__wasm_simd128__)
++#include <wasm_simd128.h>
++#endif
+ #include "mikiri/core/runtime.hpp"
+ #include "mikiri/core/gemm.hpp"
+ 
+@@ -29,8 +32,33 @@ inline void relu_squared(float* values, size_t count) {
+     }
+ }
+ 
++#if defined(__wasm_simd128__)
++inline float dot_f32(const float* a, const float* b, int dim) {
++    v128_t s0 = wasm_f32x4_splat(0.0f), s1 = s0, s2 = s0, s3 = s0;
++    int d = 0;
++    for (; d + 16 <= dim; d += 16) {
++        s0 = wasm_f32x4_add(s0, wasm_f32x4_mul(wasm_v128_load(a + d), wasm_v128_load(b + d)));
++        s1 = wasm_f32x4_add(s1, wasm_f32x4_mul(wasm_v128_load(a + d + 4), wasm_v128_load(b + d + 4)));
++        s2 = wasm_f32x4_add(s2, wasm_f32x4_mul(wasm_v128_load(a + d + 8), wasm_v128_load(b + d + 8)));
++        s3 = wasm_f32x4_add(s3, wasm_f32x4_mul(wasm_v128_load(a + d + 12), wasm_v128_load(b + d + 12)));
++    }
++    s0 = wasm_f32x4_add(wasm_f32x4_add(s0, s1), wasm_f32x4_add(s2, s3));
++    float r = wasm_f32x4_extract_lane(s0, 0) + wasm_f32x4_extract_lane(s0, 1) +
++              wasm_f32x4_extract_lane(s0, 2) + wasm_f32x4_extract_lane(s0, 3);
++    for (; d < dim; ++d) r += a[d] * b[d];
++    return r;
++}
++#else
++inline float dot_f32(const float* a, const float* b, int dim) {
++    float r = 0.0f;
++    for (int d = 0; d < dim; ++d) r += a[d] * b[d];
++    return r;
++}
++#endif
++
+ inline void temporal_scores(const float* query, const float* keys, int count, int dim, float scale, float* scores) {
+     int j = 0;
++#if !defined(__wasm_simd128__)
+     // Independent keys share each query load. Each dot still sums in dimension order.
+     constexpr int block = 4;
+     for (; j + block <= count; j += block) {
+@@ -40,11 +68,9 @@ inline void temporal_scores(const float* query, const float* keys, int count, in
+         }
+         for (int i = 0; i < block; ++i) scores[j + i] = dots[i] * scale;
+     }
++#endif
+     for (; j < count; ++j) {
+-        const float* key = keys + static_cast<size_t>(j) * dim;
+-        float dot = 0.0f;
+-        for (int d = 0; d < dim; ++d) dot += query[d] * key[d];
+-        scores[j] = dot * scale;
++        scores[j] = dot_f32(query, keys + static_cast<size_t>(j) * dim, dim) * scale;
+     }
+ }
+ 
+@@ -53,16 +79,14 @@ inline void rms_norm_rows(const float* in, float* out, int32_t num_rows, int32_t
+     for (int32_t r = 0; r < num_rows; ++r) {
+         const float* x = in + static_cast<size_t>(r) * dim;
+         float* y = out + static_cast<size_t>(r) * dim;
+-        float sum_sq = 0.0f;
+-        for (int32_t d = 0; d < dim; ++d) sum_sq += x[d] * x[d];
++        const float sum_sq = dot_f32(x, x, dim);
+         const float scale = 1.0f / std::sqrt(sum_sq * inv_dim + eps);
+         for (int32_t d = 0; d < dim; ++d) y[d] = x[d] * scale;
+     }
+ }
+ 
+ inline void rms_norm_inplace_with_gain(float* x, const float* gain, int32_t dim, float eps) {
+-    float sum_sq = 0.0f;
+-    for (int32_t d = 0; d < dim; ++d) sum_sq += x[d] * x[d];
++    const float sum_sq = dot_f32(x, x, dim);
+     const float scale = 1.0f / std::sqrt(sum_sq / static_cast<float>(dim) + eps);
+     for (int32_t d = 0; d < dim; ++d) x[d] = (x[d] * scale) * gain[d];
+ }
+@@ -510,9 +534,7 @@ void MikiriRunner::run_batch_impl(
+                     const float* qv = frame_qkv + static_cast<size_t>(qk) * s_qkv_dim + static_cast<size_t>(h) * s_hd;
+                     for (int32_t kk = 0; kk < K; ++kk) {
+                         const float* kv = frame_qkv + static_cast<size_t>(kk) * s_qkv_dim + s_dim + static_cast<size_t>(h) * s_hd;
+-                        float dot = 0.0f;
+-                        for (int32_t d = 0; d < s_hd; ++d) dot += qv[d] * kv[d];
+-                        ws.scores[static_cast<size_t>(kk)] = dot * s_scale;
++                        ws.scores[static_cast<size_t>(kk)] = dot_f32(qv, kv, s_hd) * s_scale;
+                     }
+                     softmax_inplace(ws.scores.data(), K);
+                     float* ov = frame_out + static_cast<size_t>(qk) * s_dim + static_cast<size_t>(h) * s_hd;
+@@ -807,9 +829,7 @@ void MikiriRunner::run_outcome_decoder(
+                     const float* qv = fq + static_cast<size_t>(qk) * s_dim + static_cast<size_t>(h) * s_hd;
+                     for (int32_t kk = 0; kk < K; ++kk) {
+                         const float* kv = fk + static_cast<size_t>(kk) * s_dim + static_cast<size_t>(h) * s_hd;
+-                        float dot = 0.0f;
+-                        for (int32_t d = 0; d < s_hd; ++d) dot += qv[d] * kv[d];
+-                        ws.scores[static_cast<size_t>(kk)] = dot * s_scale;
++                        ws.scores[static_cast<size_t>(kk)] = dot_f32(qv, kv, s_hd) * s_scale;
+                     }
+                     softmax_inplace(ws.scores.data(), K);
+                     float* ov = fo + static_cast<size_t>(qk) * s_dim + static_cast<size_t>(h) * s_hd;
+diff --git a/src/mikiri/riichi/mjai_session.cpp b/src/mikiri/riichi/mjai_session.cpp
+index 6d8aaea..6759113 100644
+--- a/src/mikiri/riichi/mjai_session.cpp
++++ b/src/mikiri/riichi/mjai_session.cpp
+@@ -1113,7 +1113,11 @@ SessionStepResult MjaiSession::feed_json(std::string_view mjai_json, bool with_o
+ 
+     auto flush_chunk = [&]() {
+         if (chunk_frames == 0) return;
+-        runner_.advance(ring_, chunk_cells.data(), chunk_masks.data(), chunk_frames, with_outcome, ws_, last_fwd);
++        // Only the last frame is reported, so the earlier ones just fill the ring.
++        const int32_t before = with_outcome ? chunk_frames - 1 : 0;
++        if (before > 0) runner_.advance(ring_, chunk_cells.data(), chunk_masks.data(), before, false, ws_, last_fwd);
++        runner_.advance(ring_, chunk_cells.data() + static_cast<size_t>(before) * K * S,
++                        chunk_masks.data() + static_cast<size_t>(before) * A, chunk_frames - before, with_outcome, ws_, last_fwd);
+         std::memcpy(last_mask.data(), chunk_masks.data() + static_cast<size_t>(chunk_frames - 1) * A, static_cast<size_t>(A));
+         total_frames += chunk_frames;
+         has_active_frame = true;

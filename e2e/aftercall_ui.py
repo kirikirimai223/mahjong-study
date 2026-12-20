@@ -35,7 +35,10 @@ async def main():
         res['dropdraw'] = ('draw' not in r and '矛盾はありません' in await issues(), r)
         # 4. 河の枚数の参考（鳴きの位置から数えた枚数）
         await pg.click('[data-act=pickseat][data-v="1"]'); await pg.wait_for_timeout(500)
+        n0 = len((await st())['seats'][1]['river'])
         await pg.dispatch_event('[data-act=river][data-seat="1"][data-idx="3"]', 'click'); await pg.dispatch_event('[data-act=river][data-seat="1"][data-idx="3"]', 'click')
+        res['tap_twice_keeps'] = len((await st())['seats'][1]['river']) == n0  # 2回タップでは消えない
+        await pg.dispatch_event('[data-act=river][data-seat="1"][data-idx="3"]', 'click'); await pg.click('[data-act=delriver]')
         res['hint'] = '参考：鳴き' in await issues()
         # 5. ツモ切りボタン：配牌から入力して、ツモ牌を選んで「ツモ切り」
         await pg.evaluate("() => { const d = window.api.getData(); d.seats.forEach(s => { s.river = []; s.melds = []; }); d.result = { ...d.result, kind: 'none' }; window.mount(d); }")
@@ -53,7 +56,11 @@ async def main():
         s4 = await st(); cs = next(i for i, b_ in enumerate(s4['seats']) if b_['melds'])
         await pg.click(f'[data-act=pickseat][data-v="{cs}"]'); await pg.click('[data-act=mode][data-v=hand]'); await pg.wait_for_timeout(600)
         res['haipai_view'] = await pg.evaluate(f"() => {SR}.querySelector('.meldnote')?.innerText ?? ''")
-        ok = (res['marks'][0] == res['marks'][1] and res['dropturn'][0] and res['dropdraw'][0] and res['hint']
+        # 7. 点数を入れたあとで立直を付けると合計が合わない → 「1,000点足す」で直る
+        await pg.evaluate("() => { const d = window.api.getData(); d.setup = { ...d.setup, kyotaku: 0 }; d.seats.forEach((s) => s.river.forEach((r) => { delete r.riichi; })); d.seats[1].river[0].riichi = true; d.result = { ...d.result, kind: 'agari', winner: 1, from: 2, deltas: [0, 5200, -5200, 0] }; window.mount(d); }")
+        await pg.click('[data-act=fixsticks]:has-text("1,000点足す")'); await pg.wait_for_timeout(100)
+        res['sticks'] = (await st())['result']['deltas'] == [0, 6200, -5200, 0] and await pg.query_selector('[data-act=fixsticks]') is None
+        ok = (res['sticks'] and res['tap_twice_keeps'] and res['marks'][0] == res['marks'][1] and res['dropturn'][0] and res['dropdraw'][0] and res['hint']
               and res['tsumokiri'][0] and res['tsumokiri'][1] == 'river' and '副露は表示しません' in res['haipai_view'])
         print(json.dumps({'ok': ok, **res, 'errors': errs}, ensure_ascii=False))
         await b.close()

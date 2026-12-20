@@ -7,7 +7,7 @@
 h1 { font-size:15px; margin:6px 0; white-space:nowrap; }
 .tools { display:flex; gap:4px; }
 .tools button, .tools select { padding:4px 8px; font-size:12px; width:auto; white-space:nowrap; }
-.tools select { max-width:120px; }
+.tools select { max-width:80px; }
 button { font: inherit; border:1px solid var(--line); background:var(--surface2); border-radius:10px; padding:6px 10px; color:var(--ink); cursor:pointer; }
 button.on { border-color: var(--accent); background:var(--soft); color:var(--accent); font-weight:700; }
 button:disabled { opacity:.45; cursor:default; }

@@ -481,6 +481,75 @@ export function reconstruct(board: BoardSnapshot, opts: ReconstructOptions = {},
   return { meta: board.meta, setup: board.setup, seats: seats as RoundLog['seats'], result: board.result };
 }
 
+/** 副露を見分ける文字（槓の前のツモは含めない） */
+function meldKey(m: Meld): string {
+  if (m.kind === 'ankan') return JSON.stringify([m.kind, sortTiles(m.tiles), m.afterOwnDiscard]);
+  if (m.kind === 'kakan') return JSON.stringify([m.kind, m.added, m.afterOwnDiscard]);
+  return JSON.stringify([m.kind, m.from, m.riverIndex, m.called, sortTiles(m.own)]);
+}
+const sameTiles = (a: Tile[], z: Tile[]) => JSON.stringify(sortTiles(a)) === JSON.stringify(sortTiles(z));
+
+/** 同じ牌が5枚以上、赤五が2枚以上にならないか（配牌と毎巡のツモも数える） */
+function tilesFit(board: BoardSnapshot): boolean {
+  const known = knownTiles(board);
+  const aka = board.meta.rule.aka !== 0;
+  const red = (t: Tile) => t >= 51 && t <= 53;
+  return [...multiset(known.map(kindOf)).values()].every((n) => n <= 4)
+    && [...multiset(known)].every(([t, n]) => (red(t) ? aka && n <= 1 : !aka || t >= 40 || t % 10 !== 5 || n <= 3));
+}
+
+/**
+ * 前に組んだ牌譜（prev）でランダムに補った配牌とツモを、今の終局図に引き継ぐ。
+ * 名前や点数を直しただけで、補った牌が別の牌に変わらないようにするため（変わると、付けてある解析と合わなくなる）。
+ * 河・副露・入力済みの手牌やツモが prev と食い違う家は引き継がない（組み直すときに、また補う）。
+ */
+export function keepFilled(board: BoardSnapshot, prev: RoundLog): BoardSnapshot {
+  let before: BoardSnapshot;
+  try { before = logToBoard(prev, { haipai: true, draws: true }); } catch { return board; }
+  let out = board;
+  for (const s of SEATS) {
+    const b = board.seats[s];
+    const p = before.seats[s];
+    const r = board.result;
+    const same = b.river.length === p.river.length
+      && b.river.every((x, i) => {
+        const y = p.river[i];
+        const flag = effectiveTsumogiri(x);
+        return x.tile === y.tile && !!x.riichi === !!y.riichi && x.calledBy === y.calledBy
+          && (flag === undefined || flag === y.tsumogiri) && (x.draw === undefined || x.draw === y.draw);
+      })
+      && sameMelds(b.melds, p.melds)
+      && (!hasTiles(b.haipai) || sameTiles(b.haipai!, p.haipai!))
+      && (!hasTiles(b.hand) || sameTiles(b.hand, p.hand))
+      // 自摸和了の家は、最後に引いた牌も同じこと
+      && (!(r.kind === 'agari' && r.winner === s && r.from === s)
+        || (prev.result.winner === s && prev.result.from === s && before.winTile === board.winTile));
+    if (!same) continue;
+    const filled: SeatBoard = {
+      ...b,
+      haipai: hasTiles(b.haipai) ? b.haipai : [...prev.seats[s].haipai],
+      river: b.river.map((x, i) => (p.river[i].draw === undefined ? x : { ...x, draw: p.river[i].draw, tsumogiri: p.river[i].tsumogiri })),
+      melds: b.melds.map((m) => {
+        if (m.kind !== 'ankan' && m.kind !== 'kakan') return m;
+        const q = p.melds.find((x) => meldKey(x) === meldKey(m));
+        return q && 'draw' in q && q.draw !== undefined ? { ...m, draw: q.draw } : m;
+      }),
+    };
+    const next = { ...out, seats: out.seats.map((x, i) => (i === s ? filled : x)) as BoardSnapshot['seats'] };
+    // ほかの家の直しやドラの追加で、補った牌が5枚目になるなら引き継がない
+    if (tilesFit(next)) out = next;
+  }
+  return out;
+}
+function sameMelds(a: Meld[], z: Meld[]): boolean {
+  if (a.length !== z.length) return false;
+  return a.every((m) => {
+    const q = z.find((x) => meldKey(x) === meldKey(m));
+    if (!q) return false;
+    return !('draw' in m) || m.draw === undefined || ('draw' in q && q.draw === m.draw);
+  });
+}
+
 /** 立直後の手出し、鳴いた直後のツモ切りはありえないのでエラーにする */
 function checkRiichiAndCalls(board: BoardSnapshot, steps: Step[]): void {
   for (const s of SEATS) {

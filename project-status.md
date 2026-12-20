@@ -69,7 +69,7 @@ T3 Code など、claude.ai のスレッドや記憶を読めないエージェ�
 
 | # | 何を待っているか | いいださんが答えること | 元のスレッド | PR・issue | 関係するファイル |
 |---|---|---|---|---|---|
-| D | **Miai を iPhone で動かした結果** | 半荘の解析にかかった秒数と、お知らせに出た「WebGPU／WebAssembly」のどちらだったか。2026-12-20 に PC で測った目安（本物の半荘13局・Miai C・4つ同時、各1回）：Chrome の WebGPU 3分23秒、WebGPU を切った Chrome（WebAssembly）2分3秒、WebKit（WebAssembly）3分40秒。iPhone の実機は未計測。サイト（riichi.miai.moe）と比べるため、同じ半荘をサイトで今解析した URL があれば | MiaiやepsilonをJandemyで動かせるか調べる | PR #52・#53（マージ済み） | `src/lib/mikiri.ts`、`src/lib/miaiJob.ts`、`src/vendor/mikiri/` |
+| D | **Miai を iPhone で動かした結果** | 半荘の解析にかかった秒数と、お知らせに出た「WebGPU／WebAssembly」のどちらだったか。2026-12-20 に PC で測った目安（本物の半荘13局・Miai C・4つ同時、各1回）：Chrome の WebGPU 3分23秒、WebGPU を切った Chrome（WebAssembly）2分3秒、WebKit（WebAssembly）3分40秒。iPhone の実機は未計測。同じ日に計算の部品を書き直し、計算は WebAssembly だけにした。別の半荘10局・Miai C・4つ同時で、書き直す前→後が Chromium 74.0秒→27.5秒、WebKit 109.1秒→27.5秒（各1回）。サイト（riichi.miai.moe）と比べるため、同じ半荘をサイトで今解析した URL があれば | MiaiやepsilonをJandemyで動かせるか調べる | PR #52・#53・#84（マージ済み） | `src/lib/mikiri.ts`、`src/lib/miaiJob.ts`、`src/vendor/mikiri/` |
 
 ### 2-2. 作業の途中のもの
 

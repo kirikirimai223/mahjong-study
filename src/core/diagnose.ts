@@ -1,4 +1,5 @@
 import { BoardSnapshot, Seat, SEATS, dealerOf, kindOf, shimochaOf, tileName } from './types';
+import { riichiSeats } from './game';
 import { BoardError, effectiveTsumogiri, finalHandPool, forwardPlan, knownTiles, replayTurns, seededRandom } from './board';
 
 /**
@@ -12,6 +13,8 @@ export interface Issue {
   level?: 'warn';
   /** ワンタップで直せる場合の直し方 */
   fix?: { kind: 'tsumogiri'; seat: Seat; index: number; label: string };
+  /** 収支の合計が合わないとき：和了者に足す点（マイナスなら引く） */
+  sticks?: number;
   /** 直し方が複数あるとき（ボタンを並べる） */
   fixes?: { kind: 'dropturn' | 'dropdraw'; seat: Seat; index: number; label: string }[];
   /** river のとき：問題の牌の位置。河の長さと同じ値なら「ここに牌が足りない」 */
@@ -178,7 +181,28 @@ export function diagnose(board: BoardSnapshot, names: readonly string[], opts: D
   if (resultEntered && r.kind === 'agari' && r.winner === r.from && board.winTile === undefined) {
     issues.push({ seat: r.winner, area: 'result', message: `${nm(r.winner!)}の自摸の和了牌が入っていない` });
   }
+  if (resultEntered) issues.push(...sumIssue(board));
   return issues;
+}
+
+/**
+ * 4人の収支の合計：和了なら供託と立直棒の分だけプラス、流局なら0になる。
+ * 点数を入れたあとで立直や供託を直すと合わなくなり、次の局の持ち点がずれるので知らせる（まだ全員0点なら何も言わない）
+ */
+function sumIssue(board: BoardSnapshot): Issue[] {
+  const r = board.result;
+  const deltas = Array.isArray(r.raw[1]) ? r.raw[1].map(Number) : [];
+  if (!deltas.some((d) => d)) return [];
+  const want = r.kind === 'agari' ? 1000 * ((Number(board.setup.kyotaku) || 0) + riichiSeats(board).length) : 0;
+  const diff = want - deltas.reduce((a, b) => a + b, 0);
+  if (!diff) return [];
+  const issue: Issue = {
+    area: 'result', level: 'warn',
+    message: `4人の収支を足すと${(want - diff).toLocaleString('en-US')}点です。${r.kind === 'agari' ? '供託と立直棒から数えると' : '流局なので'}${want.toLocaleString('en-US')}点になるはずです`,
+  };
+  // 差が立直棒の本数で説明できるときだけ、ワンタップで直せるようにする
+  if (r.kind === 'agari' && diff % 1000 === 0 && Math.abs(diff) <= 4000) issue.sticks = diff;
+  return [issue];
 }
 
 /** 配牌と全巡のツモが入っていて、最終形が決まるか */

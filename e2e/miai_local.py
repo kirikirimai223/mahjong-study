@@ -55,7 +55,7 @@ async def main():
         # 振り返り：基準に jandemy の Miai が並ぶ
         await pg.goto(f'http://localhost:5173/rounds/{r0["id"]}/review?p=1-8'); await pg.wait_for_selector('.naga')
         out['types'] = await pg.inner_text('select[aria-label="基準のタイプ"]') if await pg.locator('select[aria-label="基準のタイプ"]').count() else await pg.inner_text('.naga')
-        out['type_listed'] = '・jandemy' in out['types']
+        out['type_listed'] = 'Miai Aⓙ' in out['types']
         # もしも局面：開くと元の局面を評価。手の1枚目と自分の点数を変えて解析
         await pg.click('details.whatif summary')
         await pg.wait_for_selector('.whatif-table tbody tr', timeout=120000)
