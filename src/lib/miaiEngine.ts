@@ -1,5 +1,5 @@
 // Miai の推論エンジン（Mikiri）を、ブラウザの中（Web Worker）で動かす。
-// WebGPU が使える端末は WebGPU、使えない端末は WebAssembly で計算する（サーバーは使わない）。
+// 計算は WebAssembly でする（サーバーは使わない）。WebGPU は出来事ごとに端末の GPU とやり取りするので、こちらの方が遅かった（2026-12-20 に PC で計測）。
 // モデルの重み（約49MB、Miai Model License 1.0）は最初の1回だけ読み込み、端末に保存して次からはそれを使う
 import { MikiriClient } from '../vendor/mikiri/index';
 import { eastOnlyOf, seatRoundEvents, stepsToSummary, wantsOutcome, type MiaiBot, type MjaiEvent, type StepResult } from './mikiri';
@@ -35,8 +35,9 @@ function createClient(c: Conf, onProgress?: (p: EngineProgress) => void) {
   return MikiriClient.create({
     bot: c.bot, seat: c.seat, eastOnly: c.eastOnly, topK: 32,
     modelUrl: MIAI_MODEL.url, expectedSha256: MIAI_MODEL.sha256, cacheKey: MIAI_MODEL.cacheKey,
-    wasmUrl: new URL('/mikiri/mikiri.mjs', location.origin).href,
-    wgslUrl: new URL('/mikiri/mikiri_v1.wgsl', location.origin).href,
+    backend: 'wasm',
+    // 部品を作り直したら、フォルダの名前も変える（端末に残った古い .mjs と新しい .wasm が混ざると動かないため）
+    wasmUrl: new URL('/mikiri/v2612-2/mikiri.mjs', location.origin).href,
     onDownloadProgress: (done, total) => onProgress?.({ stage: 'download', done, total: total ?? MIAI_MODEL.bytes }),
   });
 }
