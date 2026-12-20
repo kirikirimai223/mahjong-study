@@ -42,3 +42,4 @@
 - `python3 e2e/app_mock.py`
   … Supabase の REST をブラウザ内で偽装して、勉強会の作成 → 半荘 → 局の入力・自動保存・次の局へ → まとめて出力 → 試作の記録の取り込み までを通す
 - `python3 e2e/crawl.py [出力先]` … 画面チェック用：偽のデータで全画面を 390px・360px で撮り、画面のエラー・はみ出し・壊れた画像を `report.json` にまとめる（`docs/automation.md` の定期実行で使う）
+- `python3 e2e/pxr_local.py` … jandemy の中の pxr の解析（モデルが `public/pxr/models/` に要る。作り方は `scripts/pxr/README.md`）

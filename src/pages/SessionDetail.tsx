@@ -389,6 +389,7 @@ export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: nu
   const [busy, setBusy] = useState(false);
   const [deck, setDeck] = useState<DeckState | null>(null);
   const [local, setLocal] = useState(false);
+  const [pxr, setPxr] = useState(false);
   async function run(file?: File) {
     setBusy(true);
     let d = deckStart(file ? `${file.name} を読んでいます` : '結果を読んでいます');
@@ -438,12 +439,21 @@ export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: nu
           </Suspense>
         )}
       </details>
+      <details className="miai-local pxr-local" onToggle={(e) => setPxr((e.target as HTMLDetailsElement).open)}>
+        <summary className="small"><b>jandemyの中でpxrに解析させる</b> <small className="quiet">（試作）</small></summary>
+        {pxr && (
+          <Suspense fallback={<small className="quiet">読み込んでいます…</small>}>
+            <PxrAnalyze rounds={rounds} onDone={onDone} />
+          </Suspense>
+        )}
+      </details>
     </div>
   );
 }
 
 // Miai を端末の中で動かす画面。エンジンが大きいので、開いたときに読み込む
 const MiaiAnalyze = lazy(() => import('../components/MiaiRun').then((m) => ({ default: m.MiaiAnalyze })));
+const PxrAnalyze = lazy(() => import('../components/PxrRun').then((m) => ({ default: m.PxrAnalyze })));
 
 const miaiUrl = (id: string) => (/^[0-9a-z]{8,40}$/i.test(id) ? `https://riichi.miai.moe/r/${id}` : '');
 

@@ -77,7 +77,8 @@ export const MIAI_POINTS = [1000, 2000, 4000, 8000, 12000, 18000];
  * 打牌する家から見た、ほかの1家の見積もり（NAGAの tenpai_s/t/k・danger_s/t/k）。
  * tenpai：聴牌している確率（0〜1）。danger：牌ごとの放銃の危険度（0〜1。その家にいちばん危ない牌が 1 近くになる相対の値。0.001 未満は省く）
  */
-export type NagaOther = { seat: number; tenpai: number | null; danger: Record<string, number> };
+/** by：見積もったAI（無ければNAGA） */
+export type NagaOther = { seat: number; tenpai: number | null; danger: Record<string, number>; by?: 'pxr' };
 /**
  * 局面ごとの、4家それぞれの見込み（NAGAの end_type・game_rank・machi）。並びは席の番号（0〜3）。
  * end：この局の終わり方 [和了, 放銃, 横移動, 流局]（0〜1）。rank：半荘の最終順位 [1位, 2位, 3位, 4位]（0〜1）。
@@ -492,7 +493,8 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       if (d.miai || base.miai) base.miai = pad(d.miai, null, off, len, cur ? base.miai : undefined);
       if (d.kanMiai || base.kanMiai) base.kanMiai = pad(d.kanMiai, null, off, len, cur ? base.kanMiai : undefined);
       if (d.realRiichi) base.realRiichi = true;
-      if (d.others && !base.others) base.others = d.others;
+      // 他家の聴牌率・危険度は1つだけ出す。NAGAの見積もりがあれば、pxr より先に使う
+      if (d.others && (!base.others || (base.others[0]?.by && !d.others[0]?.by))) base.others = d.others;
       if (d.outlook && !base.outlook) base.outlook = d.outlook;
       if (d.realKan && d.realKan !== 'skip') base.realKan = d.realKan; else base.realKan ??= d.realKan;
       decisions.set(key, base);
