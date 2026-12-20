@@ -880,7 +880,7 @@ let currentCounts = [];
 function issuesHTML() {
   const errors = currentIssues.filter((i) => i.level !== 'warn');
   const warns = currentIssues.filter((i) => i.level === 'warn');
-  const warnHTML = warns.map((i) => `<button class="issue warn" data-act="goissue" data-v="${currentIssues.indexOf(i)}">${i.message}</button>`).join('');
+  const warnHTML = warns.map((i) => `<button class="issue warn" data-act="goissue" data-v="${currentIssues.indexOf(i)}">${i.message}</button>${i.sticks ? `<button class="fixbtn" data-act="fixsticks" data-v="${currentIssues.indexOf(i)}">${state.names[state.result.winner]}${i.sticks > 0 ? 'に' : 'から'}${Math.abs(i.sticks).toLocaleString('en-US')}点${i.sticks > 0 ? '足す' : '引く'}</button>` : ''}`).join('');
   if (errors.length === 0) return `<div class="issues ok">${warns.length ? `矛盾はありませんが、注意が${warns.length}件あります` : "入力に矛盾はありません"}${warnHTML}</div>`;
   const open = state.ui.issuesOpen;
   const list = open ? errors : errors.slice(0, 2);
@@ -1686,9 +1686,8 @@ root.addEventListener('click', (ev) => {
       // 他家の河：視点を移してその牌を選ぶ。正面の河：選択の切り替え
       if (state.ui.seat !== seat || state.ui.mode !== 'river') return focus(seat, 'river', { selected: { seat, idx, tapped: true } });
       const cur = state.ui.selected;
-      // 選んである牌をもう一度タップしたら削除（置いた直後の自動選択は数えない。間違えたら「戻す」）
-      if (cur && cur.tapped && cur.seat === seat && cur.idx === idx) return commit((st) => { deleteRiver(st, seat, idx); });
-      state.ui.selected = { seat, idx, tapped: true };
+      // 選んである牌をもう一度タップしたら選択を外す（消すのは「削除」ボタンだけ。押し間違いで消えないように）
+      state.ui.selected = cur && cur.tapped && cur.seat === seat && cur.idx === idx ? null : { seat, idx, tapped: true };
       state.ui.riverInsert = null;
       return render();
     }
@@ -1699,16 +1698,29 @@ root.addEventListener('click', (ev) => {
       river.forEach((r) => { delete r.riichi; });
       if (on) { river[s.idx].riichi = true; river.forEach((r, i) => { if (i > s.idx && r.tsumogiri !== false) r.tsumogiri = true; }); }
     });
-    case 'delriver': return commit((st) => { deleteRiver(st, st.ui.selected.seat, st.ui.selected.idx); });
+    case 'delriver': return commit((st) => {
+      const { seat: s, idx: i } = st.ui.selected;
+      const r = st.seats[s].river[i];
+      const by = r.calledBy;
+      const melds = by === undefined ? 0 : st.seats[by].melds.length;
+      const t = tileName(r.tile);
+      deleteRiver(st, s, i);
+      if (by !== undefined && st.seats[by].melds.length < melds) st.ui.flashAfter = `${t}と、それを鳴いた${st.names[by]}の副露を消しました（「戻す」で元に戻せます）`;
+    });
     case 'fix': {
       const is = currentIssues[Number(v)];
       if (is?.fix?.kind === 'tsumogiri') return commit((st) => { st.seats[is.fix.seat].river[is.fix.index].tsumogiri = true; });
       return;
     }
+    case 'fixsticks': {
+      const n = currentIssues[Number(v)]?.sticks;
+      if (!n) return;
+      return commit((st) => { const w = Number(st.result.winner); st.result.deltas[w] = Number(st.result.deltas[w]) + n; });
+    }
     case 'fix2': {
       const f = currentIssues[Number(v)]?.fixes?.[Number(el.dataset.k)];
       if (!f) return;
-      if (f.kind === 'dropturn') return commit((st) => { deleteRiver(st, f.seat, f.index); }, `${state.names[f.seat]}の${f.index + 1}打目（ツモと打牌）を消しました`);
+      if (f.kind === 'dropturn') return commit((st) => { deleteRiver(st, f.seat, f.index); st.ui.flashAfter = `${st.names[f.seat]}の${f.index + 1}打目（ツモと打牌）を消しました`; });
       if (f.kind === 'dropdraw') {
         const r = state.seats[f.seat].river[f.index];
         const d = r.draw;
@@ -1716,7 +1728,8 @@ root.addEventListener('click', (ev) => {
           const x = st.seats[f.seat].river[f.index];
           delete x.draw;
           x.tsumogiri = false; // 鳴いた後の打牌は手出し
-        }, d !== r.tile ? `ツモ（${tileName(d)}）を外しました。その牌を別の手番でツモっていたら、手牌の「?」をタップして入れてください` : 'ツモを外しました');
+          st.ui.flashAfter = d !== x.tile ? `ツモ（${tileName(d)}）を外しました。その牌を別の手番でツモっていたら、手牌の「?」をタップして入れてください` : 'ツモを外しました';
+        });
       }
       return;
     }
