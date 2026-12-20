@@ -439,20 +439,22 @@ export function NagaImport({ rounds, onDone }: { rounds: { id: string; kyoku: nu
           </Suspense>
         )}
       </details>
-      <details className="miai-local pxr-local" onToggle={(e) => setPxr((e.target as HTMLDetailsElement).open)}>
+      {PXR_READY && <details className="miai-local pxr-local" onToggle={(e) => setPxr((e.target as HTMLDetailsElement).open)}>
         <summary className="small"><b>jandemyの中でpxrに解析させる</b> <small className="quiet">（試作）</small></summary>
         {pxr && (
           <Suspense fallback={<small className="quiet">読み込んでいます…</small>}>
             <PxrAnalyze rounds={rounds} onDone={onDone} />
           </Suspense>
         )}
-      </details>
+      </details>}
     </div>
   );
 }
 
 // Miai を端末の中で動かす画面。エンジンが大きいので、開いたときに読み込む
 const MiaiAnalyze = lazy(() => import('../components/MiaiRun').then((m) => ({ default: m.MiaiAnalyze })));
+// pxr のモデルはリポジトリに無いので、置き場所を設定するまで本番・プレビューでは欄を出さない（手元の開発では public/pxr/models/ を使う）
+const PXR_READY = import.meta.env.DEV || !!import.meta.env.VITE_PXR_MODEL_URL;
 const PxrAnalyze = lazy(() => import('../components/PxrRun').then((m) => ({ default: m.PxrAnalyze })));
 
 const miaiUrl = (id: string) => (/^[0-9a-z]{8,40}$/i.test(id) ? `https://riichi.miai.moe/r/${id}` : '');
