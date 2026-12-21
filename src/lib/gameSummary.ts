@@ -3,7 +3,7 @@
 //   一致率＝打牌の第一候補と同じだった割合（鳴きの判断は入れない）、類似度＝100 −（違った打牌での「実際の評価と第一候補の評価の差」の平均）×100、
 //   どちらも立直後の打牌は数えない。損失悪手率・平均悪手確信度・予測損失は、損失の見積もりがある判断（打牌と鳴き）すべてが分母
 import { parseTenhou, type TenhouJson } from '../core/tenhou';
-import { agrees, type NagaDecision, type NagaKyoku } from './naga';
+import { agrees, isMiaiType, matchStats, type NagaDecision, type NagaKyoku } from './naga';
 
 export type SeatGame = {
   horaCount: number; horaPoint: number;
@@ -96,7 +96,7 @@ export type AiSummary = {
   similarity: number | null;
   /** 素の推奨度で測った類似度（取り込みが古く、値が無いときは null） */
   similarityRaw: number | null;
-  /** 打牌推奨度悪手率（素の推奨度 5% 未満の打牌の割合） */
+  /** 打牌推奨度悪手率（素の推奨度 5% 未満の打牌の割合）。Miai はサイトの悪手率（すべての判断のうち、選ぶ確率が1%未満のもの） */
   recBadRate: number | null;
   lossBadRate: number | null;
   meanBadConf: number | null;
@@ -151,6 +151,7 @@ export function aiSummary(list: { types: string[]; kyoku: NagaKyoku }[], seat: n
     });
   }
   const r1 = (v: number) => Math.round(v * 10) / 10;
+  const miaiBad = (type: string) => { const s = matchStats(list, seat).find((x) => x.type === type); return s?.n ? r1((s.bad / s.n) * 100) : null; };
   return [...by].map(([type, a]) => {
     const rate = (num: number) => (a.n ? r1((num / a.n) * 100) : null);
     const ev = a.hasEval && a.evalN > 0;
@@ -159,7 +160,7 @@ export function aiSummary(list: { types: string[]; kyoku: NagaKyoku }[], seat: n
       accuracy: rate(a.n - a.miss),
       similarity: rate(a.n - a.gap),
       similarityRaw: a.rawOk ? rate(a.n - a.rawGap) : null,
-      recBadRate: a.rawOk ? rate(a.recBad) : null,
+      recBadRate: isMiaiType(type) ? miaiBad(type) : a.rawOk ? rate(a.recBad) : null,
       lossBadRate: ev ? r1((a.evalBad / a.evalN) * 100) : null,
       meanBadConf: ev && a.confOk ? r1((a.conf / a.evalN) * 100) : null,
       lossPerDecision: ev ? Math.round((a.loss / a.evalN) * 100) / 100 : null,

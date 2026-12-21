@@ -47,6 +47,8 @@ export type NagaDecision = {
   realKan?: string;
   /** タイプごとの、実際の行動の予測損失と損失悪手か（NAGAの損失の見積もりがあるタイプだけ。2026年12月の更新から） */
   loss?: (NagaLoss | null)[];
+  /** タイプごとの、Miai の悪手か（bad の決め方は Tally を見る）。Miai のタイプで、2026年12月21日より後に取り込んだものだけ */
+  bad?: (boolean | null)[];
   /** タイプごとの、牌ごとの予測損失（pt）。損失の見積もりがあるタイプだけ */
   lossDist?: (Record<string, number> | null)[];
   /** タイプごとの、素の推奨度（補正前）での [実際の打牌, 推奨打牌] の評価。損失の見積もりがあるタイプだけ（類似度（素）・打牌推奨度悪手率のもと） */
@@ -105,9 +107,17 @@ export type NagaCall = {
   real: string;
   /** タイプごとの、実際の行動の予測損失と損失悪手か（損失の見積もりがあるタイプだけ） */
   loss?: (NagaLoss | null)[];
+  /** タイプごとの、Miai の悪手か（NagaDecision の bad と同じ） */
+  bad?: (boolean | null)[];
 };
+/**
+ * Miai のサイトと同じ数え方をした、1局の判断の数（n）・第一候補と同じ数（match）・悪手の数（bad）。seat は解析した家。
+ * サイトは、立直と立直宣言牌、槓とそのあとの打牌、ツモ和了も、それぞれ1つの判断として数える。
+ * 悪手は、実際の選択を Miai が選ぶ確率が1%未満のもの（https://riichi.miai.moe/understand）
+ */
+export type Tally = { seat: number; n: number; match: number; bad: number };
 /** lossUnit：タイプごとの予測損失の単位（損失の見積もりの無いタイプは null） */
-export type NagaKyoku = { kyoku: number; honba: number; decisions: NagaDecision[]; calls?: NagaCall[]; lossUnit?: (string | null)[] };
+export type NagaKyoku = { kyoku: number; honba: number; decisions: NagaDecision[]; calls?: NagaCall[]; lossUnit?: (string | null)[]; tally?: (Tally | null)[] };
 
 /** 鳴き・槓の判断の名前 */
 export const ACTION_NAME: Record<string, string> = { hora: 'ロン', skip: 'スルー', chi_low: 'チー（下）', chi_mid: 'チー（嵌）', chi_high: 'チー（上）', pon: 'ポン', daiminkan: '明槓', ankan: '暗槓', kakan: '加槓' };
@@ -490,6 +500,7 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       if (d.loss || base.loss) base.loss = pad(d.loss, null, off, len, cur ? base.loss : undefined);
       if (d.lossDist || base.lossDist) base.lossDist = pad(d.lossDist, null, off, len, cur ? base.lossDist : undefined);
       if (d.rawP || base.rawP) base.rawP = pad(d.rawP, null, off, len, cur ? base.rawP : undefined);
+      if (d.bad || base.bad) base.bad = pad(d.bad, null, off, len, cur ? base.bad : undefined);
       if (d.miai || base.miai) base.miai = pad(d.miai, null, off, len, cur ? base.miai : undefined);
       if (d.kanMiai || base.kanMiai) base.kanMiai = pad(d.kanMiai, null, off, len, cur ? base.kanMiai : undefined);
       if (d.realRiichi) base.realRiichi = true;
@@ -505,6 +516,7 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       const base: NagaCall = cur ?? { ...c, opts: [] };
       base.opts = pad(c.opts, null, off, len, cur ? base.opts : undefined);
       if (c.loss || base.loss) base.loss = pad(c.loss, null, off, len, cur ? base.loss : undefined);
+      if (c.bad || base.bad) base.bad = pad(c.bad, null, off, len, cur ? base.bad : undefined);
       if (c.real !== 'skip') base.real = c.real;
       calls.set(key, base);
     }
@@ -517,27 +529,52 @@ export function mergeNaga<T extends { reportId: string; types: string[]; kyoku: 
       if (d.loss) d.loss[i] ??= null;
       if (d.lossDist) d.lossDist[i] ??= null;
       if (d.rawP) d.rawP[i] ??= null;
+      if (d.bad) d.bad[i] ??= null;
       if (d.miai) d.miai[i] ??= null;
       if (d.kanMiai) d.kanMiai[i] ??= null;
     }
     if (!d.kan!.some(Boolean)) delete d.kan;
   }
-  for (const c of calls.values()) for (let i = 0; i < n; i++) { c.opts[i] ??= null; if (c.loss) c.loss[i] ??= null; }
+  for (const c of calls.values()) for (let i = 0; i < n; i++) { c.opts[i] ??= null; if (c.loss) c.loss[i] ??= null; if (c.bad) c.bad[i] ??= null; }
   const first = list[0];
   const lossUnit = list.some((x) => x.kyoku.lossUnit) ? list.flatMap((x) => x.types.map((_, i) => x.kyoku.lossUnit?.[i] ?? null)) : undefined;
-  return { ...first, reportId: list.map((x) => x.reportId).join('+'), types, kyoku: { ...first.kyoku, lossUnit, decisions: [...decisions.values()].sort((a, b) => a.discardIndex - b.discardIndex || a.seat - b.seat), calls: [...calls.values()] } };
+  const tally = list.some((x) => x.kyoku.tally) ? list.flatMap((x) => x.types.map((_, i) => x.kyoku.tally?.[i] ?? null)) : undefined;
+  return { ...first, reportId: list.map((x) => x.reportId).join('+'), types, kyoku: { ...first.kyoku, lossUnit, tally, decisions: [...decisions.values()].sort((a, b) => a.discardIndex - b.discardIndex || a.seat - b.seat), calls: [...calls.values()] } };
 }
 
 /** 悪手とみなす、実際の選択をAIが選ぶ割合（これ未満なら悪手） */
 export const BAD_P = 0.05;
+/** Miai の悪手の線（サイトの説明と同じ1%） */
+export const MIAI_BAD_P = 0.01;
+/** Miai の解析か（「Miai C（ラス回避）」「Miai C（ラス回避）・jandemy」など、名前で見分ける） */
+export const isMiaiType = (type: string | undefined) => /^miai/i.test(type ?? '');
+/**
+ * 前に取り込んだ Miai の解析（bad の印が無いもの）で、実際の打牌を選ぶ確率。
+ * realP は立直なら「立直する確率×その牌を切る確率」、槓をしない局面なら「槓をしないなら」の割合なので、サイトの確率に戻す
+ */
+function miaiTileP(d: NagaDecision, ti: number): number {
+  const p = d.realP[ti] ?? 1;
+  const r = d.riichi[ti];
+  if (d.realRiichi && r) return p / r;
+  const k = d.kan?.[ti];
+  return k && (d.realKan ?? 'skip') === 'skip' ? p * (k.skip ?? 1) : p;
+}
 /**
  * lossN・lossPt：損失の見積もりがあった判断の数と、予測損失の合計（平均予測損失のもと）。unit はその単位
  */
 export type MatchStat = { type: string; n: number; match: number; bad: number; lossN?: number; lossPt?: number; unit?: string };
-/** 打牌（立直・槓を含む）が悪手か。損失の見積もりがあれば損失悪手、無ければ実際の選択をAIが選ぶ割合が BAD_P 未満 */
-export function decisionBad(d: NagaDecision, ti: number): boolean {
+/** 打牌（立直・槓を含む）が悪手か。損失の見積もりがあれば損失悪手、Miai はサイトと同じ1%未満、ほかは実際の選択をAIが選ぶ割合が BAD_P 未満。type はタイプの名前 */
+export function decisionBad(d: NagaDecision, ti: number, type: string): boolean {
   const l = d.loss?.[ti];
   if (l) return l.bad;
+  if (isMiaiType(type)) {
+    if (d.bad?.[ti] != null) return d.bad[ti]!;
+    const r = d.riichi[ti];
+    const k = d.kan?.[ti];
+    return miaiTileP(d, ti) < MIAI_BAD_P
+      || (!!d.realRiichi && r != null && r < MIAI_BAD_P)
+      || (!!k && !!d.realKan && d.realKan !== 'skip' && (k[d.realKan] ?? 0) < MIAI_BAD_P);
+  }
   const miss = decisionMisses(d, ti);
   if (!miss.length) return false;
   const r = d.riichi[ti];
@@ -549,20 +586,24 @@ export function decisionBad(d: NagaDecision, ti: number): boolean {
   return Math.min(...ps) < BAD_P;
 }
 /** 鳴きの判断が悪手か（決め方は decisionBad と同じ） */
-export function callBad(c: NagaCall, ti: number): boolean {
+export function callBad(c: NagaCall, ti: number, type: string): boolean {
   const l = c.loss?.[ti];
   if (l) return l.bad;
+  if (isMiaiType(type)) return c.bad?.[ti] ?? (callMiss(c, ti) && (c.opts[ti]?.[c.real] ?? 0) < MIAI_BAD_P);
   return callMiss(c, ti) && (c.opts[ti]?.[c.real] ?? 0) < BAD_P;
 }
 /** 打牌が悪手か（何切る問題・速報用）。打牌の牌がAIの1番手と違うものだけ */
-export function discardBad(d: NagaDecision, ti: number): boolean {
+export function discardBad(d: NagaDecision, ti: number, type: string): boolean {
   if (d.pred[ti] == null || agrees(d, ti)) return false;
   const l = d.loss?.[ti];
-  return l ? l.bad : d.realP[ti] != null && d.realP[ti]! < BAD_P;
+  if (l) return l.bad;
+  if (d.realP[ti] == null) return false;
+  return isMiaiType(type) ? miaiTileP(d, ti) < MIAI_BAD_P : d.realP[ti]! < BAD_P;
 }
 /**
  * タイプ（AI）ごとの一致率・悪手率のもと。打牌（立直・槓の判断を含む）と鳴きの判断を1つずつ数える。
- * 一致＝AIのいちばん高い選択と同じ。悪手＝NAGAの損失の見積もりがあれば損失悪手、無ければ違っていて、実際の選択をAIが選ぶ割合が BAD_P 未満。
+ * Miai は、サイトと同じ数え方をした数（tally）があればそれを使う。
+ * 一致＝AIのいちばん高い選択と同じ。悪手＝NAGAの損失の見積もりがあれば損失悪手、Miai は選ぶ確率が1%未満、ほかは違っていて、実際の選択をAIが選ぶ割合が BAD_P 未満。
  * 局ごとにタイプの並びが違ってもよい（名前でまとめる）
  */
 export function matchStats(list: { types: string[]; kyoku: NagaKyoku }[], seat: number | 'all'): MatchStat[] {
@@ -571,6 +612,11 @@ export function matchStats(list: { types: string[]; kyoku: NagaKyoku }[], seat: 
   for (const x of list) {
     x.types.forEach((type, ti) => {
       const s = at(type);
+      const t = x.kyoku.tally?.[ti];
+      if (t) {
+        if (seat === 'all' || t.seat === seat) { s.n += t.n; s.match += t.match; s.bad += t.bad; }
+        return;
+      }
       for (const d of x.kyoku.decisions) {
         if (seat !== 'all' && d.seat !== seat) continue;
         const r = d.riichi[ti];
@@ -579,7 +625,7 @@ export function matchStats(list: { types: string[]; kyoku: NagaKyoku }[], seat: 
         s.n++;
         addLoss(s, d.loss?.[ti], x.kyoku.lossUnit?.[ti]);
         if (!decisionMisses(d, ti).length) s.match++;
-        if (decisionBad(d, ti)) s.bad++;
+        if (decisionBad(d, ti, type)) s.bad++;
       }
       for (const c of x.kyoku.calls ?? []) {
         if (seat !== 'all' && c.seat !== seat) continue;
@@ -588,7 +634,7 @@ export function matchStats(list: { types: string[]; kyoku: NagaKyoku }[], seat: 
         s.n++;
         addLoss(s, c.loss?.[ti], x.kyoku.lossUnit?.[ti]);
         if (!callMiss(c, ti)) s.match++;
-        if (callBad(c, ti)) s.bad++;
+        if (callBad(c, ti, type)) s.bad++;
       }
     });
   }

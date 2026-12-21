@@ -13,7 +13,7 @@ import { ReviewNav, sevColor, type Mark } from './ReviewNav';
 import { Tile, useTileCss } from '../lib/tiles';
 import { addHomework, targetSession } from '../lib/homework';
 import { useConfirm } from '../lib/useConfirm';
-import { ACTION_NAME, BAD_P, bestOf, callBad, callMiss, decisionBad, decisionMisses, matchStats, mergeNaga, mjaiTile, riskyTiles, type MatchStat, type NagaCall, type NagaDecision, type NagaLoss, type NagaOther } from '../lib/naga';
+import { ACTION_NAME, BAD_P, MIAI_BAD_P, bestOf, callBad, callMiss, decisionBad, decisionMisses, matchStats, mergeNaga, mjaiTile, riskyTiles, type MatchStat, type NagaCall, type NagaDecision, type NagaLoss, type NagaOther } from '../lib/naga';
 import type { StoredNaga } from './Reviews';
 import { NagaHand, ReviewTable } from './ReviewTable';
 import { NagaHud } from './NagaLook';
@@ -313,11 +313,11 @@ export function ReviewPage() {
       const miss = decisionMisses(d, nagaType).filter((x) => x !== '槓' || !d.realKan || d.realKan === 'skip');
       if (miss.length) {
         const p = miss.includes('打牌') ? d.realP[nagaType] : miss.includes('立直') ? (d.realRiichi ? d.riichi[nagaType] : 1 - (d.riichi[nagaType] ?? 0)) : d.realP[nagaType];
-        return [{ i, kind: '打', p: markP(p, d.loss?.[nagaType], decisionBad(d, nagaType)) }];
+        return [{ i, kind: '打', p: markP(p, d.loss?.[nagaType], decisionBad(d, nagaType, naga.types[nagaType])) }];
       }
     }
     const c = (callsOf.get(posKey(f.seat, f.discardIndex)) ?? []).find((x) => (seatFilter === 'all' || x.seat === seatFilter) && callMiss(x, nagaType));
-    return c ? [{ i, kind: '鳴', p: markP(c.opts[nagaType]?.[c.real] ?? 0, c.loss?.[nagaType], callBad(c, nagaType)) }] : [];
+    return c ? [{ i, kind: '鳴', p: markP(c.opts[nagaType]?.[c.real] ?? 0, c.loss?.[nagaType], callBad(c, nagaType, naga.types[nagaType])) }] : [];
   }) : [];
   const toRound = (r: { id: string }, end = false) => navigate(`/rounds/${r.id}/review${end ? '?p=end' : ''}`);
   // 対局のまとめ（半荘の結果発表）。?sum=1 で開く（最後の局の「次局」と、上の「結果へ」から）
@@ -337,8 +337,8 @@ export function ReviewPage() {
         const ti = n?.types.indexOf(type) ?? -1;
         if (!n || ti < 0) continue;
         const hits = [
-          ...n.kyoku.decisions.filter((d) => d.seat === seat && (bad ? decisionBad(d, ti) : decisionMisses(d, ti).length > 0)).map((d) => ({ s: d.seat, i: d.discardIndex })),
-          ...(n.kyoku.calls ?? []).filter((c) => c.seat === seat && (bad ? callBad(c, ti) : callMiss(c, ti))).map((c) => ({ s: c.from, i: c.discardIndex })),
+          ...n.kyoku.decisions.filter((d) => d.seat === seat && (bad ? decisionBad(d, ti, type) : decisionMisses(d, ti).length > 0)).map((d) => ({ s: d.seat, i: d.discardIndex })),
+          ...(n.kyoku.calls ?? []).filter((c) => c.seat === seat && (bad ? callBad(c, ti, type) : callMiss(c, ti))).map((c) => ({ s: c.from, i: c.discardIndex })),
         ];
         if (hits.length) return { r, h: hits[0] };
       }
@@ -775,7 +775,7 @@ function AiStats({ types, round, game, who }: { types: string[]; round: MatchSta
       {types.some((t) => game.find((x) => x.type === t)?.lossN) && (
         <small className="quiet loss-avg">平均予測損失（この半荘・1判断あたり）：{types.map((t) => { const g = game.find((x) => x.type === t); return g?.lossN ? `${shortType(t)} ${(g.lossPt! / g.lossN).toFixed(2)}${g.unit ?? 'pt'}` : null; }).filter(Boolean).join('・')}</small>
       )}
-      <small className="quiet">一致＝AIがいちばん高く評価した手と同じ。悪手＝NAGAの損失の見積もりがある判断は「損失悪手」（予測損失が大きく、その予測が確かな手）、ほかは実際の手をAIが選ぶ割合が{Math.round(BAD_P * 100)}%未満。解析していない家・局は数えません</small>
+      <small className="quiet">一致＝AIがいちばん高く評価した手と同じ。悪手＝NAGAの損失の見積もりがある判断は「損失悪手」（予測損失が大きく、その予測が確かな手）、Miaiはサイトと同じで実際の手をMiaiが選ぶ割合が{Math.round(MIAI_BAD_P * 100)}%未満、ほかは実際の手をAIが選ぶ割合が{Math.round(BAD_P * 100)}%未満。解析していない家・局は数えません</small>
     </div>
   );
 }

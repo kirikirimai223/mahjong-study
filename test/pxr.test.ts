@@ -53,6 +53,9 @@ describe('pxr の解析', () => {
       const sum = pxrSummary(evs, prepareRound(x, evs, SEAT), outs.filter((o) => o.ki === ki), SEAT, names);
       expect(sum.types).toEqual(['pxr・jandemy']);
       expect(sum.kyokus).toHaveLength(1);
+      // Miai だけの数え方（1%未満の悪手）は付けない
+      expect(sum.kyokus[0].tally).toBeUndefined();
+      expect([...sum.kyokus[0].decisions, ...sum.kyokus[0].calls!].some((d) => 'bad' in d)).toBe(false);
       expect(analysisFit(sum.kyokus[0], r).ok).not.toBe(false);
       for (const d of sum.kyokus[0].decisions) {
         n++;

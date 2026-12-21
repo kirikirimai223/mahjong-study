@@ -157,7 +157,7 @@ function PlayerCard({ seat, me, name, result, s, diff }: { seat: number; me: num
               <div className="dim"><dt>打牌推奨度悪手率</dt><dd className="num">{fmt(s?.recBadRate, '%')}</dd></div>
             </>
           ) : (
-            // 損失の見積もりの無いAI（Miai・極雀・epsilon、前の版のNAGA）：悪手は「実際の打牌の評価が5%未満」
+            // 損失の見積もりの無いAI（Miai・極雀・epsilon、前の版のNAGA）：悪手は「実際の打牌の評価が5%未満」。Miai だけはサイトと同じ1%未満
             <div><dt>悪手率</dt><dd className="num">{fmt(s?.recBadRate, '%')}</dd></div>
           )}
         </dl>

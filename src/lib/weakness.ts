@@ -157,7 +157,7 @@ export function buildWeakness(inputs: StatInput[], resolve: (raw: string) => str
             const c = ctx.get(`${d.seat}-${d.discardIndex}`);
             if (c?.selfRiichi && d.riichi[ti] == null && !d.kan?.[ti]) continue; // 立直の後のツモ切りは判断に数えない
             const sits = decisionSituations(d, ti, c, allLast);
-            const bad = decisionBad(d, ti);
+            const bad = decisionBad(d, ti, type);
             t.all.n++; if (bad) t.all.bad++;
             if (!decisionMisses(d, ti).length) t.match++;
             for (const s of sits) { t.by[s].n++; if (bad) t.by[s].bad++; }
@@ -165,7 +165,7 @@ export function buildWeakness(inputs: StatInput[], resolve: (raw: string) => str
           }
           for (const cl of a.kyoku.calls ?? []) {
             if (cl.seat !== f.seat || !cl.opts[ti]) continue;
-            const bad = callBad(cl, ti);
+            const bad = callBad(cl, ti, type);
             const sits: SituationId[] = ['call', ...(allLast ? ['allLast' as const] : [])];
             t.all.n++; if (bad) t.all.bad++;
             if (!callMiss(cl, ti)) t.match++;

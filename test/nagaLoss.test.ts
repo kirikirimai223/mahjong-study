@@ -34,16 +34,16 @@ describe('NAGAの損失の見積もり（損失悪手・予測損失・補正推
     expect(d.realRiichi).toBe(true);
     expect(pb(d.loss)).toEqual([null, { pt: 2.66, bad: false }, { pt: 2.07, bad: true }]);
     expect(d.loss![2]!.conf).toBeGreaterThanOrEqual(0.95);
-    expect([decisionBad(d, 1), decisionBad(d, 2)]).toEqual([false, true]);
-    expect(discardBad(d, 2)).toBe(true);
+    expect([decisionBad(d, 1, 'NAGA'), decisionBad(d, 2, 'NAGA')]).toEqual([false, true]);
+    expect(discardBad(d, 2, 'NAGA')).toBe(true);
     // ニシキ（v2.2）は立直しない打牌にだけ損失の見積もりがあるので、ここは推奨度5%未満の決め方のまま
     expect(d.loss![0]).toBeNull();
-    expect(decisionBad(d, 0)).toBe(false);
+    expect(decisionBad(d, 0, 'NAGA')).toBe(false);
   });
   it('鳴きの判断にも損失の見積もりが付く', () => {
     expect(k.calls!.length).toBe(12);
     expect(pb(k.calls![0].loss)).toEqual([null, { pt: 0, bad: false }, { pt: 0, bad: false }]);
-    expect(k.calls!.every((c) => !callBad(c, 1))).toBe(true);
+    expect(k.calls!.every((c) => !callBad(c, 1, 'NAGA'))).toBe(true);
   });
   it('一致率・悪手率は損失悪手で数え、平均予測損失のもとも足す', () => {
     const st = matchStats([{ types: s.types, kyoku: k }], 3);
@@ -68,6 +68,6 @@ describe('損失の見積もりの無いレポートは、これまでどおり'
   });
   it('何切る問題は、推奨度5%未満の打牌から作る', () => {
     const d0 = old.kyokus[0].decisions[0];
-    expect(discardBad(d0, 0)).toBe(true); // 9筒（0.1%）
+    expect(discardBad(d0, 0, 'NAGA')).toBe(true); // 9筒（0.1%）
   });
 });
