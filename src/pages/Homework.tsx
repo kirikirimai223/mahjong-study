@@ -67,7 +67,7 @@ export function Homework() {
       {target && (
         <p className="hw-sub">
           {fmtDate(target.held_on)}{target.title ? `　テーマ「${target.title}」` : ''}。
-          {total > 0 ? <><span className="num accent">{n}/{total}</span> 終わりました。</> : 'まだ宿題はありません。'}
+          {total > 0 ? <><span className="num accent">{n}/{total}</span> 終わりました。</> : data && data.items.length > 0 ? 'まだ宿題はありません。' : null}
         </p>
       )}
       <AnimatePresence>
