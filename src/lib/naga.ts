@@ -112,7 +112,7 @@ export type NagaCall = {
 };
 /**
  * Miai のサイトと同じ数え方をした、1局の判断の数（n）・第一候補と同じ数（match）・悪手の数（bad）。seat は解析した家。
- * サイトは、立直と立直宣言牌、槓とそのあとの打牌、ツモ和了も、それぞれ1つの判断として数える。
+ * サイトは、立直と立直宣言牌、槓とそのあとの打牌、ツモ和了も、それぞれ1つの判断として数え、選べる手が1つだけの判断（立直の後のツモ切りなど）は数えない。
  * 悪手は、実際の選択を Miai が選ぶ確率が1%未満のもの（https://riichi.miai.moe/understand）
  */
 export type Tally = { seat: number; n: number; match: number; bad: number };

@@ -15,7 +15,7 @@ type Ev = Action & {
 };
 /** classes：和了率（リーチ・ダマ・副露 × 打点6段階、1万分率）。reward：期待値（E[V]、1/100 pt）。前に取り込んだものには無い */
 type Option = { event: Action; p: number; classes?: number[]; reward?: number | null };
-/** played・matched が null：ほかの家の鳴き・ロンで流れて、実際に選んだものが分からない判断（サイトでも数えない） */
+/** matched が null：選べる手が1つだけの判断か、ほかの家の鳴き・ロンで流れて実際に選んだものが分からない判断（played も null）。サイトは一致率・悪手率に数えない */
 type Decision = { at: number; played: number | null; matched?: boolean | null; bad?: boolean | null; options: Option[] };
 /** 出来事 at の時点での、牌ごとの放銃率（seats は下家から順にほかの家 × 打点6段階、1万分率） */
 type TileRisk = { at: number; tiles: { pai: string; seats: number[][] }[] };
@@ -117,8 +117,14 @@ export function miaiTypeName(bot?: string | null, mode?: string | null): string 
   return `${name}${m ? `（${m}）` : ''}`;
 }
 
-/** 実際に選んだものが分かる判断か（サイトの一致率・悪手率の分母） */
-const judged = (d: Decision) => d.played != null && d.matched !== null && !!d.options[d.played];
+/**
+ * サイトの一致率・悪手率の分母に入る判断か。サイトの印（matched）があればそれに従う。
+ * 印が無いとき（jandemy の中で動かしたとき）は、選べる手が2つ以上ある判断だけ（確率が0の選択肢も、選べるなら数に入れる）
+ */
+function judged(d: Decision): boolean {
+  if (d.played == null || !d.options[d.played] || d.matched === null) return false;
+  return d.matched !== undefined || d.options.length > 1;
+}
 /** 悪手か。サイトの印があればそれ、無ければ（jandemy の中で動かしたときなど）サイトの決め方と同じ、選ぶ確率が1%未満 */
 const isBad = (d: Decision) => judged(d) && (d.bad ?? d.options[d.played!].p < MIAI_BAD_P);
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { extractMiai, type MiaiResult } from '../src/lib/miai';
+import { miaiFileSummary } from '../src/lib/miaiFile';
 import { aiSummary } from '../src/lib/gameSummary';
 import { decisionBad, isMiaiType, matchStats, mergeNaga, type NagaKyoku } from '../src/lib/naga';
 
@@ -32,14 +33,26 @@ describe('Miai の悪手率をサイトと合わせる', () => {
       expect(matchStats(listOf(r), (r.review.seat + 1) % 4)[0].n).toBe(0);
       expect(aiSummary(listOf(r), r.review.seat)[0].recBadRate).toBe(Math.round((want.bad / want.n) * 1000) / 10);
     });
-    it(`${f}：サイトの印が無くても（jandemy の中の解析）同じ数になる`, () => {
-      expect(matchStats(listOf(noMarks(r)), 'all')[0]).toMatchObject(want);
+    it(`${f}：サイトの印が無くても（jandemy の中の解析）、選べる手が2つ以上ある判断だけを同じ決め方で数える`, () => {
+      const multi = ds.filter((d) => d.options.length > 1);
+      expect(matchStats(listOf(noMarks(r)), 'all')[0]).toMatchObject({ n: multi.length, match: multi.filter((d) => d.matched).length, bad: want.bad });
     });
     it(`${f}：前に取り込んだ解析でも、悪手の数はサイトと同じ`, () => {
       const old = listOf(r).map((x) => ({ ...x, kyoku: oldKyoku(x.kyoku) }));
       expect(matchStats(old, 'all')[0].bad).toBe(want.bad);
     });
   }
+  it('書き出したファイル（立直あり）：選べる手が1つだけの判断は数えず、サイトの印と同じ数になる', () => {
+    const { file, rounds } = JSON.parse(gunzipSync(readFileSync(new URL('./miai-file.json.gz', import.meta.url))).toString());
+    const ds = file.decisions as { played: number | null; matched: boolean | null; bad: boolean | null; options: unknown[] }[];
+    const marked = ds.filter((d) => d.matched != null);
+    expect(ds.filter((d) => d.played != null && d.options.length === 1).length).toBeGreaterThan(0);
+    const want = { n: marked.length, match: marked.filter((d) => d.matched).length, bad: marked.filter((d) => d.bad).length };
+    const count = (f: typeof file) => { const { summary: s } = miaiFileSummary(f, rounds); return matchStats(s.kyokus.map((kyoku) => ({ types: s.types, kyoku })), 'all')[0]; };
+    expect(count(file)).toMatchObject(want);
+    // 印が無くても（matched・bad を消しても）同じ
+    expect(count({ ...file, decisions: file.decisions.map(({ matched: _m, bad: _b, ...d }: Record<string, unknown>) => d) })).toMatchObject(want);
+  });
   it('実際に選んだものが分からない判断は数えない', () => {
     const r = load(files[0]);
     const i = r.review.decisions.findIndex((d) => d.bad && d.options.some((o) => o.event.type === 'none'));
