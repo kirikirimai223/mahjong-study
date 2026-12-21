@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { extractMiai, miaiTenhou, type MiaiResult } from '../src/lib/miai';
-import { BAD_P } from '../src/lib/naga';
+import { MIAI_BAD_P } from '../src/lib/naga';
 import { liveFlags, liveRound, rankOrder } from '../src/lib/live';
 
 const res: MiaiResult = JSON.parse(gunzipSync(readFileSync(new URL('./miai-review.json.gz', import.meta.url))).toString());
@@ -22,12 +22,12 @@ describe('当日モード', () => {
     }
   });
   it('AIと分かれた打牌は悪手だけ、悪い順', () => {
-    const fl = sum.kyokus.flatMap((k) => liveFlags(k, 99));
+    const fl = sum.kyokus.flatMap((k) => liveFlags(k, sum.types[0], 99));
     expect(fl.length).toBeGreaterThan(0);
-    for (const f of fl) expect(f.p).toBeLessThan(BAD_P);
-    const one = liveFlags(sum.kyokus.find((k) => liveFlags(k, 99).length > 1), 99);
+    for (const f of fl) expect(f.p).toBeLessThan(MIAI_BAD_P);
+    const one = liveFlags(sum.kyokus.find((k) => liveFlags(k, sum.types[0], 99).length > 1), sum.types[0], 99);
     if (one.length > 1) expect(one[0].p).toBeLessThanOrEqual(one[1].p);
-    expect(liveFlags(null)).toEqual([]);
+    expect(liveFlags(null, '')).toEqual([]);
   });
   it('順位', () => {
     expect(rankOrder([25000, 32000, 25000, 18000])).toEqual([1, 0, 2, 3]);

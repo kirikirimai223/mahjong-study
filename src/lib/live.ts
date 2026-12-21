@@ -35,10 +35,10 @@ export function liveRound(json: TenhouJson): LiveRound | null {
 }
 
 /** この局でAIと分かれた打牌（悪手になったものを、悪い順に） */
-export function liveFlags(k: NagaKyoku | null | undefined, limit = 4): LiveFlag[] {
+export function liveFlags(k: NagaKyoku | null | undefined, type: string, limit = 4): LiveFlag[] {
   if (!k) return [];
   return k.decisions
-    .filter((d) => d.realP[0] != null && d.pred[0] != null && kindKey(d.pred[0]!) !== kindKey(d.real) && discardBad(d, 0))
+    .filter((d) => d.realP[0] != null && d.pred[0] != null && kindKey(d.pred[0]!) !== kindKey(d.real) && discardBad(d, 0, type))
     .sort((a, b) => a.realP[0]! - b.realP[0]!)
     .slice(0, limit)
     .map((d) => ({ seat: d.seat, turn: d.discardIndex + 1, real: name(kindKey(d.real)), best: name(kindKey(d.pred[0]!)), p: d.realP[0]! }));

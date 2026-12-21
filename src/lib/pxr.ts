@@ -1,6 +1,6 @@
 // 麻雀AI pxr-mahjong（https://github.com/ShintaroMinami/pxr-mahjong、南 慎太朗さん。コードは MIT、重みは CC BY-NC 4.0）の結果を、jandemy の解析の形にする。
 // pxr が出すのは、行動121種類の確率（推奨度）と、ほかの家の聴牌率・待ちの見積もり。期待値（pt）と和了率は無い。
-// Miai の解析結果と同じ形（MiaiReview）にしてから extractMiai を通すので、鳴き・立直・槓の数え方は Miai と同じになる
+// Miai の解析結果と同じ形（MiaiReview）にしてから extractMiai を通すので、鳴き・立直・槓の分け方は Miai と同じになる（悪手の線は Miai の1%ではなく、ほかのAIと同じ5%）
 import { extractMiai, type MiaiReview } from './miai';
 import type { NagaOther, NagaSummary } from './naga';
 import { plain } from './gokujan';
@@ -112,6 +112,11 @@ export function pxrSummary(evs: MjaiEvent[], ds: PxrDecision[], outs: PxrOutput[
     const n = evs.slice(0, d.event).filter((e) => e.type === 'dahai' && e.actor === seat).length;
     others.set(n, pxrOthers(outs[i], seat));
   });
-  for (const k of sum.kyokus) for (const d of k.decisions) { const o = others.get(d.discardIndex); if (o) d.others = o; }
+  for (const k of sum.kyokus) {
+    // Miai のサイトに合わせた数え方と悪手の印は、Miai だけのもの
+    delete k.tally;
+    for (const c of k.calls ?? []) delete c.bad;
+    for (const d of k.decisions) { delete d.bad; const o = others.get(d.discardIndex); if (o) d.others = o; }
+  }
   return { reportId: reportId(evs, seat), types: [PXR_TYPE], kyokus: sum.kyokus };
 }

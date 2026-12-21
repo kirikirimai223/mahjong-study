@@ -217,7 +217,7 @@ export function miaiFileSummary(f: MiaiFile, rounds: unknown[]): { summary: Naga
     known.forEach((d, i) => {
       if (at[i] == null) return;
       decisions.push({
-        at: base + at[i]!, played: d.played!, matched: d.matched ?? undefined, bad: d.bad ?? undefined,
+        at: base + at[i]!, played: d.played!, matched: d.matched, bad: d.bad ?? undefined,
         options: d.options.map((o) => ({
           event: o.event, p: o.p, reward: o.ev == null ? null : o.ev * 100,
           ...(o.classes && o.classes.length >= 18 ? { classes: o.classes.slice(0, 18).map(toUnits) } : {}),

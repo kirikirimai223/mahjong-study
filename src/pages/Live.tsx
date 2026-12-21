@@ -64,7 +64,7 @@ export function Live() {
   const game = games.find((g) => g.id === cur?.game_id);
   const inGame = ordered.filter((r) => r.game_id === cur?.game_id);
   const lr = cur ? liveRound(cur.tenhou_json as TenhouJson) : null;
-  const flags = liveFlags(cur ? ai[cur.id]?.kyoku : null);
+  const flags = liveFlags(cur ? ai[cur.id]?.kyoku : null, (cur && ai[cur.id]?.types[0]) || '');
   const after = lr ? lr.start.map((p, i) => p + lr.deltas[i]) : [];
   const order = lr ? rankOrder(after) : [];
 

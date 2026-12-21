@@ -4,7 +4,7 @@ import { aiName } from '../lib/aiName';
 import { useState, type ReactNode } from 'react';
 import type { ReviewFrame } from '../lib/kanStep';
 import { Tile } from '../lib/tiles';
-import { MIAI_POINTS, decisionMisses, mjaiTile, type MiaiEval, type NagaDecision } from '../lib/naga';
+import { MIAI_BAD_P, MIAI_POINTS, decisionBad, decisionMisses, mjaiTile, type MiaiEval, type NagaDecision } from '../lib/naga';
 import { addCols, attackRows, cardZoom, defenceRows, evText, lossText, miaiType, rate, sum, type Zoom } from '../lib/miaiLook';
 import type { StoredNaga } from './Reviews';
 
@@ -57,7 +57,8 @@ export function MiaiPanel({ head, naga, frame, decision, type, setType, fallback
   const pick = m ? m.pick : (decision.pred[ct] ?? '').replace(/r$/, '');
   const real = m ? m.real : decision.realRiichi ? 'reach' : decision.real.replace(/r$/, '');
   const ok = m ? m.pick === m.real : decisionMisses(decision, ct).length === 0;
-  const bad = !onKan && !!decision.loss?.[ct]?.bad;
+  // 悪手の札は、Miai のサイトと同じ1%未満（この札は、カードに出ている選択そのものの確率で決める）
+  const bad = m ? !ok && (m.p[real] ?? 0) < MIAI_BAD_P : !onKan && decisionBad(decision, ct, naga.types[ct] ?? '');
   const ev = m?.ev[pick];
   const loss = m && m.ev[real] != null && ev != null ? m.ev[real] - ev : null;
   const how = onKan ? '' : frame.tsumogiri ? 'ツモ切り' : '手出し';

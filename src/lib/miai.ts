@@ -4,7 +4,7 @@
 //   review.decisions … 判断ごとの評価。at は判断した時点の出来事の番号、options は選択肢と評価、played は実際に選んだもの
 //   review.results   … 局ごとの結果（天鳳形式のまま）
 import type { MiaiEval, NagaCall, NagaDecision, NagaKyoku, NagaSummary } from './naga';
-import { mjaiTile } from './naga';
+import { MIAI_BAD_P, mjaiTile } from './naga';
 import { callName, plain, round3, type Action } from './gokujan';
 import { formatDiscard, formatTake, type TenhouJson } from '../core/tenhou';
 import type { DiscardEntry, Seat, TakeEntry, Tile } from '../core/types';
@@ -15,7 +15,8 @@ type Ev = Action & {
 };
 /** classes：和了率（リーチ・ダマ・副露 × 打点6段階、1万分率）。reward：期待値（E[V]、1/100 pt）。前に取り込んだものには無い */
 type Option = { event: Action; p: number; classes?: number[]; reward?: number | null };
-type Decision = { at: number; played: number; matched?: boolean; bad?: boolean; options: Option[] };
+/** matched が null：選べる手が1つだけの判断か、ほかの家の鳴き・ロンで流れて実際に選んだものが分からない判断（played も null）。サイトは一致率・悪手率に数えない */
+type Decision = { at: number; played: number | null; matched?: boolean | null; bad?: boolean | null; options: Option[] };
 /** 出来事 at の時点での、牌ごとの放銃率（seats は下家から順にほかの家 × 打点6段階、1万分率） */
 type TileRisk = { at: number; tiles: { pai: string; seats: number[][] }[] };
 export type MiaiReview = { names: string[]; seat: number; mode?: string; bot_name?: string; events: Ev[]; results: unknown[][]; decisions: Decision[]; tiles?: TileRisk[] };
@@ -116,6 +117,17 @@ export function miaiTypeName(bot?: string | null, mode?: string | null): string 
   return `${name}${m ? `（${m}）` : ''}`;
 }
 
+/**
+ * サイトの一致率・悪手率の分母に入る判断か。サイトの印（matched）があればそれに従う。
+ * 印が無いとき（jandemy の中で動かしたとき）は、選べる手が2つ以上ある判断だけ（確率が0の選択肢も、選べるなら数に入れる）
+ */
+function judged(d: Decision): boolean {
+  if (d.played == null || !d.options[d.played] || d.matched === null) return false;
+  return d.matched !== undefined || d.options.length > 1;
+}
+/** 悪手か。サイトの印があればそれ、無ければ（jandemy の中で動かしたときなど）サイトの決め方と同じ、選ぶ確率が1%未満 */
+const isBad = (d: Decision) => judged(d) && (d.bad ?? d.options[d.played!].p < MIAI_BAD_P);
+
 /** 解析結果を、局ごとの判断にする（NAGAと同じ形。types は1つ） */
 export function extractMiai(res: MiaiResult): NagaSummary {
   const r = res.review;
@@ -132,12 +144,18 @@ export function extractMiai(res: MiaiResult): NagaSummary {
   r.events.forEach((e, i) => {
     if (e.type === 'start_kyoku') {
       const ba = ['E', 'S', 'W', 'N'].indexOf(e.bakaze ?? 'E');
-      k = { kyoku: ba * 4 + (e.kyoku ?? 1) - 1, honba: e.honba ?? 0, decisions: [], calls: [] };
+      k = { kyoku: ba * 4 + (e.kyoku ?? 1) - 1, honba: e.honba ?? 0, decisions: [], calls: [], tally: [{ seat: r.seat, n: 0, match: 0, bad: 0 }] };
       kyokus.push(k); count.fill(0); pending = after = kanD = null;
     }
     if (!k) return;
     const kk = k as NagaKyoku;
     const d = byAt.get(i);
+    if (d && judged(d)) {
+      const t = kk.tally![0]!;
+      t.n++;
+      if (d.matched ?? d.options[d.played!].p >= Math.max(...d.options.map((o) => o.p))) t.match++;
+      if (isBad(d)) t.bad++;
+    }
     const a = e.actor ?? -1;
     const who = d?.options[0]?.event.actor ?? (d?.options.find((o) => o.event.actor != null)?.event.actor);
     if (e.type === 'tsumo' || e.type === 'chi' || e.type === 'pon') {
@@ -147,7 +165,11 @@ export function extractMiai(res: MiaiResult): NagaSummary {
     } else if (e.type === 'ankan' || e.type === 'kakan') {
       if (d && who !== a) { /* 搶槓の判断は使わない */ } else { kanD = pending; pending = d && who === a ? d : null; }
     } else if (e.type === 'dahai') {
-      if (pending || after) kk.decisions.push(toDecision(a, count[a], e, pending ?? after!, pending ? after : null, kanD, evalOf(a, pending ?? after!), kanD ? evalOf(a, kanD) : null));
+      if (pending || after) {
+        const x = toDecision(a, count[a], e, pending ?? after!, pending ? after : null, kanD, evalOf(a, pending ?? after!), kanD ? evalOf(a, kanD) : null);
+        x.bad = [[pending, after, kanD].some((y) => !!y && isBad(y))];
+        kk.decisions.push(x);
+      }
       pending = after = kanD = null;
       // ほかの家の打牌に対する、鳴き・ロンの判断
       if (d && who != null && who !== a) kk.calls!.push(toCall(who, a, count[a], e.pai ?? '', d));
@@ -157,13 +179,15 @@ export function extractMiai(res: MiaiResult): NagaSummary {
   return { reportId: `miai:${res.id}`, types: [type], kyokus };
 }
 
+const playedEvent = (d: Decision) => (d.played == null ? undefined : d.options[d.played]?.event);
+
 function toCall(seat: number, from: number, discardIndex: number, tile: string, d: Decision): NagaCall {
   const o: Record<string, number> = {};
   for (const x of d.options) {
     const n = callName(x.event);
     if (n) o[n] = round3((o[n] ?? 0) + x.p);
   }
-  return { seat, from, discardIndex, tile, opts: [o], real: callName(d.options[d.played]?.event ?? { type: 'none' }) ?? 'skip' };
+  return { seat, from, discardIndex, tile, opts: [o], real: callName(playedEvent(d) ?? { type: 'none' }) ?? 'skip', bad: [isBad(d)] };
 }
 
 const SCALE = 10000;
@@ -183,7 +207,7 @@ export function miaiEval(d: Decision, risk: TileRisk | undefined, seat: number, 
   if (!d.options.length || (!hasAtk && !hasEv && !risk)) return null;
   const groups = new Map<string, Option[]>();
   for (const o of d.options) { const k = optKey(o.event); groups.set(k, [...(groups.get(k) ?? []), o]); }
-  const out: MiaiEval = { pick: optKey(d.options[0].event), real: optKey(d.options[d.played]?.event ?? { type: 'none' }), p: {}, ev: {}, atk: {}, def: {} };
+  const out: MiaiEval = { pick: optKey(d.options[0].event), real: optKey(playedEvent(d) ?? { type: 'none' }), p: {}, ev: {}, atk: {}, def: {} };
   for (const [k, list] of groups) {
     const p = list.reduce((s, o) => s + o.p, 0);
     out.p[k] = round4(p);
@@ -218,7 +242,7 @@ function toDecision(seat: number, discardIndex: number, m: Ev, d: Decision, afte
     if (o.event.type === 'dahai') add(o.event.pai ?? '', o.p * scale);
     else if (o.event.type === 'reach') reachP = (reachP ?? 0) + o.p * scale;
   }
-  const playedType = d.options[d.played]?.event.type;
+  const playedType = playedEvent(d)?.type;
   if (reachP != null && after) {
     for (const o of after.options) if (o.event.type === 'dahai') add(o.event.pai ?? '', reachP * o.p);
   } else if (reachP != null && playedType === 'reach') add(real, reachP);
@@ -251,7 +275,7 @@ function toDecision(seat: number, discardIndex: number, m: Ev, d: Decision, afte
   const kd = kanD ?? d;
   const ko = kanOf(kd);
   if (ko) {
-    const pt = kd.options[kd.played]?.event.type;
+    const pt = playedEvent(kd)?.type;
     out.kan = [ko]; out.realKan = pt === 'ankan' || pt === 'kakan' ? pt : 'skip';
   }
   return out;

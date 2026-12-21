@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { extractMiai, miaiTenhou, type MiaiResult } from '../src/lib/miai';
-import { BAD_P, mjaiTile } from '../src/lib/naga';
+import { MIAI_BAD_P, mjaiTile } from '../src/lib/naga';
 import type { StatInput } from '../src/lib/playerStats';
 import { buildQuestions, isCorrect, orderQuestions } from '../src/lib/quiz';
 
@@ -19,11 +19,11 @@ const inputs: StatInput[] = game.log.map((round, i) => {
 describe('何切る問題集', () => {
   const qs = buildQuestions(inputs);
   it('悪手の局面だけを問題にし、AIの1番手が手の中にある', () => {
-    const bads = sum.kyokus.flatMap((k) => k.decisions).filter((d) => d.realP[0] != null && d.realP[0]! < BAD_P && d.pred[0] && d.pred[0].replace(/r$/, '') !== d.real.replace(/r$/, ''));
+    const bads = sum.kyokus.flatMap((k) => k.decisions).filter((d) => d.realP[0] != null && d.realP[0]! < MIAI_BAD_P && d.pred[0] && d.pred[0].replace(/r$/, '') !== d.real.replace(/r$/, ''));
     expect(qs.length).toBeGreaterThan(0);
     expect(qs.length).toBeLessThanOrEqual(bads.length);
     for (const q of qs) {
-      expect(q.realP).toBeLessThan(BAD_P);
+      expect(q.realP).toBeLessThan(MIAI_BAD_P);
       expect(q.best).not.toBe(q.real);
       const all = [...q.hand, ...(q.drawn != null ? [q.drawn] : [])];
       expect(all.length % 3).toBe(2);
