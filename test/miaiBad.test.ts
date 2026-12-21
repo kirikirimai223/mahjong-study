@@ -50,6 +50,10 @@ describe('Miai の悪手率をサイトと合わせる', () => {
     const want = { n: marked.length, match: marked.filter((d) => d.matched).length, bad: marked.filter((d) => d.bad).length };
     const count = (f: typeof file) => { const { summary: s } = miaiFileSummary(f, rounds); return matchStats(s.kyokus.map((kyoku) => ({ types: s.types, kyoku })), 'all')[0]; };
     expect(count(file)).toMatchObject(want);
+    // 前に取り込んだもの：立直の後のツモ切りは除く（この半荘の宣言牌はどれも1択なので、サイトとちょうど同じになる）
+    const s = miaiFileSummary(file, rounds).summary;
+    const old = matchStats(s.kyokus.map((k) => ({ types: s.types, kyoku: oldKyoku(k) })), 'all')[0];
+    expect([old.n, old.bad]).toEqual([want.n, want.bad]);
     // 印が無くても（matched・bad を消しても）同じ
     expect(count({ ...file, decisions: file.decisions.map(({ matched: _m, bad: _b, ...d }: Record<string, unknown>) => d) })).toMatchObject(want);
   });

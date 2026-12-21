@@ -617,11 +617,15 @@ export function matchStats(list: { types: string[]; kyoku: NagaKyoku }[], seat: 
         if (seat === 'all' || t.seat === seat) { s.n += t.n; s.match += t.match; s.bad += t.bad; }
         return;
       }
+      // 前に取り込んだ Miai の解析（tally が無い）は、選べる手が1つだけの判断（立直の後のツモ切り・鳴かないだけ）をここで除き、サイトの分母に近づける
+      const old = isMiaiType(type);
+      const riichiAt = new Map(old ? x.kyoku.decisions.filter((d) => d.realRiichi).map((d) => [d.seat, d.discardIndex]) : []);
       for (const d of x.kyoku.decisions) {
         if (seat !== 'all' && d.seat !== seat) continue;
         const r = d.riichi[ti];
         const k = d.kan?.[ti];
         if (d.pred[ti] == null && r == null && !k) continue;
+        if (old && !k && d.discardIndex > (riichiAt.get(d.seat) ?? Infinity)) continue;
         s.n++;
         addLoss(s, d.loss?.[ti], x.kyoku.lossUnit?.[ti]);
         if (!decisionMisses(d, ti).length) s.match++;
@@ -630,7 +634,7 @@ export function matchStats(list: { types: string[]; kyoku: NagaKyoku }[], seat: 
       for (const c of x.kyoku.calls ?? []) {
         if (seat !== 'all' && c.seat !== seat) continue;
         const o = c.opts[ti];
-        if (!o) continue;
+        if (!o || (old && Object.keys(o).length < 2)) continue;
         s.n++;
         addLoss(s, c.loss?.[ti], x.kyoku.lossUnit?.[ti]);
         if (!callMiss(c, ti)) s.match++;
