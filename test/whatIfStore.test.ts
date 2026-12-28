@@ -48,7 +48,7 @@ describe('もしも局面の保存', () => {
   });
 
   it('壊れた保存や、保存できない端末でも落ちない', () => {
-    store.set('whatif:1', '{');
+    store.set('whatif:2', '{');
     expect(loadWhatIf('a')).toBeNull();
     setItem.mockImplementationOnce(() => { throw new Error('QuotaExceededError'); });
     expect(() => saveWhatIf('a', saved())).not.toThrow();

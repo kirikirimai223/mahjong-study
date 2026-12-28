@@ -1,5 +1,5 @@
 # jandemy の中で pxr を動かす（試作）：半荘の「AI解析を取り込む」から pxr に解析させて局に付け、振り返りに出るまで
-# モデルが public/pxr/models/pxr-7m-v1.1-fp16.bin に要る（リポジトリには入れていない。作り方は scripts/pxr/README.md）
+# モデルが public/pxr/models/pxr-7m-v1.2-fp16.bin に要る（リポジトリには入れていない。作り方は scripts/pxr/README.md）
 import asyncio, sys, os, json, gzip
 sys.path.insert(0, os.path.dirname(__file__))
 from playwright.async_api import async_playwright

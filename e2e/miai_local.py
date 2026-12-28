@@ -1,6 +1,6 @@
 # jandemy の中で Miai を動かす（試作）：半荘の「AI解析を取り込む」から Miai に解析させて局に付ける／振り返りの「もしも局面」
 # 牌譜は Miai の解析（東1・東2局だけに縮めた本物）を偽装した /api/miai で取り込む。
-# モデルの重みが public/mikiri/models/riichi-4p-2612.safetensors に要る（リポジトリには入れていない。Mikiri の v2612 のリリースから）
+# モデルの重みが public/mikiri/models/riichi-4p-2613.safetensors に要る（リポジトリには入れていない。Mikiri の v2613 のリリースから）
 import asyncio, sys, os, json, gzip, re
 sys.path.insert(0, os.path.dirname(__file__))
 from playwright.async_api import async_playwright
@@ -100,14 +100,14 @@ async def main():
         # 次は和了の画面で、「もしも局面」は無い。前の画面の欄が消えて、切り替わり終わるのを待つ
         await pg.wait_for_selector('text=局の終わりです')
         await pg.wait_for_selector('details.whatif', state='detached')
-        await pg.wait_for_function("() => Object.values(JSON.parse(localStorage.getItem('whatif:1'))).some((x) => x.patterns[2]?.res)", timeout=120000)
+        await pg.wait_for_function("() => Object.values(JSON.parse(localStorage.getItem('whatif:2'))).some((x) => x.patterns[2]?.res)", timeout=120000)
         await pg.click('button[aria-label="前"]'); await pg.wait_for_function('(u) => location.href === u', arg=here)
         await pg.click('details.whatif summary'); await pg.wait_for_selector('.whatif-table', timeout=3000)
         out['kept_after_move'] = await pg.locator('.whatif-table tbody tr td:nth-child(5)').evaluate_all('(xs) => xs.some((x) => x.textContent.includes("%"))')
         # 全部のパターンを元に戻すと、保存も消える
         for _ in range(2): await pg.click('.whatif button:has-text("を消す")')
         await pg.click('.whatif button:has-text("元に戻す")')
-        out['cleared'] = await pg.evaluate("() => localStorage.getItem('whatif:1')") == '{}'
+        out['cleared'] = await pg.evaluate("() => localStorage.getItem('whatif:2')") == '{}'
         out['errors'] = errs
     print(json.dumps(out, ensure_ascii=False, indent=1))
     ok = out['credit'] and out['live_listed'] and out['before_attached'] == 0 and out['attached'] and out['stored'] and out['stored_a'] and out['type_listed'] and out['orig_rows'] > 0 and out['alt_filled'] and out['disabled_some'] and out['dora_opens'] and out['saved_note'] and out['restored'] and out['kept_after_move'] and out['cleared'] and not out['errors']

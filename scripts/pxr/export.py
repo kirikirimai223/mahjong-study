@@ -8,7 +8,7 @@ def stack(ts,dim=0):
 torch.stack=stack
 import pxr_mahjong as pxr
 from pxr_mahjong.play.engine import Buffers,Room
-P=pxr.load("weights/v11.pt",device="cpu"); m=P.run.f.m
+P=pxr.load(sys.argv[1] if len(sys.argv)>1 else "weights/v12.pt",device="cpu"); m=P.run.f.m
 from pxr_mahjong.model.fast import FastPolicy,EVENT_KEYS,ROW_KEYS,GAME_KEYS
 from pxr_mahjong.model.schedule import NMAX
 with torch.no_grad(): f=FastPolicy(m.float(),torch.float32,1)
