@@ -1,5 +1,5 @@
 # jandemy の中の Miai の解析：途中でページを閉じても（読み込み直しても）、開いたときに続きから再開する
-# モデルの重みが public/mikiri/models/riichi-4p-2612.safetensors に要る（miai_local.py と同じ）
+# モデルの重みが public/mikiri/models/riichi-4p-2613.safetensors に要る（miai_local.py と同じ）
 import asyncio, sys, os, json, gzip
 sys.path.insert(0, os.path.dirname(__file__))
 from playwright.async_api import async_playwright

@@ -1,12 +1,12 @@
 # pxr をブラウザで動かす部品の作り方
 
-元は [pxr-mahjong](https://github.com/ShintaroMinami/pxr-mahjong) v1.0.0（コードは MIT、重みは CC BY-NC 4.0）。
+元は [pxr-mahjong](https://github.com/ShintaroMinami/pxr-mahjong) v1.0.1（コードは MIT、重みは CC BY-NC 4.0）。
 jandemy は非営利で、作者名を画面に出して使う。有料にするときは、重みを外すか作者の許可が要る。
 
 できるものは2つ。
 
 - `src/vendor/pxr/pxrweb.wasm`：牌譜からモデルの入力を作る部品（Rust → WebAssembly。リポジトリに入れる）
-- `pxr-7m-v1.1-fp16.bin`：モデル（約24MB。リポジトリに入れない。`public/pxr/models/` か `VITE_PXR_MODEL_URL` に置く）
+- `pxr-7m-v1.2-fp16.bin`：モデル（約24MB。リポジトリに入れない。`public/pxr/models/` か `VITE_PXR_MODEL_URL` に置く）
 
 ## WebAssembly
 
@@ -29,7 +29,7 @@ RUSTFLAGS="--cfg getrandom_backend=\"custom\" --remap-path-prefix=<作業フォ�
 
 ## モデル
 
-pxr-mahjong の入った Python 3.12 に `onnx`・`onnxscript` を入れ、`weights/v11.pt`（pxr_7M_v1.1.pt）と `work/`・`web/` のあるフォルダで順に動かす。
+pxr-mahjong の入った Python 3.12 に `onnx`・`onnxscript` を入れ、`weights/v12.pt`（pxr_7M_v1.2.pt）と `work/`・`web/` のあるフォルダで順に動かす。
 
 1. `export.py`：ONNX 3つ（局の始まり・出来事1つ・判断）にする
 2. `fp16.py`：大きい重みを半分の精度で持つ

@@ -11,7 +11,7 @@ export type Pattern = { id: number; edits: WhatIfEdits; res: Eval | null };
 export type SavedWhatIf = { patterns: Pattern[]; curId: number; bot: MiaiBot; orig: Eval | null };
 
 // 保存の形か Miai のモデル（miaiEngine の MIAI_MODEL）を変えたら数字を上げる（前の結果は読まない）
-const KEY = 'whatif:1';
+const KEY = 'whatif:2';
 /** 残しておく局面の数（古いものから消す） */
 export const MAX_SAVED = 60;
 type Store = Record<string, SavedWhatIf & { at: number }>;

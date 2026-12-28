@@ -7,9 +7,9 @@ import type { PxrReply, PxrRequest } from './pxr.worker';
 
 /** 置き場所は VITE_PXR_MODEL_URL で変えられる（ブラウザから読めるよう CORS が要る） */
 export const PXR_MODEL = {
-  url: (import.meta.env.VITE_PXR_MODEL_URL as string | undefined) || '/pxr/models/pxr-7m-v1.1-fp16.bin',
-  sha256: 'e46b11cf07aaef88bba29e03ff8b339c52a276d6b22db0401461316ea1e0d54d',
-  bytes: 24278584,
+  url: (import.meta.env.VITE_PXR_MODEL_URL as string | undefined) || '/pxr/models/pxr-7m-v1.2-fp16.bin',
+  sha256: '2cf87e601a6326dba555a9333288f37769511d5dacd6af905f83aca117ded7f5',
+  bytes: 24160677,
   cache: 'pxr-model',
 };
 export type PxrProgress = { stage: 'download' | 'start' | 'analyze'; done: number; total: number };

@@ -5,12 +5,12 @@ import { MikiriClient } from '../vendor/mikiri/index';
 import { eastOnlyOf, seatRoundEvents, stepsToSummary, wantsOutcome, type MiaiBot, type MjaiEvent, type StepResult } from './mikiri';
 import { emitMiaiAttached, getMiaiJob, jobTasks, loadMiaiPlan, planWithout, saveMiaiPlan, setMiaiJob, taskKey, type MiaiPlan, type MiaiTask } from './miaiJob';
 
-/** 四麻のモデル（Miai 2612）。置き場所は VITE_MIAI_MODEL_URL で変えられる（ブラウザから読めるよう CORS が要る）。モデルを替えたら whatIfStore の KEY も上げる */
+/** 四麻のモデル（Miai 2613）。置き場所は VITE_MIAI_MODEL_URL で変えられる（ブラウザから読めるよう CORS が要る）。モデルを替えたら whatIfStore の KEY も上げる */
 export const MIAI_MODEL = {
-  url: (import.meta.env.VITE_MIAI_MODEL_URL as string | undefined) || '/mikiri/models/riichi-4p-2612.safetensors',
-  sha256: '00c647edef44bccef45b5df36ee5f2181fc6070bd26253968461dcb3892bae04',
+  url: (import.meta.env.VITE_MIAI_MODEL_URL as string | undefined) || '/mikiri/models/riichi-4p-2613.safetensors',
+  sha256: '18fcb4e40aab77cb4d652614c27719f87ad446c97b5a6a218fa3cb1c30ef6a69',
   bytes: 51487700,
-  cacheKey: 'miai-riichi-4p-2612',
+  cacheKey: 'miai-riichi-4p-2613',
 };
 
 export type EngineProgress = { stage: 'download' | 'start' | 'analyze'; done: number; total: number | null };
@@ -37,7 +37,7 @@ function createClient(c: Conf, onProgress?: (p: EngineProgress) => void) {
     modelUrl: MIAI_MODEL.url, expectedSha256: MIAI_MODEL.sha256, cacheKey: MIAI_MODEL.cacheKey,
     backend: 'wasm',
     // 部品を作り直したら、フォルダの名前も変える（端末に残った古い .mjs と新しい .wasm が混ざると動かないため）
-    wasmUrl: new URL('/mikiri/v2612-2/mikiri.mjs', location.origin).href,
+    wasmUrl: new URL('/mikiri/v2613/mikiri.mjs', location.origin).href,
     onDownloadProgress: (done, total) => onProgress?.({ stage: 'download', done, total: total ?? MIAI_MODEL.bytes }),
   });
 }
