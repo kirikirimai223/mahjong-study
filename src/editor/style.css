@@ -38,7 +38,8 @@ input, select, textarea { font: inherit; font-size:13px; padding:5px 6px; border
 .tile.mini { --tw: 18px; }
 
 /* ---------- 卓 ---------- */
-.table-wrap { --tw: min(17px, calc((100vw - 18px) / 22), max(13.5px, calc((100svh - var(--top-h, 0px) - 400px - env(safe-area-inset-bottom)) / 20.4))); width:calc(var(--tw) * 22); height:calc(var(--tw) * 20.4); margin:6px auto; scroll-margin-top:calc(var(--top-h, 0px) + 6px); }
+/* スマホでは卓が入れ物より広いので、auto だと右に寄る。左右の余白を同じにして真ん中に置く */
+.table-wrap { --tw: min(17px, calc((100vw - 18px) / 22), max(13.5px, calc((100svh - var(--top-h, 0px) - 400px - env(safe-area-inset-bottom)) / 20.4))); width:calc(var(--tw) * 22); height:calc(var(--tw) * 20.4); margin:6px calc(50% - var(--tw) * 11); scroll-margin-top:calc(var(--top-h, 0px) + 6px); }
 #table { position:relative; width:100%; height:100%; border-radius:14px; background: radial-gradient(circle at 50% 50%, var(--felt) 0%, var(--felt2) 100%); overflow:hidden; }
 .layer { position:absolute; left:0; right:0; top:calc(var(--tw) * -.8); height:calc(var(--tw) * 22); pointer-events:none; }
 .layer.upright .hand-zone { bottom:calc(var(--tw) * 1); }
@@ -236,7 +237,7 @@ details.setup[open] summary::after { transform:rotate(180deg); }
 #setup { flex:1 1 0; min-width:0; }
 #setup:has(details[open]) { flex-basis:100%; }
 .head details.setup { margin:0; }
-.head details.setup:not([open]) summary { white-space:nowrap; overflow:hidden; }
+.head details.setup:not([open]) summary { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .head .tools button { min-height:36px; }
 #pad { position:sticky; bottom:0; z-index:3; margin:0 -10px; padding:4px 6px calc(6px + env(safe-area-inset-bottom)); background:var(--bg); border-top:1px solid var(--line); container-type:inline-size; }
 #pad[hidden] { display:none; }
