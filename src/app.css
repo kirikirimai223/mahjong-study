@@ -23,6 +23,7 @@ a { color:var(--accent); text-decoration:none; }
 /* 360px ほどの狭い画面でも、メニューの「設定」まで横にスクロールせずに見えるよう少し詰める */
 @media (max-width:380px) { .top nav { gap:0; font-size:13px; } .top nav a { padding:10px 3px; } }
 /* 勉強会の見出しの横のボタン（当日モード・編集）は途中で折り返さない */
+.title-part { display:inline-block; }
 .head-actions { flex:none; } .head-actions > * { white-space:nowrap; }
 button { font:inherit; border:1px solid var(--line); background:var(--surface2); border-radius:10px; padding:8px 12px; color:var(--ink); cursor:pointer; transition:transform .12s, background .2s, border-color .2s; }
 button:active:not(:disabled) { transform:scale(.97); }
@@ -93,7 +94,7 @@ label.check input { width:auto; }
 .round-page > div:last-child { max-width:560px; margin:0 auto; padding:0 8px; }
 details.import { margin-top:16px; font-size:14px; }
 details.import summary { cursor:pointer; color:var(--quiet); }
-.epsilon-file { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.epsilon-file { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:10px; }
 .epsilon-file .pick-wrap { position:relative; display:inline-block; }
 .epsilon-file .pick-btn { width:auto; }
 .pick-pos { z-index:30; outline:0; }
@@ -389,6 +390,7 @@ button.chip { padding:3px 8px; font-size:12px; border-radius:999px; }
 .players .seg button.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
 .players h3 { border-bottom:1px solid var(--line); padding-bottom:4px; }
 .players .weak { gap:10px; }
+.weak > .row > span { flex:none; }
 .weak-kpi { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .weak-kpi > div { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface2); }
 .weak-kpi b { font-size:22px; font-weight:600; }
@@ -678,7 +680,7 @@ main.quiz { display:flex; flex-direction:column; gap:10px; padding-top:14px; }
 .live-badge { display:inline-flex; align-items:center; gap:.5em; border:1px solid color-mix(in srgb, var(--neg) 50%, transparent); color:var(--neg); border-radius:99px; padding:.2em .8em; font-weight:800; letter-spacing:.12em; font-size:.8em; }
 .live-badge i { width:.55em; height:.55em; border-radius:99px; background:var(--neg); animation:breathe 1.4s ease-in-out infinite; }
 .live-where { color:var(--ink2); }
-.live-where b { color:var(--ink); }
+.live-where b { color:var(--ink); display:inline-block; }
 .live-round { margin-left:auto; display:flex; align-items:baseline; gap:.6em; }
 .live-round > span:first-child { display:inline-block; font-size:2.6em; font-weight:900; letter-spacing:.02em; line-height:1; }
 .live-round .num { color:var(--ink2); font-size:1.1em; }
@@ -701,6 +703,7 @@ main.quiz { display:flex; flex-direction:column; gap:10px; padding-top:14px; }
 .live-ev { background:var(--surface); border:1px solid var(--line); border-radius:22px; padding:1.4em 1.6em; display:flex; flex-direction:column; gap:.5em; }
 .ev-head { color:var(--ink2); font-size:1.05em; }
 .ev-main { font-size:2.6em; font-weight:800; line-height:1.15; }
+.ev-main span { display:inline-block; }
 .live-ev.tsumo .ev-main, .live-ev.ron .ev-main { color:var(--accent); }
 .ev-tags { display:flex; flex-wrap:wrap; gap:.4em; }
 .ev-tags span { border:1px solid var(--line); background:var(--bg2); border-radius:8px; padding:.15em .6em; font-size:.85em; }
@@ -725,7 +728,9 @@ main.quiz { display:flex; flex-direction:column; gap:10px; padding-top:14px; }
   .live { font-size:14px; padding:16px 14px 18px; gap:14px; }
   .live-head { flex-wrap:wrap; gap:8px 12px; }
   .live-round { margin-left:0; order:3; flex-basis:100%; }
-  .live-close { margin-left:auto; }
+  /* 題が長いときは題のほうを折り返し、「×」は1行目の右端に残す */
+  .live-where { flex:1; min-width:0; }
+  .live-close { flex:none; margin-left:auto; }
   .live-body { grid-template-columns:1fr; }
   .live-foot { flex-wrap:wrap; }
   .live-tl { flex-basis:100%; }
@@ -996,9 +1001,10 @@ main.quiz { display:flex; flex-direction:column; gap:10px; padding-top:14px; }
 .gs-acts { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:4px; }
 .gs-acts button { padding:12px 4px; font-weight:700; font-size:14px; white-space:nowrap; }
 .gs-acts button.sub { color:var(--sub); border-color:color-mix(in srgb, var(--sub) 60%, var(--line)); }
-.rv-btns button.gs { background:var(--sub); border-color:var(--sub); color:var(--on-sub); }
+.rv-btns button.gs { margin:0; gap:0; background:var(--sub); border-color:var(--sub); color:var(--on-sub); }
 .rv-btns button.gs small { color:var(--on-sub); }
-button.gs-open { margin-top:8px; }
+/* 振り返りの卓より下の欄どうしは、くっつけずに少しあける */
+.review > .card, .review > .gs-open { margin-top:10px; }
 
 /* ---------- 検討ノート（2つの打牌を比べる・AIに相談） ---------- */
 .consider-card summary { cursor:pointer; }
@@ -1119,6 +1125,7 @@ button.gs-open { margin-top:8px; }
 .nl-rel { font-size:9.5px; font-weight:700; color:var(--seat); }
 .nl-sc { font-size:13px; font-family:var(--font-num); }
 .nl-sc small { font-size:8px; opacity:.6; }
+@media (max-width:379px) { .nl-line { gap:1px; } .nl-rel { font-size:9px; } .nl-sc { font-size:11.5px; } .nl-sc small { font-size:7px; } }
 .nl-tp { display:flex; align-items:center; gap:2px; font-size:9.5px; font-family:var(--font-num); font-weight:700; }
 .nl-tpbar { flex:1; height:3px; border-radius:2px; background:rgba(255,255,255,.15); overflow:hidden; }
 .nl-tpbar i { display:block; height:100%; background:var(--seat); }
@@ -1163,7 +1170,7 @@ body:has(.tabbar) .toast-viewport { bottom:calc(88px + env(safe-area-inset-botto
 .hero-bubble { position:relative; margin-top:18px; width:100%; box-sizing:border-box; text-align:center; }
 .hero-bubble::before { content:''; position:absolute; top:-8px; left:50%; width:14px; height:14px; transform:translateX(-50%) rotate(45deg); background:var(--surface); border-left:1px solid var(--line); border-top:1px solid var(--line); }
 .hero-title { white-space:pre-line; margin:2px 0 4px; font-size:16.5px; font-weight:800; line-height:1.6; }
-.hero-text { margin:0 0 12px; font-size:13px; line-height:1.7; }
+.hero-text { margin:0 0 12px; font-size:13px; line-height:1.7; text-wrap:balance; }
 .hero-actions { display:flex; flex-direction:column; gap:8px; text-align:left; }
 .hero-action { display:flex; align-items:center; gap:10px; min-height:48px; padding:10px 14px; border-radius:14px; background:var(--bg2); border:1px solid var(--line); color:var(--ink); }
 .hero-action .grow { display:flex; flex-direction:column; gap:2px; }
