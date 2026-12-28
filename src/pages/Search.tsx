@@ -90,7 +90,7 @@ export function Search() {
       <motion.section className="palette-box" initial={{ opacity: 0, scale: 0.97, y: -8 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.35 }}>
         <label className="palette-input">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input ref={input} type="search" aria-label="まとめてさがす" value={q} placeholder="勉強会・局・プレイヤー・操作をさがす…" onChange={(e) => { setQ(e.target.value); setHi(0); }} />
+          <input ref={input} type="search" aria-label="まとめてさがす" value={q} placeholder="勉強会・局・人をさがす…" onChange={(e) => { setQ(e.target.value); setHi(0); }} />
           <button className="esc num" onClick={() => nav(-1)}>esc</button>
         </label>
         <div className="palette-chips">

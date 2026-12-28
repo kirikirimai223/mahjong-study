@@ -44,5 +44,11 @@ export function liveFlags(k: NagaKyoku | null | undefined, type: string, limit =
     .map((d) => ({ seat: d.seat, turn: d.discardIndex + 1, real: name(kindKey(d.real)), best: name(kindKey(d.pred[0]!)), p: d.realP[0]! }));
 }
 
+/** 結果の大きな字を、点数の前で分ける（「30符3飜」「1000-2000点」）。狭い画面で点数の途中で折れないように */
+export function splitPoints(main: string): string[] {
+  const m = /^(.*[^\d-])(\d[\d-]*点.*)$/.exec(main);
+  return m ? [m[1], m[2]] : [main];
+}
+
 /** 点数の高い順の席（同点は席の順） */
 export const rankOrder = (pts: number[]) => pts.map((_, i) => i).sort((a, b) => pts[b] - pts[a] || a - b);

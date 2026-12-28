@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { EASE } from '../components/motion';
 import type { TenhouJson } from '../core/tenhou';
 import { roundOrder, ROUND_LIST_COLS, type Game, type RoundListRow } from '../lib/data';
-import { liveFlags, liveRound, rankOrder } from '../lib/live';
+import { liveFlags, liveRound, rankOrder, splitPoints } from '../lib/live';
 import { mergeNaga, type NagaKyoku } from '../lib/naga';
 import { errorText, supabase, type StudySession } from '../lib/supabase';
 import { fmtDate } from './Sessions';
@@ -130,7 +130,7 @@ export function Live() {
           <div className="live-side">
             <motion.section key={cur.id} className={`live-ev ${lr.kind}`} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5, ease: EASE }}>
               <div className="ev-head">{lr.head}</div>
-              <div className="ev-main num">{lr.main}</div>
+              <div className="ev-main num">{splitPoints(lr.main).map((t, i) => <span key={i}>{t}</span>)}</div>
               <div className="ev-tags">{lr.tags.map((t, i) => <span key={i}>{t}</span>)}</div>
             </motion.section>
             <section className="live-flags">
