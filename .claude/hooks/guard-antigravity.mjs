@@ -44,7 +44,8 @@ export function normalize(input) {
   if (name === 'call_mcp_tool' || name === 'mcp_tool') {
     return { tool: `mcp__${pick(a, 'servername', 'server') ?? ''}__${pick(a, 'toolname', 'tool') ?? ''}`, args: {}, cwd };
   }
-  if (/^mcp__/.test(name)) return { tool: name, args: {}, cwd };
+  // mcp__server__tool と mcp_server_tool の両方
+  if (/^mcp_/.test(name)) return { tool: name, args: {}, cwd };
   // Windows の Antigravity は PowerShell でコマンドを動かす
   if (COMMAND.has(name)) return { tool: process.platform === 'win32' ? 'PowerShell' : 'Bash', args: { command: pick(a, 'commandline', 'command', 'input') ?? '' }, cwd };
   // 数えるだけの指定がないので、いつも中身を出すものとして見る

@@ -195,7 +195,7 @@ const NOT_TO_COMMIT = [
   { test: (f) => /^\.env(\.|$)/i.test(baseName(f)) && !isExample(baseName(f)), why: '鍵が入る .env ファイルはコミットしない。`git reset` で外す' },
   { test: (f) => /(^|\/)\.claude\/settings\.local\.json$/.test(f), why: '個人の設定ファイル' },
 ];
-const isTest = (f) => /^test\//.test(f);
+const isTest = (f) => /^(test|e2e)\//.test(f); // severity.mjs・check.mjs と同じ基準
 
 function git(cwd, args) {
   try {
@@ -274,7 +274,7 @@ function commitHits({ args, dir, place }, state) {
     put([...listed.matchAll(/^add '(.*)'$/gm)].map((m) => m[1]).filter((f) => !out(f) && !covers(a.discarded, root, f)));
   }
 
-  // test/ のファイルが消える（test/ の外へ移すのも含む）コミットを止める
+  // test/・e2e/ のファイルが消える（外へ移すのも含む）コミットを止める
   const removed = new Set();
   const deletions = (...more) => {
     const list = git(at, [...place, 'diff', '--name-status', '-z', '-M', ...more]).split('\0').filter(Boolean);
@@ -290,7 +290,7 @@ function commitHits({ args, dir, place }, state) {
   deletions('--cached').filter((f) => !out(f)).forEach((f) => removed.add(f));
   if (all) deletions('HEAD').forEach((f) => removed.add(f));
   if (paths.length) deletions('HEAD', '--', ...paths).forEach((f) => removed.add(f));
-  // 同じコマンドの前のほうにある git rm と git add（削除を拾う）
+  // 同じコマンドの前のほうにある git rm・git mv と git add（削除を拾う）
   for (const t of state.removals) {
     if (t.root !== root) continue;
     git(root, [...place, 'ls-files', '-z', '--', t.rel]).split('\0').filter(isTest).forEach((f) => removed.add(f));
@@ -354,7 +354,8 @@ function searchInfo(words, name) {
   return { quiet, files: [...picked, ...(hasPattern ? rest : rest.slice(1))].filter((f) => !isExclude(f)) };
 }
 
-// .env.example → .env.local（同じフォルダ）のコピーだけ。-f / -Force は、今ある .env.local をつぶすので通さない
+// .env.example → .env.local（同じフォルダ）のコピーだけ。-f / -Force を付けた形は通さない。
+// 付けなくても cp は上書きするので、今ある .env.local を残すには cp -n を使う
 function isExampleCopy(words) {
   const [cmd, ...args] = withoutOutput(words);
   if (!/^(cp|copy|copy-item|cpi)$/i.test(baseName(cmd).replace(/\.exe$/i, ''))) return false;
@@ -449,6 +450,12 @@ function scanCommand(cmd, shell, state, found, depth = 0) {
       }
       if (/^(restore|reset|checkout|rm)$/.test(call.sub)) noteUndo(call, state);
       if (call.sub === 'rm') state.removals.push(...targets(call, state.cwd));
+      if (call.sub === 'mv' && !call.args.some((w) => w === '--dry-run' || /^-[fkv]*n/.test(w))) {
+        // 最後が移す先。テストのフォルダの外へ移すなら、元は消えるのと同じ
+        const from = targets(call, state.cwd);
+        const to = from.pop();
+        if (to && !isTest(`${to.rel}/`)) state.removals.push(...from);
+      }
       if (call.sub === 'commit') {
         const hits = commitHits(call, state);
         if (hits.length) found.push(deny(`コミットを止めました。入れてはいけないファイル：${[...new Set(hits)].join('、')}`));
@@ -466,7 +473,7 @@ function scanCommand(cmd, shell, state, found, depth = 0) {
  */
 export function evaluateGuard({ tool = '', args = {}, cwd = process.cwd() } = {}) {
   args ??= {};
-  if (/^mcp__.*supabase.*__(apply_migration|execute_sql|merge_branch|rebase_branch|reset_branch|deploy_edge_function)$/i.test(tool)) return ask(R.migrate);
+  if (/^mcp__?.*supabase.*__?(apply_migration|execute_sql|merge_branch|rebase_branch|reset_branch|deploy_edge_function)$/i.test(tool)) return ask(R.migrate);
 
   if (tool === 'Bash' || tool === 'PowerShell') {
     const found = [];

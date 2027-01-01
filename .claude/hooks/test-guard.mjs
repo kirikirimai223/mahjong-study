@@ -94,12 +94,23 @@ try {
   const notYet = repo('not-yet', { tracked: files }).dir;
   cases('Bash', 'deny', ['git rm test/a.test.ts && git commit -m x', 'git rm -r test && git commit -m x'], notYet);
   cases('Bash', null, ['git rm src/x.ts && git commit -m x'], notYet);
+  cases('Bash', 'deny', ['git mv test/a.test.ts a.test.ts && git commit -m x', 'git mv test/a.test.ts src/ && git commit -m x', 'git mv test old && git commit -m x', 'cd test && git mv a.test.ts ../a.test.ts && git commit -m x'], notYet);
+  cases('PowerShell', 'deny', ['git mv test\\a.test.ts a.test.ts; git commit -m x'], notYet);
+  cases('Bash', null, ['git mv test/a.test.ts test/b.test.ts && git commit -m x', 'git mv -n test/a.test.ts a.test.ts && git commit -m x', 'git mv src/x.ts src/y.ts && git commit -m x'], notYet);
+
+  // e2e/ の削除
+  const e2eFiles = { 'e2e/a.spec.ts': 'a\nb\n', 'src/x.ts': '1' };
+  const e2eDel = repo('e2e-del', { tracked: e2eFiles });
+  e2eDel.git('rm', '-q', 'e2e/a.spec.ts');
+  cases('Bash', 'deny', ['git commit -m x'], e2eDel.dir);
+  const e2eNotYet = repo('e2e-not-yet', { tracked: e2eFiles }).dir;
+  cases('Bash', 'deny', ['git rm e2e/a.spec.ts && git commit -m x', 'git mv e2e/a.spec.ts a.spec.ts && git commit -m x'], e2eNotYet);
 
   // ---- 本番 DB ----
   cases('Bash', 'ask', ['supabase db push', 'npx supabase db push', 'npx -y supabase@latest db push', 'supabase db reset --linked', 'supabase migration up --linked', 'supabase migration repair --status applied 1', 'bash -c "supabase db push"']);
   cases('Bash', null, ['supabase db push --dry-run', 'supabase db push --local', 'supabase db reset', 'supabase migration new add_x', 'supabase start', 'echo "supabase db push"', 'git commit -m "supabase db push を止める"']);
   cases('PowerShell', 'ask', ['supabase.exe db push', 'npx supabase db push']);
-  for (const [tool, want] of [['mcp__claude_ai_Supabase__apply_migration', 'ask'], ['mcp__supabase__execute_sql', 'ask'], ['mcp__supabase__list_tables', null]]) {
+  for (const [tool, want] of [['mcp__claude_ai_Supabase__apply_migration', 'ask'], ['mcp__supabase__execute_sql', 'ask'], ['mcp_supabase_apply_migration', 'ask'], ['mcp_supabase_list_tables', null],['mcp__supabase__list_tables', null]]) {
     check(tool, evaluateGuard({ tool, args: {}, cwd: clean })?.decision ?? null, want);
   }
 
@@ -128,6 +139,7 @@ try {
   ag('run_command', { CommandLine: 'supabase db push' }, 'force_ask');
   ag('call_mcp_tool', { ServerName: 'supabase', ToolName: 'apply_migration' }, 'force_ask');
   ag('mcp__supabase__apply_migration', {}, 'force_ask');
+  ag('mcp_supabase_apply_migration', {}, 'force_ask');
   for (const input of ['', '{oops', 'null', '{}']) {
     const r = run(AG, input);
     check(`Antigravity 入力 ${JSON.stringify(input)}`, [r.status, r.stdout], [0, '{}']);
@@ -138,7 +150,7 @@ try {
   const claude = json('.claude/settings.json').hooks.PreToolUse[0];
   check('settings.json の呼び先', fs.existsSync(claude.hooks[0].args[0].replace('${CLAUDE_PROJECT_DIR}', ROOT)), true);
   const agy = json('.agents/hooks.json')['jandemy-safety-guard'].PreToolUse[0];
-  for (const [group, names] of [[claude, ['Bash', 'PowerShell', 'Read', 'Edit', 'Write', 'mcp__claude_ai_Supabase__apply_migration']], [agy, ['run_command', 'read_file', 'write_to_file', 'grep_search', 'call_mcp_tool']]]) {
+  for (const [group, names] of [[claude, ['Bash', 'PowerShell', 'Read', 'Edit', 'Write', 'mcp__claude_ai_Supabase__apply_migration']], [agy, ['run_command', 'read_file', 'write_to_file', 'grep_search', 'call_mcp_tool', 'mcp__supabase__apply_migration', 'mcp_supabase_apply_migration']]]) {
     const matcher = new RegExp(`^(?:${group.matcher})$`);
     for (const n of names) check(`対象 ${n}`, matcher.test(n), true);
   }
