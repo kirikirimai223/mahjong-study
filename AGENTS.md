@@ -25,6 +25,8 @@
 - 振る舞いを変えたら `test/` に Vitest のテストを足す（画面だけの見た目の変更は不要）
 - コミットメッセージは日本語で、何をどう変えたかを1行目に書く
 - 画面の言葉づかいは今の画面に合わせる（やさしい日本語、です・ます）
+- コミット・PRの前は `node .claude/skills/verify/check.mjs --full`（`/verify`）でまとめて確かめ、`/selfaudit`（使える環境のとき）で自己点検する
+- `.claude/hooks/` の安全フックが `.env` の読み書き・テストを消すコミット・本番 DB の操作などを止める。止められたら回避せず、理由を伝える
 
 ## 「軽度」の issue で触らないもの
 
@@ -34,7 +36,7 @@
 - `supabase/`（DB・権限）、`api/`（サーバー側）、`src/lib/auth.tsx`・`src/lib/supabase.ts`・`src/lib/data.ts`
 - `src/core/`・`src/editor/`（牌譜の変換とエディタ。記録が壊れうる）
 - `package.json`・`package-lock.json`（依存の追加・更新）、`vercel.json`・`vite.config.ts`・tsconfig・`.oxlintrc.json`
-- `public/sw.js`・`public/manifest.webmanifest`、`.github/`、`scripts/automation/`、`CLAUDE.md`・`AGENTS.md`、`.env*`
+- `public/sw.js`・`public/manifest.webmanifest`、`.github/`、`scripts/automation/`、`CLAUDE.md`・`AGENTS.md`・`.claude/`・`.agents/`、`.env*`
 - テストの削除、300行を超える変更
 
 ## してはいけないこと

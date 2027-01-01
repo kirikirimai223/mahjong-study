@@ -28,6 +28,9 @@ describe('classifyFiles（自動マージしてよいか）', () => {
     'scripts/automation/severity.mjs',
     'CLAUDE.md',
     '.env.example',
+    '.claude/settings.json',
+    '.claude/hooks/guard-core.mjs',
+    '.agents/hooks.json',
   ])('%s に触れたら重度', (filename) => {
     const r = classifyFiles([{ filename, status: 'modified', additions: 1, deletions: 1 }])
     expect(r.severe).toBe(true)
