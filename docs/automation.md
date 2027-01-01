@@ -50,7 +50,7 @@ CI（.github/workflows/ci.yml: lint・テスト・ビルド）
   - DB（`supabase/`）、サーバー側（`api/`）、ログイン・権限・保存（`src/lib/auth.tsx`・`supabase.ts`・`data.ts`）
   - 牌譜の中核とエディタ（`src/core/`・`src/editor/`）
   - 依存パッケージ（`package.json`・`package-lock.json`）、ビルド・配信の設定、`public/sw.js`・マニフェスト
-  - 自動化そのもの（`.github/`・`scripts/automation/`・`CLAUDE.md`・`AGENTS.md`）、`.env*`
+  - 自動化そのもの（`.github/`・`scripts/automation/`・`CLAUDE.md`・`AGENTS.md`・`.claude/`・`.agents/`）、`.env*`
   - テストの削除・移動、300行を超える変更
 - 見張り（`.github/workflows/auto-merge.yml`）は main 側のスクリプトで判定するので、PR が見張りを書き換えても効かない
 - 自動マージを止めたい PR は、「軽度」を外して「重度」を付ける

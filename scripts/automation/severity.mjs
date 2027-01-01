@@ -20,6 +20,7 @@ export const GUARDED = [
   [/^\.github\//, 'GitHub の自動化'],
   [/^scripts\/automation\//, '自動化のルール'],
   [/^(CLAUDE|AGENTS)\.md$/, 'エージェントへの指示'],
+  [/(^|\/)\.(claude|agents)\//, 'AI の安全フック・スキル'],
   [/(^|\/)\.env/, '環境変数'],
 ]
 
